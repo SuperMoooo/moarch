@@ -17,6 +17,16 @@ never remembered. Both halves are needed.
    `run`. The label is what the manifest records, so keep it stable once
    released.
 
+   A service for the "Security" or "Product features" checklist is not wired
+   here: it is one entry in `ServiceOptions.all` (`utils/service_options.dart`)
+   plus its template, and `init`, the core module, `ApiConstants`, `doctor`
+   and `docs/SERVICES.md` read it from there.
+
+   If a "Project type" preset should tick the option, add its label to that
+   preset's `selected` set (`utils/init_presets.dart`); a rule between options
+   goes in `InitCommand.reconcileSelection`, and `init_presets_test.dart`
+   fails on a preset those rules would change.
+
 2. **What it generates** — each file is the `add-template` skill: a template,
    a catalog entry, and a `FileUtils.writeFile` guarded by
    `stack.contains(_kX)`. Packages go into the pubspec list through

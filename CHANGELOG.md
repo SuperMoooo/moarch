@@ -2,6 +2,16 @@
 
 All notable changes to this package are documented in this file, newest first.
 
+## 11.6.1
+
+### Fixed
+
+- **The agent skills agree with `AGENTS.md` on splitting a screen.** The
+  `moarch-review` checklist and `moarch-make-readable` asked for private
+  widget classes; they now ask, like `AGENTS.md` and `moarch-build-screen`,
+  for public section classes, one per file, in `presentation/widgets/`. An
+  existing project gets the fix with `moarch update ai`.
+
 ## 11.6.0
 
 ### Added

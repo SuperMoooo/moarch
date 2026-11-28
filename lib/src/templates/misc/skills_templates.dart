@@ -373,9 +373,11 @@ only for a loop index (`i`) or a short lambda (`(e) => e.id`).
 
 - **No magic numbers:** a spacing or radius is an `AppConstants` token, any
   other number a named `const` (`const maxRetries = 3;`).
-- **Widgets:** a piece of a screen becomes a private widget class
-  (`class _OrderHeader extends StatelessWidget`), never a `_buildHeader()`
-  method — the class gets its own rebuilds and its name shows in DevTools.
+- **Widgets:** a section of a screen becomes a public class in its own file
+  in the feature's `presentation/widgets/` (`order_header.dart` →
+  `OrderHeader`), never a private `_Header` class in the view or a
+  `_buildHeader()` method — the class gets its own rebuilds and its name
+  shows in DevTools.
 - Delete commented-out code and unused imports; git keeps the history.
 
 ## 3. Comments
@@ -1620,8 +1622,9 @@ $state
 
 - [ ] Built from `lib/shared/widgets/` before raw Material.
 - [ ] No magic numbers — `AppConstants` tokens; no literal `Color`s.
-- [ ] Private widget classes, not `_buildX()` methods; `const` where it
-      compiles.
+- [ ] Screens split by section into public classes, one per file, in
+      `presentation/widgets/`; no private `_Header` classes in a view file,
+      no `_buildX()` methods; `const` where it compiles.
 - [ ] The skeleton draws the same rows as the view, with a `BoneMock` value
       for every field.${o.withLocalization || o.withEasyLocalization ? '\n- [ ] No hard-coded user-facing strings; every new key in every language.' : ''}
 
