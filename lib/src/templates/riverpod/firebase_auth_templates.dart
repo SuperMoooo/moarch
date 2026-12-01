@@ -701,8 +701,9 @@ import '../../data/models/auth_user_model.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../states/auth_state.dart';
 
-final authNotifierProvider =
-    AsyncNotifierProvider<AuthNotifier, AuthState>(AuthNotifier.new);
+final authNotifierProvider = AsyncNotifierProvider<AuthNotifier, AuthState>(
+  AuthNotifier.new,
+);
 
 class AuthNotifier extends AsyncNotifier<AuthState>
     with ActionNotifierMixin<AuthState> {

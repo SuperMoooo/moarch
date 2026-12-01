@@ -1,3 +1,4 @@
+import '../../utils/dart_source.dart';
 import '../core/cache_templates.dart';
 
 /// Generates feature scaffold templates.
@@ -297,7 +298,7 @@ $methods
   ///
   /// [useFirestore] adds the `items` the live query fills in.
   static String state(String name, String cls, {bool useFirestore = false}) =>
-      '''
+      DartSource.format('''
 import '../../../../core/utils/action_notifier.dart';${useFirestore ? "\nimport '../../data/models/${name}_model.dart';" : ''}
 
 class ${cls}State implements ActionState<${cls}State> {
@@ -332,7 +333,7 @@ class ${cls}State implements ActionState<${cls}State> {
   @override
   ${cls}State copyWithError(String message) => copyWith(error: message);
 }
-''';
+''');
 
   // ── Presentation — Notifier ─────────────────────────────────────────────────
 
@@ -375,7 +376,7 @@ class ${cls}State implements ActionState<${cls}State> {
 
     // No data layer to reach, so no locator and no repository to import.
     if (!hasRepository) {
-      return '''
+      return DartSource.format('''
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -402,10 +403,10 @@ class ${cls}Notifier extends AsyncNotifier<${cls}State>
   //   });
   // }
 }
-''';
+''');
     }
 
-    return '''
+    return DartSource.format('''
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -509,7 +510,7 @@ ${offlineFirst
 
 
 }
-''';
+''');
   }
 
   // ── Presentation — View ─────────────────────────────────────────────────────

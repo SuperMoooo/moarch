@@ -156,7 +156,9 @@ void main() {
     expect(
       output,
       contains(
-        'FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(!kDebugMode);',
+        'FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(\n'
+        '    !kDebugMode,\n'
+        '  );',
       ),
     );
     expect(
@@ -238,7 +240,11 @@ void main() {
     expect(
       output,
       contains(
-        '404 => NotFoundException(message: message, statusCode: statusCode, code: code)',
+        '404 => NotFoundException(\n'
+        '          message: message,\n'
+        '          statusCode: statusCode,\n'
+        '          code: code,\n'
+        '        )',
       ),
     );
   });
@@ -259,7 +265,11 @@ void main() {
     expect(
       output,
       contains(
-        '401 || 403 || 423 => AuthException(message: message, statusCode: statusCode, code: code)',
+        '401 || 403 || 423 => AuthException(\n'
+        '          message: message,\n'
+        '          statusCode: statusCode,\n'
+        '          code: code,\n'
+        '        )',
       ),
     );
   });
@@ -289,19 +299,31 @@ void main() {
     expect(
       output,
       contains(
-        'FirebaseCrashlytics.instance.recordError(error, stackTrace, reason: message);',
+        'FirebaseCrashlytics.instance.recordError(\n'
+        '      error,\n'
+        '      stackTrace,\n'
+        '      reason: message,\n'
+        '    );',
       ),
     );
     expect(
       output,
       contains(
-        'FirebaseCrashlytics.instance.recordError(dioError, dioError.stackTrace, reason: message);',
+        'FirebaseCrashlytics.instance.recordError(\n'
+        '        dioError,\n'
+        '        dioError.stackTrace,\n'
+        '        reason: message,\n'
+        '      );',
       ),
     );
     expect(
       output,
       contains(
-        'FirebaseCrashlytics.instance.recordError(error, error.stackTrace, reason: message);',
+        'FirebaseCrashlytics.instance.recordError(\n'
+        '      error,\n'
+        '      error.stackTrace,\n'
+        '      reason: message,\n'
+        '    );',
       ),
     );
   });

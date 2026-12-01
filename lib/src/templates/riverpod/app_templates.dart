@@ -1,3 +1,4 @@
+import '../../utils/dart_source.dart';
 import '../core/analytics_templates.dart';
 
 /// The Riverpod flavor of the app-level templates: the entry point, the
@@ -299,7 +300,7 @@ final locale = ref.watch(languageProvider).locale;
         : '';
 
     if (withRouter) {
-      return '''
+      return DartSource.format('''
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -363,15 +364,14 @@ $themeConfig
 $localizationConfig      routerConfig: router,
       debugShowCheckedModeBanner: false,
       builder: (context, child) {
+        final systemScaler = MediaQuery.textScalerOf(context);
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(
-                  // Follows the system font size up to 2x, the bar WCAG sets for
-                  // resizable text; the kit's controls grow with their labels.
-                  textScaler: MediaQuery.textScalerOf(
-                    context,
-                  ).clamp(maxScaleFactor: 2),
-                  alwaysUse24HourFormat: true,
-                ),
+            // Follows the system font size up to 2x, the bar WCAG sets for
+            // resizable text; the kit's controls grow with their labels.
+            textScaler: systemScaler.clamp(maxScaleFactor: 2),
+            alwaysUse24HourFormat: true,
+          ),
           //   ProviderScope(key: ValueKey(sessionKey), child: child!)
           child: ${maintenanceOpen}child!$maintenanceClose,
         );
@@ -379,10 +379,10 @@ $localizationConfig      routerConfig: router,
     );
   }
 }
-''';
+''');
     }
 
-    return '''
+    return DartSource.format('''
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -443,13 +443,12 @@ ${notificationsBootstrap}class App extends ConsumerWidget {
 $themeConfig
 $localizationConfig      debugShowCheckedModeBanner: false,
       builder: (context, child) {
+        final systemScaler = MediaQuery.textScalerOf(context);
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(
             // Follows the system font size up to 2x, the bar WCAG sets for
             // resizable text; the kit's controls grow with their labels.
-            textScaler: MediaQuery.textScalerOf(
-              context,
-            ).clamp(maxScaleFactor: 2),
+            textScaler: systemScaler.clamp(maxScaleFactor: 2),
             alwaysUse24HourFormat: true,
           ),
           //   ProviderScope(key: ValueKey(sessionKey), child: child!)
@@ -460,7 +459,7 @@ $localizationConfig      debugShowCheckedModeBanner: false,
     );
   }
 }
-''';
+''');
   }
 
   /// One `init()` call wrapped in its own guard, so a plugin that throws only
@@ -564,6 +563,7 @@ mixin ActionNotifierMixin<S extends ActionState<S>> on AsyncNotifier<S> {
         path: AppRoutes.register,
         builder: (context, state) => const RegisterView(),
       ),${accountScreens ? '''
+
       GoRoute(
         path: AppRoutes.forgotPassword,
         builder: (context, state) => const ForgotPasswordView(),
@@ -589,25 +589,31 @@ mixin ActionNotifierMixin<S extends ActionState<S>> on AsyncNotifier<S> {
               .replaceFirst('{{home}}', 'from ?? AppRoutes.home')
               .replaceFirst('{{verify_rules}}', '');
 
-    return _appRouter(
-      withAnalytics
-          ? AnalyticsTemplates.withRouterImports(relativeImports)
-          : relativeImports,
-      '$options$observer',
-      authRoutes,
-      authGuard,
+    return DartSource.format(
+      _appRouter(
+        withAnalytics
+            ? AnalyticsTemplates.withRouterImports(relativeImports)
+            : relativeImports,
+        '$options$observer',
+        authRoutes,
+        authGuard,
+      ),
     );
   }
 
   static const String _riverpodVerify = r'''
+
   // Signed in, but the address is not verified yet: held on the verify
   // screen, which moves on by itself once it is.
   final verified = auth.value?.emailVerified ?? true;
   final onVerify = state.matchedLocation == AppRoutes.verifyEmail;
-  final signedInHome = verified ? from ?? AppRoutes.home : AppRoutes.verifyEmail;
+  final signedInHome = verified
+      ? from ?? AppRoutes.home
+      : AppRoutes.verifyEmail;
 ''';
 
   static const String _verifyRules = r'''
+
   if (isAuthenticated && !verified && !onVerify) return AppRoutes.verifyEmail;
   if (verified && onVerify) return AppRoutes.home;''';
 
@@ -689,9 +695,8 @@ $options
     routes: [
 $authRoutes      GoRoute(
         path: AppRoutes.home,
-        builder: (context, state) => const Scaffold(
-          body: Center(child: Text('Home — replace me!')),
-        ),
+        builder: (context, state) =>
+            const Scaffold(body: Center(child: Text('Home — replace me!'))),
       ),
 
       // `moarch create feature` adds each feature's route above the next

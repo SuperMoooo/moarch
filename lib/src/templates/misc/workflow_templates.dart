@@ -10,9 +10,24 @@ class WorkflowTemplates {
   /// rules live in `analysis_options.yaml` but are read by the bloc analysis
   /// server, not by `dart analyze`, so CI has to run that tool too or the
   /// rules only ever fire in the editor.
+  ///
+  /// [withApiClient] checks that `lib/core/api/` is what the API spec
+  /// generates: it fails when someone edited the client by hand, or changed
+  /// the spec without running `moarch api generate`.
   static String unifiedWorkflow({
     StateManagement stateManagement = StateManagement.riverpod,
+    bool withApiClient = false,
   }) {
+    final apiClientCheck = withApiClient
+        ? '''
+
+            # lib/core/api/ is generated from the API spec by
+            # `moarch api generate`. This compares it with what the spec
+            # generates now, without writing anything.
+            - name: API client matches the API spec
+              run: dart run swagger_parser --check
+'''
+        : '';
     final blocLint = stateManagement.isBloc
         ? '''
 
@@ -25,8 +40,14 @@ class WorkflowTemplates {
 '''
         : '';
 
-    return _unifiedWorkflow.replaceFirst(_blocLintAnchor, blocLint);
+    return _unifiedWorkflow
+        .replaceFirst(_blocLintAnchor, blocLint)
+        .replaceFirst(_apiClientAnchor, apiClientCheck);
   }
+
+  /// Where [unifiedWorkflow] splices the API client check in — after the
+  /// codegen step, before formatting and analysis.
+  static const String _apiClientAnchor = '{{api_client_check}}';
 
   /// Where [unifiedWorkflow] splices the bloc lint step in — right after the
   /// analyze step, so a lint failure stops the run before the tests.
@@ -84,7 +105,7 @@ jobs:
                   BASE_URL=${{ secrets.BASE_URL }}
                   EOF
                   dart run build_runner build --delete-conflicting-outputs
-
+{{api_client_check}}
             - name: Check formatting
               run: dart format --output=none --set-exit-if-changed .
 

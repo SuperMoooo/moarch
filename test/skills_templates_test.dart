@@ -514,11 +514,27 @@ void main() {
         withSkills: true,
       );
       expect(source, contains('## Skills'));
-      for (final skill in SkillsTemplates.all) {
+      for (final skill in SkillsTemplates.forProject(withApiClient: false)) {
         expect(source, contains('(${skill.agentsPath})'));
       }
       expect(source, contains('this file wins'));
       expect(source, contains('`mattpocock/skills`'));
+    });
+
+    test('lists the API skill only when the project has the API client', () {
+      String agentsMd({required bool withApiClient}) =>
+          AgentsTemplates.agentsMd(
+            projectName: 'demo',
+            stateManagement: StateManagement.riverpod,
+            withSkills: true,
+            withApiClient: withApiClient,
+          );
+      const apiSkill = '(.agents/skills/moarch-api/SKILL.md)';
+      expect(agentsMd(withApiClient: false), isNot(contains(apiSkill)));
+      final withClient = agentsMd(withApiClient: true);
+      for (final skill in SkillsTemplates.all) {
+        expect(withClient, contains('(${skill.agentsPath})'));
+      }
     });
 
     test('the marker skill stays first', () {

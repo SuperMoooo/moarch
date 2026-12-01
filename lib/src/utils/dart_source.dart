@@ -1,5 +1,74 @@
+import 'package:dart_style/dart_style.dart';
+
 /// Small edits to Dart source that moarch patches rather than rewrites.
 abstract final class DartSource {
+  /// Formats [statements] (code that sits inside a function body, indented
+  /// two spaces) the way `dart format` would.
+  ///
+  /// A feature's registrations are built from its name, and how a line
+  /// breaks depends on how long that name is, so no template can fix the
+  /// shape in advance. The generated project's CI checks the formatting.
+  /// Returns [statements] unchanged when they do not parse, so a failure
+  /// here never stops a feature from being written.
+  static String formatStatements(String statements) {
+    final formatted = format('void _() {\n$statements\n}\n');
+    if (formatted.startsWith('void _() {\n$statements')) return statements;
+    final lines = formatted.trimRight().split('\n');
+    // An empty body formats to `void _() {}`: nothing was registered.
+    if (lines.length < 3) return '';
+    return lines.sublist(1, lines.length - 1).join('\n');
+  }
+
+  /// Formats a whole Dart [source] the way `dart format` would, or returns it
+  /// unchanged when it does not parse.
+  ///
+  /// For files a template assembles from options, where how a line breaks
+  /// depends on which options are on.
+  static String format(String source) {
+    try {
+      return _separateImportGroups(
+        DartFormatter(
+          languageVersion: DartFormatter.latestLanguageVersion,
+        ).format(source),
+      );
+    } on FormatterException {
+      return source;
+    }
+  }
+
+  /// Puts a blank line wherever two neighbouring directives change kind —
+  /// `dart:`, `package:`, relative.
+  ///
+  /// The formatter that ships with the SDK does this from Dart 3.14 on; the
+  /// `dart_style` package that moarch formats with does not yet. A blank line
+  /// already there survives either formatter, so writing it in keeps the file
+  /// stable under both.
+  static String _separateImportGroups(String source) {
+    final directive = RegExp(r'''^(?:import|export) +['"]([^'"]+)['"]''');
+    String kindOf(String uri) => uri.startsWith('dart:')
+        ? 'dart'
+        : uri.startsWith('package:')
+        ? 'package'
+        : 'relative';
+
+    final lines = source.split('\n');
+    final out = <String>[];
+    String? previousKind;
+    for (final line in lines) {
+      final match = directive.firstMatch(line);
+      if (match == null) {
+        previousKind = null;
+        out.add(line);
+        continue;
+      }
+      final kind = kindOf(match.group(1)!);
+      if (previousKind != null && previousKind != kind) out.add('');
+      previousKind = kind;
+      out.add(line);
+    }
+    return out.join('\n');
+  }
+
   /// Adds any of [imports] (whole `import '…';` lines) that [source] does not
   /// already have, after its last existing import line.
   static String addImports(String source, List<String> imports) {

@@ -39,6 +39,7 @@ class AgentsTemplates {
     bool withEncryptedDatabase = false,
     bool withAnalytics = false,
     bool withFeatureFlags = false,
+    bool withApiClient = false,
   }) {
     final bloc = stateManagement.isBloc;
     return <String>[
@@ -52,6 +53,7 @@ class AgentsTemplates {
         withFirebase: withFirebase,
         withFeatureModule: withFeatureModule,
       ),
+      if (withApiClient) _apiClient(),
       bloc ? _blocRules() : _riverpodRules(),
       _dartStyle(),
       _ui(
@@ -81,11 +83,13 @@ class AgentsTemplates {
         ),
       if (withLocalization || withEasyLocalization)
         _localization(easy: withEasyLocalization),
-      if (withSkills) SkillsTemplates.agentsMdSection(),
+      if (withSkills)
+        SkillsTemplates.agentsMdSection(withApiClient: withApiClient),
       _generated(
         withAuthFeature: withAuthFeature,
         withSkills: withSkills,
         withDartMcp: withDartMcp,
+        withApiClient: withApiClient,
       ),
       _done(bloc: bloc),
     ].join('\n');
@@ -147,6 +151,7 @@ the new files match the rest and the tooling can still refresh them:
 | `moarch create model <feature> <name> [--from-json sample.json]` | Add a freezed model to a feature |
 | `moarch create widget <name>` | Add a widget from the UI kit (`moarch create widget --list`) |
 | `moarch create tests [feature]` | Generate unit + integration tests from the code — re-run after adding methods |
+| `moarch api generate [--from <url-or-path>]` | Regenerate the API client from the API spec (projects that have one) |
 | `moarch update --list` | See which generated files are stale or edited |
 | `moarch doctor` | Check the project for known problems |
 ''';
@@ -246,6 +251,29 @@ test/
   any other way, and never commit `.env`.
 ''';
   }
+
+  static String _apiClient() => '''
+## The API client
+
+`lib/core/api/` is generated from the API spec in `api/` by
+`moarch api generate` (swagger_parser, then build_runner): one client class
+per tag of the spec, and the payloads as freezed API models. The
+`moarch-api` skill has the steps.
+
+- **Never edit `lib/core/api/`.** Every run rewrites it. When the backend
+  changes, regenerate; when the client and the server disagree, the spec is
+  what gets fixed. Commit the spec and the client together: CI fails when
+  they differ.
+- **A feature on the API client uses the API models as its models.** It has
+  no `data/models/`, no copy of a model and no mapping.
+- **Its remote datasource holds its tag's client** (`getIt<Api>().<tag>` in
+  `data_module.dart`) and calls it inside `safeApiCall`, one method per
+  endpoint, with the client's names and parameters. Those paths live in the
+  client, not in `ApiConstants`, which keeps the calls the spec does not
+  describe.
+- `moarch create feature <name> [--tag <tag>]` writes that datasource for the
+  spec's tag.
+''';
 
   static String _riverpodRules() => r'''
 ## State — Riverpod
@@ -509,6 +537,7 @@ are read through `AppLocalizations.of(context)`. Add every new key to
     required bool withAuthFeature,
     required bool withSkills,
     required bool withDartMcp,
+    required bool withApiClient,
   }) =>
       '''
 ## Files moarch owns
@@ -522,7 +551,7 @@ overwriting it — but prefer extending over rewriting:
 - `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/`, `analysis_options.yaml`,
   `.github/workflows/`${withSkills ? ', `.agents/skills/`, `.claude/`, `.gemini/`' : ''}${withDartMcp ? ', `.mcp.json`' : ''}
 
-Never edit `.moarch.yaml`, `*.g.dart` or `*.freezed.dart`.
+Never edit `.moarch.yaml`, `*.g.dart` or `*.freezed.dart`${withApiClient ? ', nor anything under\n`lib/core/api/` — `moarch api generate` rewrites it from the API spec' : ''}.
 ''';
 
   static String _done({required bool bloc}) =>

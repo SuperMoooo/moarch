@@ -1,3 +1,4 @@
+import '../../utils/dart_source.dart';
 import '../../utils/state_management.dart';
 
 /// Services Template
@@ -28,7 +29,7 @@ class ServicesTemplates {
 
     const ensureInitHint = 'Call getIt<NotificationService>().init() first.';
 
-    return '''
+    return DartSource.format('''
 import 'dart:io';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -37,12 +38,13 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/app_logger.dart';
-$_notificationsPreamble${_notificationsBody(constructor, ensureInitHint)}''';
+$_notificationsPreamble${_notificationsBody(constructor, ensureInitHint)}''');
   }
 
   /// Everything above the class: the platform notes, the logger and the
   /// top-level background handler.
   static const String _notificationsPreamble = r'''
+
 // Platform setup is done by `moarch init` (older projects: `moarch doctor
 // --fix`). On iOS, never override userNotificationCenter(_:didReceive:)
 // without calling super, or taps stop reaching the plugins.
@@ -52,9 +54,7 @@ final _log = appLogger.scoped('Notifications');
 // Must stay top-level.
 @pragma('vm:entry-point')
 void _backgroundHandler(NotificationResponse response) {
-  _log.i(
-    'Background tap | id: ${response.id} | payload: ${response.payload}',
-  );
+  _log.i('Background tap | id: ${response.id} | payload: ${response.payload}');
 }
 
 enum NotificationPriority { defaultPriority, high }
@@ -123,9 +123,7 @@ $_notificationsMethods
     await _plugin.initialize(
       settings: initSettings,
       onDidReceiveNotificationResponse: (response) {
-        _log.i(
-          'Tapped | id: ${response.id} | payload: ${response.payload}',
-        );
+        _log.i('Tapped | id: ${response.id} | payload: ${response.payload}');
       },
       onDidReceiveBackgroundNotificationResponse: _backgroundHandler,
     );
@@ -139,8 +137,8 @@ $_notificationsMethods
   Future<void> _createNotificationChannels() async {
     if (!Platform.isAndroid) return;
 
-    final androidPlugin =
-        _plugin.resolvePlatformSpecificImplementation<
+    final androidPlugin = _plugin
+        .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
 
@@ -180,8 +178,10 @@ $_notificationsMethods
   /// Ask for notification permission — call it after onboarding, not on boot.
   Future<bool> requestPermissions() async {
     if (Platform.isIOS) {
-      final ios = _plugin.resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin>();
+      final ios = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
       return await ios?.requestPermissions(
             alert: true,
             badge: true,
@@ -191,8 +191,10 @@ $_notificationsMethods
     }
 
     if (Platform.isAndroid) {
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       return await android?.requestNotificationsPermission() ?? false;
     }
 
@@ -230,8 +232,9 @@ $_notificationsMethods
   }) async {
     _ensureInit();
 
-    final location =
-        timeZoneName != null ? tz.getLocation(timeZoneName) : tz.local;
+    final location = timeZoneName != null
+        ? tz.getLocation(timeZoneName)
+        : tz.local;
     final tzDate = tz.TZDateTime.from(scheduledDate, location);
 
     await _plugin.zonedSchedule(
@@ -309,9 +312,7 @@ $_notificationsMethods
       matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
       payload: payload,
     );
-    _log.i(
-      'Weekly scheduled (day $day at $hour:$minute, id: $id)',
-    );
+    _log.i('Weekly scheduled (day $day at $hour:$minute, id: $id)');
   }
 
   /// Show a repeating notification at a fixed [interval].
@@ -360,7 +361,9 @@ $_notificationsMethods
       android: AndroidNotificationDetails(
         isHigh ? _highPriorityChannelId : _defaultChannelId,
         isHigh ? _highPriorityChannelName : _defaultChannelName,
-        channelDescription: isHigh ? _highPriorityChannelDesc : _defaultChannelDesc,
+        channelDescription: isHigh
+            ? _highPriorityChannelDesc
+            : _defaultChannelDesc,
         importance: isHigh ? Importance.max : Importance.defaultImportance,
         priority: isHigh ? Priority.high : Priority.defaultPriority,
         ticker: 'ticker',
@@ -1084,8 +1087,7 @@ class ConnectivityService {
   }
 
   Future<bool> hasInternet() async =>
-      _isOnline(await _connectivity.checkConnectivity()) &&
-      await _reachesApi();
+      _isOnline(await _connectivity.checkConnectivity()) && await _reachesApi();
 
   Future<bool> _reachesApi() async {
     try {

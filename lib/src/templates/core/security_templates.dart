@@ -63,7 +63,7 @@ import '../utils/app_logger.dart';
 
 class BiometricService {
   BiometricService([LocalAuthentication? auth])
-      : _auth = auth ?? LocalAuthentication();
+    : _auth = auth ?? LocalAuthentication();
 
   final LocalAuthentication _auth;$_biometricServiceBody''';
 

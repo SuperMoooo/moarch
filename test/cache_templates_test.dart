@@ -487,8 +487,7 @@ void main() {
       expect(
         firebase,
         contains(
-          '        getIt<AuthRemoteDataSource>(),\n'
-          '        getIt<LocalCache>(),\n',
+          'AuthRepository(getIt<AuthRemoteDataSource>(), getIt<LocalCache>())',
         ),
       );
 

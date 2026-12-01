@@ -1,3 +1,4 @@
+import '../../utils/dart_source.dart';
 import '../../utils/injector_utils.dart';
 import '../../utils/service_options.dart';
 import '../../utils/state_management.dart';
@@ -139,8 +140,8 @@ Future<void> setupInjector() async {
         '    ..registerLazySingleton<FirebaseFirestore>(() => FirebaseFirestore.instance)',
       if (withFirebaseAuthFeature)
         '    ..registerLazySingleton<GoogleSignIn>(() => GoogleSignIn.instance)',
-      '    ..registerLazySingleton<FlutterSecureStorage>(\n        () => const FlutterSecureStorage())',
-      '    ..registerLazySingleton<TokenStorage>(\n        () => TokenStorage(getIt<FlutterSecureStorage>()))',
+      '    ..registerLazySingleton<FlutterSecureStorage>(\n      () => const FlutterSecureStorage(),\n    )',
+      '    ..registerLazySingleton<TokenStorage>(\n      () => TokenStorage(getIt<FlutterSecureStorage>()),\n    )',
       if (withDio && withAuthFeature && !withFirebaseAuthFeature)
         '''
     // One client for the whole app, so the auth interceptor sees every call.
@@ -161,13 +162,13 @@ Future<void> setupInjector() async {
             '        dispose: (db) => db.close())',
     ];
 
-    return '''
+    return DartSource.format('''
 $imports
 
 /// Third-party instances: the HTTP client, Firebase, the keystore${withLocalCache ? ', the\n/// local database' : ''}.
 void registerExternals() {
 ${_cascade(entries)}}
-''';
+''');
   }
 
   /// `lib/config/di/core_module.dart` — the services under `lib/core`.
@@ -243,51 +244,52 @@ ${_cascade(entries)}}
       if (withFeatureFlags)
         FeatureFlagsTemplates.registration(withFirestore: flagsFromFirestore),
       if (withLocalCache)
-        '    ..registerLazySingleton<LocalCache>(\n'
-            '        () => LocalCache(getIt<AppDatabase>()))',
+        '    ..registerLazySingleton<LocalCache>(() => LocalCache(getIt<AppDatabase>()))',
       if (withMedia)
-        '    ..registerLazySingleton<MediaService>(\n        () => MediaService(getIt<PermissionService>()))',
+        '    ..registerLazySingleton<MediaService>(\n      () => MediaService(getIt<PermissionService>()),\n    )',
       if (withUrlLauncher)
         '    ..registerLazySingleton<UrlLauncherService>(UrlLauncherService.new)',
       if (withNotifications)
         '    ..registerLazySingleton<NotificationService>(NotificationService.new)',
       if (withFirebaseNotifications)
-        '    ..registerLazySingleton<FirebaseNotificationsService>(\n        FirebaseNotificationsService.new)',
+        '    ..registerLazySingleton<FirebaseNotificationsService>(\n      FirebaseNotificationsService.new,\n    )',
       if (withDebouncer)
         '    ..registerFactory<DebouncerService>(DebouncerService.new)',
       if (withBiometric)
         '    ..registerLazySingleton<BiometricService>(BiometricService.new)',
       if (withLlm)
         '    ..registerLazySingleton<LlmService>(\n'
-            '        LlmService.new,\n'
-            '        dispose: (service) => service.dispose())',
+            '      LlmService.new,\n'
+            '      dispose: (service) => service.dispose(),\n'
+            '    )',
       if (withConnectivity)
         '    ..registerLazySingleton<ConnectivityService>(ConnectivityService.new)',
       if (withAppLifecycle)
         '    ..registerLazySingleton<AppLifecycleService>(\n'
-            '        AppLifecycleService.new,\n'
-            '        dispose: (service) => service.dispose())',
+            '      AppLifecycleService.new,\n'
+            '      dispose: (service) => service.dispose(),\n'
+            '    )',
       if (withSync) ...[
-        '    ..registerLazySingleton<SyncQueue>(\n'
-            '        () => SyncQueue(getIt<AppDatabase>()))',
+        '    ..registerLazySingleton<SyncQueue>(() => SyncQueue(getIt<AppDatabase>()))',
         '    ..registerLazySingleton<SyncService>(\n'
-            '        () => SyncService(\n'
-            '              getIt<SyncQueue>(),\n'
-            '              getIt<Dio>(),\n'
-            '              getIt<ConnectivityService>(),\n'
-            '            ),\n'
-            '        dispose: (service) => service.dispose())',
+            '      () => SyncService(\n'
+            '        getIt<SyncQueue>(),\n'
+            '        getIt<Dio>(),\n'
+            '        getIt<ConnectivityService>(),\n'
+            '      ),\n'
+            '      dispose: (service) => service.dispose(),\n'
+            '    )',
       ],
       for (final service in services) service.entry(serviceVariant),
     ];
 
-    return '''
+    return DartSource.format('''
 $imports
 
 /// The app's cross-cutting services, under `lib/core`.
 void registerCoreServices() {
 ${_cascade(entries)}}
-''';
+''');
   }
 
   /// [PreferencesService] is the one async registration: it reads the stored
@@ -424,13 +426,13 @@ Future<void> closeScope(String name) async {
       if (withAuthFeature) ...[authDatasource, authRepository],
     ];
 
-    return '''
+    return DartSource.format('''
 $imports
 
 /// Each feature's datasources and repositories, as lazy singletons.
 void registerDataLayer() {
 ${_body(entries, _dataAnchor)}}
-''';
+''');
   }
 
   /// `lib/config/di/presentation_module.dart` — the blocs.
@@ -460,14 +462,14 @@ ${_body(entries, _dataAnchor)}}
         '    ..registerLazySingleton<LanguageCubit>(LanguageCubit.new)',
     ];
 
-    return '''
+    return DartSource.format('''
 $imports
 
 /// The blocs. Feature blocs are factories (one per screen); session-wide ones
 /// (auth, locale) are singletons.
 void registerBlocs() {
 ${_body(entries, _holderAnchor)}}
-''';
+''');
   }
 
   /// A registrar body: the cascade when there is anything to register, then
@@ -585,8 +587,8 @@ ${_body(entries, _holderAnchor)}}
         '    ..registerLazySingleton<FirebaseFirestore>(() => FirebaseFirestore.instance)',
       if (withFirebaseAuthFeature)
         '    ..registerLazySingleton<GoogleSignIn>(() => GoogleSignIn.instance)',
-      '    ..registerLazySingleton<FlutterSecureStorage>(\n        () => const FlutterSecureStorage())',
-      '    ..registerLazySingleton<TokenStorage>(\n        () => TokenStorage(getIt<FlutterSecureStorage>()))',
+      '    ..registerLazySingleton<FlutterSecureStorage>(\n      () => const FlutterSecureStorage(),\n    )',
+      '    ..registerLazySingleton<TokenStorage>(\n      () => TokenStorage(getIt<FlutterSecureStorage>()),\n    )',
       if (withDio && withAuthFeature && !withFirebaseAuthFeature)
         '''
     // One client for the whole app, so the auth interceptor sees every call.
@@ -607,13 +609,13 @@ ${_body(entries, _holderAnchor)}}
     final services = <String>[
       '    ..registerLazySingleton<PermissionService>(PermissionService.new)',
       if (withMedia)
-        '    ..registerLazySingleton<MediaService>(\n        () => MediaService(getIt<PermissionService>()))',
+        '    ..registerLazySingleton<MediaService>(\n      () => MediaService(getIt<PermissionService>()),\n    )',
       if (withUrlLauncher)
         '    ..registerLazySingleton<UrlLauncherService>(UrlLauncherService.new)',
       if (withNotifications)
         '    ..registerLazySingleton<NotificationService>(NotificationService.new)',
       if (withFirebaseNotifications)
-        '    ..registerLazySingleton<FirebaseNotificationsService>(\n        FirebaseNotificationsService.new)',
+        '    ..registerLazySingleton<FirebaseNotificationsService>(\n      FirebaseNotificationsService.new,\n    )',
       if (withDebouncer)
         '    ..registerFactory<DebouncerService>(DebouncerService.new)',
       if (withBiometric)

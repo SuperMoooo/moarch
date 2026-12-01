@@ -151,8 +151,9 @@ class UpdateGateCubit extends Cubit<UpdatePolicy?> {
         ApiConstants.configAppVersion,
       );
       final data = response.data;
-      policy =
-          data == null ? const UpdatePolicy.none() : UpdatePolicy.fromMap(data);
+      policy = data == null
+          ? const UpdatePolicy.none()
+          : UpdatePolicy.fromMap(data);
     } catch (_) {
       policy = const UpdatePolicy.none();
     }

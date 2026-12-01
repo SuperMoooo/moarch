@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../errors/app_exception.dart';
 import '../network/paginated.dart';
+
 ''' +
       CoreTemplates.pagedListState +
       r'''

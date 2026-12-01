@@ -148,6 +148,8 @@ class CreateTestsCommand extends Command<int> {
       failed = failed || result.hasErrors;
     });
 
+    if (integration) _reportApiClientDatasources(libPath, feature);
+
     final wroteAnything = results.values.any((r) => r.written.isNotEmpty);
     if (wroteAnything && !dryRun) {
       await _ensureTestPackages(root, context, unit: unit);
@@ -171,6 +173,26 @@ class CreateTestsCommand extends Command<int> {
     }
     _logger.info('');
     return failed ? 1 : 0;
+  }
+
+  /// Names the remote datasources over the API client, which get no
+  /// integration test: the generator reads `_dio.get(...)` calls, and these
+  /// call a generated client instead.
+  void _reportApiClientDatasources(String libPath, String? feature) {
+    final features = Directory(p.join(libPath, 'features'));
+    final onClient = RegExp(r'final\s+\w+Client\s+_client\s*;');
+    final skipped = [
+      for (final file in features.listSync(recursive: true).whereType<File>())
+        if (file.path.endsWith('_remote_datasource.dart') &&
+            (feature == null || p.split(file.path).contains(feature)) &&
+            onClient.hasMatch(file.readAsStringSync()))
+          p.basename(file.path),
+    ];
+    if (skipped.isEmpty) return;
+    _logger.info(
+      '  No integration tests for the datasources on the API client '
+      '(${skipped.join(', ')}): the generator reads Dio calls only.',
+    );
   }
 
   void _report(String kind, TestGenResult result, String root) {

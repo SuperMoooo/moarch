@@ -60,10 +60,7 @@ class MaintenanceStatus {
   const MaintenanceStatus({required this.isActive, this.title, this.message});
 
   /// The app is available. Also what an unreadable flag resolves to.
-  const MaintenanceStatus.up()
-      : isActive = false,
-        title = null,
-        message = null;
+  const MaintenanceStatus.up() : isActive = false, title = null, message = null;
 
   /// Reads the flag, failing open: anything unparseable is `active: false`, and
   /// blank copy falls back to [MaintenanceView]'s defaults.
@@ -219,7 +216,8 @@ class MaintenanceGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Loading and error read as null, and null as "up" (fail open).
-    final status = ref.watch(maintenanceStatusProvider).value ??
+    final status =
+        ref.watch(maintenanceStatusProvider).value ??
         const MaintenanceStatus.up();
 
     if (!status.isActive) return child;
@@ -244,9 +242,10 @@ class MaintenanceView extends ConsumerWidget {
         child: ErrorView(
           icon: Icons.construction_outlined,
           title: status.title ?? 'Under maintenance',
-          message: status.message ??
+          message:
+              status.message ??
               'The app is unavailable for a moment while we finish some work. '
-              'Please try again shortly.',
+                  'Please try again shortly.',
           // Re-reads the flag.
           onRetry: () => ref.invalidate(maintenanceStatusProvider),
         ),

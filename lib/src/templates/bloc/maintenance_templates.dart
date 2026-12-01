@@ -69,10 +69,7 @@ class MaintenanceStatus {
   const MaintenanceStatus({required this.isActive, this.title, this.message});
 
   /// The app is available. Also what an unreadable flag resolves to.
-  const MaintenanceStatus.up()
-      : isActive = false,
-        title = null,
-        message = null;
+  const MaintenanceStatus.up() : isActive = false, title = null, message = null;
 
   /// Reads the flag, failing open: anything unparseable is `active: false`, and
   /// blank copy falls back to [MaintenanceView]'s defaults.
@@ -305,9 +302,10 @@ class MaintenanceView extends StatelessWidget {
         child: ErrorView(
           icon: Icons.construction_outlined,
           title: status.title ?? 'Under maintenance',
-          message: status.message ??
+          message:
+              status.message ??
               'The app is unavailable for a moment while we finish some work. '
-              'Please try again shortly.',
+                  'Please try again shortly.',
           // Re-reads the flag.
           onRetry: () => context.read<MaintenanceCubit>().refresh(),
         ),

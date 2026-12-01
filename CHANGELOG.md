@@ -2,6 +2,58 @@
 
 All notable changes to this package are documented in this file, newest first.
 
+## 11.7.0
+
+### Added
+
+- **`moarch api generate`: the API client from the backend's OpenAPI spec.**
+  `moarch api generate --from <url-or-path>` saves the spec to `api/` and
+  builds `lib/core/api/` with swagger_parser and then build_runner. You get
+  one client class per tag of the spec, one method per endpoint, and every
+  payload as a freezed API model with the spec's own JSON keys. `Api` is
+  registered over the app's Dio, so the calls keep its interceptors. Run it
+  again (with no `--from`) whenever the backend changes. It refuses a
+  project without Dio, and a `.fvmrc` older than Flutter 3.47.
+- **The first run sets the project up.** It writes `swagger_parser.yaml`,
+  adds swagger_parser as a dev dependency, registers `Api` in
+  `data_module.dart`, and gives `build.yaml` an `api` target, so the app's
+  `field_rename: snake` no longer renames keys the spec writes in camelCase.
+  Where nobody has edited them, it also refreshes `analysis_options.yaml`
+  (`lib/core/api/` excluded, like `*.g.dart`), `docs/NETWORKING.md` (a new
+  "API client" section), `AGENTS.md` (the client's rules),
+  `.claude/settings.json` (edits to `lib/core/api/` denied) and the CI
+  workflow (a `dart run swagger_parser --check` step), and adds a
+  `moarch-api` skill. An edited file is left alone, and the command prints
+  the `moarch update <name> --diff` that shows the change.
+- **`moarch create feature <name> [--tag <tag>]` on the API client.** The
+  remote datasource gets one method per endpoint of the tag, each the
+  client's own call inside `safeApiCall`. The repository's `fetchAll()`
+  loads the tag's list endpoint. The feature uses the API models and has no
+  `data/models/`. With no matching tag it writes the Dio datasource and
+  lists the tags that exist. Offline-first features keep the Dio datasource.
+- **Endpoints a feature does not call yet.** A later `api generate` never
+  touches a feature. Instead it lists, per datasource, the endpoints in its
+  tag that the datasource does not call.
+- `moarch create tests` names the datasources on the API client, which get
+  no integration tests: it reads Dio calls only.
+- `add-endpoint` sends an agent to the API client before Dio in a project
+  that has one.
+
+### Fixed
+
+- **A fresh project passes `dart format --set-exit-if-changed`.** About 30
+  generated files per stack were not in the shape `dart format` writes (long
+  argument lists, missing trailing commas, import groups, stray blank lines),
+  so the generated CI failed on its first push. The templates are now
+  formatted, and the ones assembled from options (`main.dart`, the router,
+  `AppException`, the DI modules, a feature's registrations, notifier and
+  bloc) are formatted as they are generated, so the result does not depend
+  on a feature's name length. A test scaffolds both stacks and runs the real
+  `dart format` on them.
+- **`swagger_parser.yaml` names methods after the verb and path.**
+  `use_path_for_method_names` is on (`getOrders`, `getOrdersByOrderId`), so
+  the client's names read the same whatever operation IDs the backend sends.
+
 ## 11.6.1
 
 ### Fixed

@@ -1,6 +1,7 @@
 import 'package:args/command_runner.dart';
 import 'package:mason_logger/mason_logger.dart';
 
+import 'commands/api_command.dart';
 import 'commands/create_command.dart';
 import 'commands/doctor_command.dart';
 import 'commands/init_command.dart';
@@ -27,7 +28,8 @@ class MoarchRunner {
       ..addCommand(DoctorCommand(logger: _logger))
       ..addCommand(ReleaseCommand(logger: _logger))
       ..addCommand(PackageNameCommand(logger: _logger))
-      ..addCommand(L10nCommand(logger: _logger));
+      ..addCommand(L10nCommand(logger: _logger))
+      ..addCommand(ApiCommand(logger: _logger));
 
     _runner.argParser
       ..addFlag(

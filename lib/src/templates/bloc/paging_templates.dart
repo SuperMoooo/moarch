@@ -22,6 +22,7 @@ import 'package:bloc/bloc.dart';
 
 import '../errors/app_exception.dart';
 import '../network/paginated.dart';
+
 ''' +
       CoreTemplates.pagedListState +
       r'''

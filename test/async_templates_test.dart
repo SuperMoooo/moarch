@@ -89,7 +89,7 @@ void main() {
         ),
       );
       expect(output, contains('class _AsyncState<T> {'));
-      expect(output, contains('builder: _render,'));
+      expect(output, contains('builder: _render'));
     });
 
     test('the provider path is adapted with public API only', () {

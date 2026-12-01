@@ -1418,7 +1418,7 @@ class InitCommand extends Command<int> {
         );
         String at(String path) =>
             p.joinAll([p.absolute(targetPath), ...p.posix.split(path)]);
-        for (final skill in SkillsTemplates.all) {
+        for (final skill in SkillsTemplates.forProject(withApiClient: false)) {
           await FileUtils.writeFile(
             at(skill.agentsPath),
             SkillsTemplates.skill(skill, skillOptions),

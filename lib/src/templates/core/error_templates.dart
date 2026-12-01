@@ -1,3 +1,5 @@
+import '../../utils/dart_source.dart';
+
 /// Error templates
 class ErrorTemplates {
   ErrorTemplates._();
@@ -231,7 +233,7 @@ final class _ServerError {
       if (hasFirebaseAuth) firebaseAuthFactory,
     ].join('\n');
 
-    return '''
+    return DartSource.format('''
 $imports
 import '../../core/utils/app_logger.dart';$requestIdImport
 
@@ -271,13 +273,13 @@ sealed class AppException implements Exception {
 
   /// Which kind this is, as a value.
   AppExceptionType get type => switch (this) {
-        NetworkException() => AppExceptionType.network,
-        ServerException() => AppExceptionType.server,
-        NotFoundException() => AppExceptionType.notFound,
-        AuthException() => AppExceptionType.auth,
-        CancelledException() => AppExceptionType.cancelled,
-        UnknownException() => AppExceptionType.unknown,
-      };
+    NetworkException() => AppExceptionType.network,
+    ServerException() => AppExceptionType.server,
+    NotFoundException() => AppExceptionType.notFound,
+    AuthException() => AppExceptionType.auth,
+    CancelledException() => AppExceptionType.cancelled,
+    UnknownException() => AppExceptionType.unknown,
+  };
 
   @override
   String toString() =>
@@ -346,6 +348,6 @@ final class CancelledException extends AppException {
 final class UnknownException extends AppException {
   const UnknownException({required super.message});
 }
-$serverErrorParser''';
+$serverErrorParser''');
   }
 }

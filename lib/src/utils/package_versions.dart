@@ -194,6 +194,9 @@ abstract final class PackageVersions {
     // shape moarch writes is the same as in 3.x.
     'freezed': '^4.0.1',
     'json_serializable': '^6.15.2',
+    // `moarch api generate`. 2.x writes the dio client and the freezed
+    // models it is configured for; it needs Dart 3.13 (Flutter 3.47).
+    'swagger_parser': '^2.4.0',
     'flutter_lints': '^6.0.0',
     // 0.4.3 caps `_fe_analyzer_shared` at 108, so in a bloc project pub holds
     // analyzer at 13.3 — the reason freezed is floored at 4.0.1, the last

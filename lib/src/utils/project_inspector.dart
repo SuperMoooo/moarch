@@ -691,7 +691,10 @@ abstract final class ProjectInspector {
     if (!context.hasAgentSkills) return const [];
     final manifest = ProjectManifest.load(root);
     final missing = [
-      for (final skill in SkillsTemplates.all)
+      // The API skill only where there is an API client to work with.
+      for (final skill in SkillsTemplates.forProject(
+        withApiClient: context.hasApiClient,
+      ))
         if (!File(
               p.joinAll([root, ...p.posix.split(skill.agentsPath)]),
             ).existsSync() &&

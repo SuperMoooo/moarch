@@ -146,7 +146,10 @@ void main() {
             .length,
         equals(1),
       );
-      expect(output, contains('setCrashlyticsCollectionEnabled(!kDebugMode)'));
+      expect(
+        output,
+        contains('setCrashlyticsCollectionEnabled(\n    !kDebugMode,\n  )'),
+      );
     });
 
     test('leaves a project without Firebase untouched', () {

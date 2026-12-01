@@ -190,6 +190,10 @@ abstract final class InjectorUtils {
   /// `LocalCache`, which is what `create feature` writes it against when the
   /// project has one. [withSync] hands the repository the `SyncService` its
   /// queued writes go through.
+  ///
+  /// [apiClientGetter] is the getter on the generated `Api` (`orders`) when
+  /// the remote datasource is written over the API client: it is then built
+  /// from `getIt<Api>().orders` rather than from the Dio client.
   static InjectorRegistrations registrationsFor({
     required String featureName,
     required String className,
@@ -202,13 +206,17 @@ abstract final class InjectorUtils {
     bool withSync = false,
     String? blocRepositoryClass,
     String? blocFileName,
+    String? apiClientGetter,
   }) {
+    final remoteSource = apiClientGetter != null
+        ? 'getIt<Api>().$apiClientGetter'
+        : 'getIt<${useFirestore ? 'FirebaseFirestore' : 'Dio'}>()';
     final blocRepo = blocRepositoryClass ?? (hasRepository ? className : null);
 
     final data = <String>[
       if (hasRemote)
         '''  getIt.registerLazySingleton<${className}RemoteDataSource>(
-    () => ${className}RemoteDataSource(getIt<${useFirestore ? 'FirebaseFirestore' : 'Dio'}>()),
+    () => ${className}RemoteDataSource($remoteSource),
   );''',
       if (hasLocal && withLocalCache)
         '''  getIt.registerLazySingleton<${className}LocalDataSource>(
@@ -237,7 +245,7 @@ ${blocRepo == null ? '  getIt.registerFactory<${className}Bloc>(${className}Bloc
 
     return InjectorRegistrations(
       heading: _heading(className),
-      data: data.join('\n'),
+      data: DartSource.formatStatements(data.join('\n')),
       dataImports: _dataImportsFor(
         featureName: featureName,
         hasRemote: hasRemote,
@@ -246,8 +254,9 @@ ${blocRepo == null ? '  getIt.registerFactory<${className}Bloc>(${className}Bloc
         useFirestore: useFirestore,
         withLocalCache: withLocalCache,
         withSync: withSync,
+        withApiClient: apiClientGetter != null,
       ),
-      holders: holders.join('\n'),
+      holders: DartSource.formatStatements(holders.join('\n')),
       holderImports: hasBloc
           ? _holderImportsFor(
               featureName: featureName,
@@ -259,6 +268,21 @@ ${blocRepo == null ? '  getIt.registerFactory<${className}Bloc>(${className}Bloc
           : const [],
     );
   }
+
+  /// The generated `Api`'s registration: one instance over the app's Dio,
+  /// which every API datasource takes its tag's client from.
+  ///
+  /// In the data module because it is the data layer's client, and because
+  /// that module carries the [anchor] — so it lands the same way in a
+  /// project whose modules were edited.
+  static InjectorRegistrations registrationsForApiClient({
+    required String registration,
+    required String apiImport,
+  }) => InjectorRegistrations(
+    heading: _heading('Api'),
+    data: registration,
+    dataImports: ["import 'package:dio/dio.dart';", apiImport],
+  );
 
   /// The heading comment that both carries the class name and is the cheapest
   /// honest test for "already registered".
@@ -273,13 +297,16 @@ ${blocRepo == null ? '  getIt.registerFactory<${className}Bloc>(${className}Bloc
     required bool useFirestore,
     required bool withLocalCache,
     required bool withSync,
+    required bool withApiClient,
   }) => <String>[
     if (hasLocal && withLocalCache)
       "import '../../core/database/local_cache.dart';",
     if (withSync) "import '../../core/sync/sync_service.dart';",
     if (hasRemote && useFirestore)
       "import 'package:cloud_firestore/cloud_firestore.dart';",
-    if (hasRemote && !useFirestore) "import 'package:dio/dio.dart';",
+    if (hasRemote && withApiClient) "import '../../core/api/api.dart';",
+    if (hasRemote && !useFirestore && !withApiClient)
+      "import 'package:dio/dio.dart';",
     if (hasRemote)
       "import '../../features/$featureName/data/datasources/${featureName}_remote_datasource.dart';",
     if (hasLocal)

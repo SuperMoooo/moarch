@@ -83,7 +83,7 @@ void main() {
         expect(light, contains('static const Color $role '));
       }
       // On-accent colors default to the old behavior until a team sets them.
-      expect(light, contains('static const Color onPrimary   = surface;'));
+      expect(light, contains('static const Color onPrimary = surface;'));
     });
 
     test('the dark half declares the same roles', () {

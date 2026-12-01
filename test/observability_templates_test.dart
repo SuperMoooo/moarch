@@ -64,7 +64,10 @@ void main() {
       expect(output, contains("import '../network/request_id.dart';"));
       expect(output, contains('final String? requestId;'));
       expect(output, contains('final requestId = requestIdOf(dioError);'));
-      expect(output, contains('code: code, requestId: requestId)'));
+      expect(
+        output,
+        contains('code: code,\n          requestId: requestId,\n        )'),
+      );
       expect(output, contains(r"request ${requestId ?? '-'}"));
     });
 

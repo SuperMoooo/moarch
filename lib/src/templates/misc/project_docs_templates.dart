@@ -48,7 +48,12 @@ class DocsOptions {
     this.withAppLifecycle = false,
     this.withPreferences = false,
     this.withAppleSignIn = false,
+    this.withApiClient = false,
   });
+
+  /// The API client is generated from the API spec into `lib/core/api/`
+  /// (`moarch api generate`).
+  final bool withApiClient;
 
   /// The project's package name.
   final String projectName;
@@ -479,6 +484,47 @@ envelopes — edit their default keys to match yours. The state holds a
 through ${o.bloc ? '`PagedBlocMixin`' : '`PagedNotifierMixin`'}; the view draws it with
 `AppPagedList`, `AppPagedGrid` or `AppPagedSliver`.
 ''';
+    final apiClient = o.withApiClient
+        ? '''
+## The API client
+
+The backend's endpoints are generated, not written: `lib/core/api/` is the
+API client, built from the API spec in `api/` by
+
+```bash
+moarch api generate                      # from the spec already in api/
+moarch api generate --from <url-or-path> # fetch the spec first
+```
+
+which runs swagger_parser (configured in `swagger_parser.yaml`) and then
+build_runner. Each tag of the spec is a client class (`OrdersClient`), each
+endpoint one of its methods, and each payload an API model: a freezed class
+with the spec's own JSON keys. `Api` holds every client and is registered in
+`lib/config/di/data_module.dart` over the one `Dio`, so the calls get the same
+headers, retries and logging as the rest.
+
+A feature on the API client uses the API models directly, with no
+`data/models/` of its own. Its remote datasource holds its tag's client and
+wraps each call in `safeApiCall`:
+
+```dart
+Future<Order> getOrder({required int orderId}) {
+  return safeApiCall(apiCall: () => _client.getOrder(orderId: orderId));
+}
+```
+
+`moarch create feature orders` writes that datasource with one method per
+endpoint of the `orders` tag (`--tag` picks another). When the backend
+changes, regenerate: the command lists the endpoints a feature's datasource
+does not call yet, and the analyzer points at calls that no longer match.
+
+**Never edit `lib/core/api/`**: every run rewrites it. Commit the spec and the
+client together; CI's `dart run swagger_parser --check` fails when they
+differ. The paths of these calls live in the client, so `ApiConstants` only
+holds the calls the spec does not describe.
+
+'''
+        : '';
     final offline = o.withLocalCache
         ? '''
 ## Offline
@@ -540,7 +586,7 @@ Future<List<OrderModel>> fetchAll() => safeApiCall(
 4. **The repository** passes the model up; the $holder shows
    `AppException.message` when it throws.
 
-${o.withRequestId ? requestIds : ''}## Retries and timeouts
+$apiClient${o.withRequestId ? requestIds : ''}## Retries and timeouts
 
 `dio_smart_retry` retries a request that failed on a transient error — a
 dropped connection, a timeout, a 408, 429 or 5xx — a few times with a growing

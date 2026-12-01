@@ -48,9 +48,9 @@ class AppAsyncView<T> extends StatelessWidget {
     this.errorTitle,
     this.errorMessage,
     this.onRetry,
-  })  : _value = value,
-        _stream = null,
-        _future = null;
+  }) : _value = value,
+       _stream = null,
+       _future = null;
 
   /// Subscribes to [stream] for as long as this widget lives.
   const AppAsyncView.stream({
@@ -68,9 +68,9 @@ class AppAsyncView<T> extends StatelessWidget {
     this.errorTitle,
     this.errorMessage,
     this.onRetry,
-  })  : _stream = stream,
-        _value = null,
-        _future = null;
+  }) : _stream = stream,
+       _value = null,
+       _future = null;
 
   /// Awaits [future] and renders the result.
   const AppAsyncView.future({
@@ -88,9 +88,9 @@ class AppAsyncView<T> extends StatelessWidget {
     this.errorTitle,
     this.errorMessage,
     this.onRetry,
-  })  : _future = future,
-        _value = null,
-        _stream = null;
+  }) : _future = future,
+       _value = null,
+       _stream = null;
 
   // Exactly one of these is set.
   final AsyncValue<T>? _value;
@@ -147,11 +147,7 @@ class AppAsyncView<T> extends StatelessWidget {
       );
     }
 
-    return _AsyncSource<T>(
-      stream: _stream,
-      future: _future,
-      builder: _render,
-    );
+    return _AsyncSource<T>(stream: _stream, future: _future, builder: _render);
   }
 
   Widget _render(BuildContext context, _AsyncState<T> state) {
@@ -208,11 +204,7 @@ class _AsyncState<T> {
 
 /// Follows a [Stream] or a [Future], keeping the last data on screen.
 class _AsyncSource<T> extends StatefulWidget {
-  const _AsyncSource({
-    required this.builder,
-    this.stream,
-    this.future,
-  });
+  const _AsyncSource({required this.builder, this.stream, this.future});
 
   final Stream<T>? stream;
   final Future<T>? future;
@@ -242,7 +234,8 @@ class _AsyncSourceState<T> extends State<_AsyncSource<T>> {
   @override
   void didUpdateWidget(covariant _AsyncSource<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.stream != oldWidget.stream || widget.future != oldWidget.future) {
+    if (widget.stream != oldWidget.stream ||
+        widget.future != oldWidget.future) {
       _unsubscribe();
       _subscribe();
     }
@@ -309,14 +302,14 @@ class _AsyncSourceState<T> extends State<_AsyncSource<T>> {
 
   @override
   Widget build(BuildContext context) => widget.builder(
-        context,
-        _AsyncState<T>(
-          hasValue: _hasValue,
-          value: _value,
-          error: _error,
-          isLoading: _isLoading,
-        ),
-      );
+    context,
+    _AsyncState<T>(
+      hasValue: _hasValue,
+      value: _value,
+      error: _error,
+      isLoading: _isLoading,
+    ),
+  );
 }
 ''';
 

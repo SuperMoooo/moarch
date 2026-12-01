@@ -1,3 +1,4 @@
+import '../../utils/dart_source.dart';
 import '../../utils/state_management.dart';
 
 /// Generates reusable shared widget templates.
@@ -296,7 +297,7 @@ class AppImage extends StatelessWidget {
               '                if (verified) onPressed!();\n'
               '              }';
 
-    return '''
+    return DartSource.format('''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';$biometricImports
 
@@ -378,25 +379,25 @@ $classDeclaration
   // of its own. [height] is a minimum: a large system text size grows the
   // button instead of clipping its label.
   _ButtonSizeConfig _getSizeConfig(TextTheme textTheme) => switch (size) {
-        AppButtonSize.small => (
-            height: AppConstants.touchTarget,
-            textStyle: textTheme.labelLarge,
-            iconSize: AppConstants.iconSmall,
-            padding: AppConstants.padding12,
-          ),
-        AppButtonSize.medium => (
-            height: AppConstants.touchTarget + AppConstants.space4,
-            textStyle: textTheme.titleMedium,
-            iconSize: AppConstants.iconSmall + AppConstants.space4,
-            padding: AppConstants.padding16,
-          ),
-        AppButtonSize.large => (
-            height: AppConstants.touchTarget + AppConstants.space8,
-            textStyle: textTheme.titleMedium,
-            iconSize: AppConstants.iconMedium,
-            padding: AppConstants.padding16,
-          ),
-      };
+    AppButtonSize.small => (
+      height: AppConstants.touchTarget,
+      textStyle: textTheme.labelLarge,
+      iconSize: AppConstants.iconSmall,
+      padding: AppConstants.padding12,
+    ),
+    AppButtonSize.medium => (
+      height: AppConstants.touchTarget + AppConstants.space4,
+      textStyle: textTheme.titleMedium,
+      iconSize: AppConstants.iconSmall + AppConstants.space4,
+      padding: AppConstants.padding16,
+    ),
+    AppButtonSize.large => (
+      height: AppConstants.touchTarget + AppConstants.space8,
+      textStyle: textTheme.titleMedium,
+      iconSize: AppConstants.iconMedium,
+      padding: AppConstants.padding16,
+    ),
+  };
 
   /// Only [AppButtonVariant.primary] and [AppButtonVariant.danger] carry a
   /// color of their own; the other two are neutral, so a screen has one
@@ -406,19 +407,19 @@ $classDeclaration
 
   /// The variant's color and the color that reads on top of it.
   (Color, Color) _colorsOf(ThemeData theme) => switch (variant) {
-        AppButtonVariant.primary => (
-            theme.colorScheme.primary,
-            theme.colorScheme.onPrimary,
-          ),
-        AppButtonVariant.secondary || AppButtonVariant.tertiary => (
-            theme.colorScheme.onSurface,
-            theme.colorScheme.surface,
-          ),
-        AppButtonVariant.danger => (
-            theme.colorScheme.error,
-            theme.colorScheme.onError,
-          ),
-      };
+    AppButtonVariant.primary => (
+      theme.colorScheme.primary,
+      theme.colorScheme.onPrimary,
+    ),
+    AppButtonVariant.secondary || AppButtonVariant.tertiary => (
+      theme.colorScheme.onSurface,
+      theme.colorScheme.surface,
+    ),
+    AppButtonVariant.danger => (
+      theme.colorScheme.error,
+      theme.colorScheme.onError,
+    ),
+  };
 
   @override
   $buildSignature
@@ -430,20 +431,18 @@ $classDeclaration
     // outline, so neither competes with the primary's accent.
     final effectiveType =
         variant == AppButtonVariant.tertiary && type == AppButtonType.filled
-            ? AppButtonType.outlined
-            : type;
+        ? AppButtonType.outlined
+        : type;
 
     // Variant chooses the color; type only decides how that color is applied.
     final (backgroundColor, foregroundColor) = switch (effectiveType) {
       AppButtonType.filled when !_isAccented => (
-          theme.colorScheme.surfaceContainerHighest,
-          theme.colorScheme.onSurface,
-        ),
+        theme.colorScheme.surfaceContainerHighest,
+        theme.colorScheme.onSurface,
+      ),
       AppButtonType.filled => (accent, onAccent),
-      AppButtonType.outlined || AppButtonType.ghost => (
-          Colors.transparent,
-          accent,
-        ),
+      AppButtonType.outlined ||
+      AppButtonType.ghost => (Colors.transparent, accent),
     };
 
     // A neutral outline is the theme's control edge; an accented one keeps
@@ -453,17 +452,17 @@ $classDeclaration
     // Faded, so a disabled button still reads as its variant.
     final (disabledBackground, disabledForeground) = switch (effectiveType) {
       AppButtonType.filled when !_isAccented => (
-          backgroundColor.withValues(alpha: 0.5),
-          foregroundColor.withValues(alpha: 0.38),
-        ),
+        backgroundColor.withValues(alpha: 0.5),
+        foregroundColor.withValues(alpha: 0.38),
+      ),
       AppButtonType.filled => (
-          accent.withValues(alpha: 0.35),
-          onAccent.withValues(alpha: 0.9),
-        ),
+        accent.withValues(alpha: 0.35),
+        onAccent.withValues(alpha: 0.9),
+      ),
       AppButtonType.outlined || AppButtonType.ghost => (
-          Colors.transparent,
-          accent.withValues(alpha: 0.4),
-        ),
+        Colors.transparent,
+        accent.withValues(alpha: 0.4),
+      ),
     };
 
     // Loading keeps full color; only disabled fades.
@@ -479,10 +478,12 @@ $classDeclaration
           padding: sizeConfig.padding,
           backgroundColor: backgroundColor,
           foregroundColor: foregroundColor,
-          disabledBackgroundColor:
-              showsBusy ? backgroundColor : disabledBackground,
-          disabledForegroundColor:
-              showsBusy ? foregroundColor : disabledForeground,
+          disabledBackgroundColor: showsBusy
+              ? backgroundColor
+              : disabledBackground,
+          disabledForegroundColor: showsBusy
+              ? foregroundColor
+              : disabledForeground,
           shape: RoundedRectangleBorder(
             borderRadius: switch (shape) {
               AppButtonShape.square => BorderRadius.zero,
@@ -509,8 +510,11 @@ $classDeclaration
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (prefixIcon != null) ...[
-                    Icon(prefixIcon,
-                        size: sizeConfig.iconSize, color: foregroundColor),
+                    Icon(
+                      prefixIcon,
+                      size: sizeConfig.iconSize,
+                      color: foregroundColor,
+                    ),
                     const SizedBox(width: AppConstants.space4),
                   ],
                   // Flexible + ellipsis so a label longer than an explicit
@@ -528,8 +532,11 @@ $classDeclaration
                   ),
                   if (suffixIcon != null) ...[
                     const SizedBox(width: AppConstants.space4),
-                    Icon(suffixIcon,
-                        size: sizeConfig.iconSize, color: foregroundColor),
+                    Icon(
+                      suffixIcon,
+                      size: sizeConfig.iconSize,
+                      color: foregroundColor,
+                    ),
                   ],
                 ],
               ),
@@ -561,7 +568,7 @@ $classDeclaration
     );
   }
 }
-''';
+''');
   }
 
   /// Returns the generated appLeadingIcon template.
@@ -613,40 +620,37 @@ class AppLeadingIcon extends StatelessWidget {
   static const double _outlinedBorderWidth = 1.5;
 
   _LeadingIconSizeConfig _sizeConfig() => switch (size) {
-        AppLeadingIconSize.small => (
-            container: 32.0,
-            icon: AppConstants.iconSmall,
-          ),
-        AppLeadingIconSize.medium => (
-            container: AppConstants.touchTarget,
-            icon: AppConstants.iconMedium,
-          ),
-        AppLeadingIconSize.large => (
-            container: AppConstants.touchTarget + 16,
-            icon: AppConstants.iconLarge,
-          ),
-      };
+    AppLeadingIconSize.small => (container: 32.0, icon: AppConstants.iconSmall),
+    AppLeadingIconSize.medium => (
+      container: AppConstants.touchTarget,
+      icon: AppConstants.iconMedium,
+    ),
+    AppLeadingIconSize.large => (
+      container: AppConstants.touchTarget + 16,
+      icon: AppConstants.iconLarge,
+    ),
+  };
 
   /// The variant's color, plus the color that reads on top of it. Single
   /// source for every color the container paints.
   (Color, Color) _colorsOf(ThemeData theme) => switch (variant) {
-        AppLeadingIconVariant.primary => (
-            theme.colorScheme.primary,
-            theme.colorScheme.onPrimary,
-          ),
-        AppLeadingIconVariant.secondary => (
-            theme.colorScheme.secondary,
-            theme.colorScheme.onSecondary,
-          ),
-        AppLeadingIconVariant.tertiary => (
-            theme.colorScheme.tertiary,
-            theme.colorScheme.onTertiary,
-          ),
-        AppLeadingIconVariant.danger => (
-            theme.colorScheme.error,
-            theme.colorScheme.onError,
-          ),
-      };
+    AppLeadingIconVariant.primary => (
+      theme.colorScheme.primary,
+      theme.colorScheme.onPrimary,
+    ),
+    AppLeadingIconVariant.secondary => (
+      theme.colorScheme.secondary,
+      theme.colorScheme.onSecondary,
+    ),
+    AppLeadingIconVariant.tertiary => (
+      theme.colorScheme.tertiary,
+      theme.colorScheme.onTertiary,
+    ),
+    AppLeadingIconVariant.danger => (
+      theme.colorScheme.error,
+      theme.colorScheme.onError,
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -663,12 +667,12 @@ class AppLeadingIcon extends StatelessWidget {
     final (backgroundColor, iconColor) = switch (type) {
       AppLeadingIconType.filled => (accent, onAccent),
       AppLeadingIconType.tonal => (
-          Color.alphaBlend(
-            accent.withValues(alpha: _tonalFillOpacity),
-            theme.colorScheme.surface,
-          ),
-          accent,
+        Color.alphaBlend(
+          accent.withValues(alpha: _tonalFillOpacity),
+          theme.colorScheme.surface,
         ),
+        accent,
+      ),
       AppLeadingIconType.outlined => (Colors.transparent, accent),
       AppLeadingIconType.plain => (Colors.transparent, accent),
     };
@@ -1352,6 +1356,7 @@ class ReadOnlyGate extends StatelessWidget {
   /// Returns the generated inputTitle template.
   static String inputTitle() => r'''
 import 'package:material_ui/material_ui.dart';
+
 import './app_input_style.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
@@ -4614,6 +4619,7 @@ class AppSlider extends StatelessWidget {
   static String appListTile() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
@@ -4736,6 +4742,7 @@ class AppListTile extends StatelessWidget {
   static String appCard() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
@@ -5156,11 +5163,12 @@ class AppSkeletonList extends StatelessWidget {
         ? "\nimport '../../../config/theme/app_status_colors.dart';"
         : '';
 
-    return '''
+    return DartSource.format('''
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../../../core/constants/app_constants.dart';$statusImport
 
 /// Feedback status for [AppToast].
@@ -5308,11 +5316,11 @@ class AppToast {
 
   /// Haptics by severity: the worse the news, the heavier the tap.
   static void _feedback(AppToastType type) => switch (type) {
-        AppToastType.success => HapticFeedback.lightImpact(),
-        AppToastType.warning => HapticFeedback.mediumImpact(),
-        AppToastType.error => HapticFeedback.heavyImpact(),
-        AppToastType.info => HapticFeedback.selectionClick(),
-      };
+    AppToastType.success => HapticFeedback.lightImpact(),
+    AppToastType.warning => HapticFeedback.mediumImpact(),
+    AppToastType.error => HapticFeedback.heavyImpact(),
+    AppToastType.info => HapticFeedback.selectionClick(),
+  };
 
   $resolveSignature
       switch (type) {
@@ -5487,8 +5495,10 @@ class _ToastOverlayState extends State<_ToastOverlay>
                   end: Offset.zero,
                 ).animate(_curve),
                 child: ScaleTransition(
-                  scale: Tween<double>(begin: AppToast._enterScale, end: 1)
-                      .animate(_curve),
+                  scale: Tween<double>(
+                    begin: AppToast._enterScale,
+                    end: 1,
+                  ).animate(_curve),
                   // Grows out of the edge it rose from, not out of its middle.
                   alignment: Alignment.bottomCenter,
                   child: Dismissible(
@@ -5598,7 +5608,9 @@ class _ToastCard extends StatelessWidget {
             child: Padding(
               // Centers a single line against the icon chip without moving a
               // two-line one off the top.
-              padding: const EdgeInsets.symmetric(vertical: AppConstants.space4),
+              padding: const EdgeInsets.symmetric(
+                vertical: AppConstants.space4,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -5667,7 +5679,7 @@ class _ToastCard extends StatelessWidget {
     );
   }
 }
-''';
+''');
   }
 
   /// Returns the generated appBottomSheetScaffold template.
@@ -5746,16 +5758,14 @@ class AppBottomSheetScaffold extends StatelessWidget {
     final (background, foreground) = switch (closeType) {
       AppSheetCloseType.filled => (accent, theme.colorScheme.surface),
       AppSheetCloseType.tonal => (
-          Color.alphaBlend(
-            accent.withValues(alpha: _closeTonalOpacity),
-            theme.colorScheme.surface,
-          ),
-          accent,
+        Color.alphaBlend(
+          accent.withValues(alpha: _closeTonalOpacity),
+          theme.colorScheme.surface,
         ),
-      AppSheetCloseType.outlined || AppSheetCloseType.ghost => (
-          Colors.transparent,
-          accent,
-        ),
+        accent,
+      ),
+      AppSheetCloseType.outlined ||
+      AppSheetCloseType.ghost => (Colors.transparent, accent),
     };
 
     return Tooltip(
@@ -5813,9 +5823,11 @@ class AppBottomSheetScaffold extends StatelessWidget {
                   width: handleWidth,
                   height: handleHeight,
                   decoration: BoxDecoration(
-                    color: handleColor ??
-                        theme.colorScheme.onSurfaceVariant
-                            .withValues(alpha: _handleOpacity),
+                    color:
+                        handleColor ??
+                        theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: _handleOpacity,
+                        ),
                     borderRadius: AppConstants.borderRadiusFull,
                   ),
                 ),
@@ -6660,7 +6672,6 @@ class EmptyView extends StatelessWidget {
     );
   }
 }
-
 ''';
 
   /// Returns the generated errorView template.
@@ -6739,7 +6750,6 @@ class ErrorView extends StatelessWidget {
     );
   }
 }
-
 ''';
 
   /// Returns the generated appIconButton template.

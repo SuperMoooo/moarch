@@ -163,7 +163,12 @@ void main() {
         expect(output, contains('begin: const Offset(0, AppToast._rise),'));
         expect(
           output,
-          contains('Tween<double>(begin: AppToast._enterScale, end: 1)'),
+          contains(
+            'Tween<double>(\n'
+            '                    begin: AppToast._enterScale,\n'
+            '                    end: 1,\n'
+            '                  )',
+          ),
         );
       },
     );
@@ -377,8 +382,9 @@ void main() {
       expect(
         output,
         contains(
-          'disabledBackgroundColor:\n'
-          '              showsBusy ? backgroundColor : disabledBackground,',
+          'disabledBackgroundColor: showsBusy\n'
+          '              ? backgroundColor\n'
+          '              : disabledBackground,',
         ),
       );
     });

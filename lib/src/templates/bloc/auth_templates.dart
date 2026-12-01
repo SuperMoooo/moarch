@@ -1,3 +1,5 @@
+import '../../utils/dart_source.dart';
+
 /// Generates the auth feature scaffold (login / register / refresh /
 /// logout / delete) wired to the Dio client and TokenStorage, for the
 /// flutter_bloc stack.
@@ -133,10 +135,10 @@ class AuthRemoteDataSource {
   }) {
     return safeApiCall<AuthTokensModel>(
       apiCall: () async {
-        final response = await _dio.post<dynamic>(ApiConstants.authLogin, data: {
-          'email': email,
-          'password': password,
-        });
+        final response = await _dio.post<dynamic>(
+          ApiConstants.authLogin,
+          data: {'email': email, 'password': password},
+        );
         return AuthTokensModel.fromJson(response.data as Map<String, dynamic>);
       },
     );
@@ -148,10 +150,10 @@ class AuthRemoteDataSource {
   }) {
     return safeApiCall<AuthTokensModel>(
       apiCall: () async {
-        final response = await _dio.post<dynamic>(ApiConstants.authRegister, data: {
-          'email': email,
-          'password': password,
-        });
+        final response = await _dio.post<dynamic>(
+          ApiConstants.authRegister,
+          data: {'email': email, 'password': password},
+        );
         return AuthTokensModel.fromJson(response.data as Map<String, dynamic>);
       },
     );
@@ -160,9 +162,10 @@ class AuthRemoteDataSource {
   Future<AuthTokensModel> refresh({required String refreshToken}) {
     return safeApiCall<AuthTokensModel>(
       apiCall: () async {
-        final response = await _dio.post<dynamic>(ApiConstants.authRefresh, data: {
-          'refresh_token': refreshToken,
-        });
+        final response = await _dio.post<dynamic>(
+          ApiConstants.authRefresh,
+          data: {'refresh_token': refreshToken},
+        );
         final data = response.data as Map<String, dynamic>;
         // Without a rotated refresh token, keep the current one.
         return AuthTokensModel(
@@ -187,9 +190,10 @@ class AuthRemoteDataSource {
     return safeApiCall<void>(
       apiCall: () async {
         // Lets the backend revoke the refresh token; local cleanup happens anyway.
-        await _dio.post<dynamic>(ApiConstants.authLogout, data: {
-          'refresh_token': refreshToken,
-        });
+        await _dio.post<dynamic>(
+          ApiConstants.authLogout,
+          data: {'refresh_token': refreshToken},
+        );
       },
     );
   }
@@ -207,9 +211,10 @@ class AuthRemoteDataSource {
   Future<void> requestPasswordReset({required String email}) {
     return safeApiCall<void>(
       apiCall: () async {
-        await _dio.post<dynamic>(ApiConstants.authPasswordForgot, data: {
-          'email': email,
-        });
+        await _dio.post<dynamic>(
+          ApiConstants.authPasswordForgot,
+          data: {'email': email},
+        );
       },
     );
   }
@@ -221,10 +226,10 @@ class AuthRemoteDataSource {
   }) {
     return safeApiCall<void>(
       apiCall: () async {
-        await _dio.post<dynamic>(ApiConstants.authPasswordReset, data: {
-          'code': code,
-          'password': newPassword,
-        });
+        await _dio.post<dynamic>(
+          ApiConstants.authPasswordReset,
+          data: {'code': code, 'password': newPassword},
+        );
       },
     );
   }
@@ -922,20 +927,22 @@ class RegisterView extends StatelessWidget {
       withAppleSignIn: withAppleSignIn,
       withGoogleSignIn: withGoogleSignIn,
     );
-    return withConcurrency
-        ? withDroppable(source, [
-            'AuthLoginRequested',
-            'AuthRegisterRequested',
-            if (withAppleSignIn) 'AuthAppleSignInRequested',
-            if (withGoogleSignIn) 'AuthGoogleSignInRequested',
-            'AuthUserReloadRequested',
-            'AuthPasswordResetRequested',
-            'AuthPasswordResetConfirmed',
-            'AuthVerificationEmailRequested',
-            'AuthLogoutRequested',
-            'AuthAccountDeleted',
-          ])
-        : source;
+    return DartSource.format(
+      withConcurrency
+          ? withDroppable(source, [
+              'AuthLoginRequested',
+              'AuthRegisterRequested',
+              if (withAppleSignIn) 'AuthAppleSignInRequested',
+              if (withGoogleSignIn) 'AuthGoogleSignInRequested',
+              'AuthUserReloadRequested',
+              'AuthPasswordResetRequested',
+              'AuthPasswordResetConfirmed',
+              'AuthVerificationEmailRequested',
+              'AuthLogoutRequested',
+              'AuthAccountDeleted',
+            ])
+          : source,
+    );
   }
 
   static String _bloc({

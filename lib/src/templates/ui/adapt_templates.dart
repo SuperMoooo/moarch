@@ -145,17 +145,17 @@ class MoAdapt extends StatelessWidget {
   /// The [MoAdaptData] of the closest [MoAdapt]. See [maybeOf].
   static MoAdaptData of(BuildContext context) {
     final MoAdaptData? data = maybeOf(context);
-    assert(data != null,
-        'MoAdapt.of() was called with a context that has no MoAdapt ancestor.');
+    assert(
+      data != null,
+      'MoAdapt.of() was called with a context that has no MoAdapt ancestor.',
+    );
     return data!;
   }
 
   /// The [MoAdaptData] from the closest [MoAdapt] ancestor, or null if there
   /// is none.
   static MoAdaptData? maybeOf(BuildContext context) {
-    return context
-        .dependOnInheritedWidgetOfExactType<_MoAdaptScope>()
-        ?.data;
+    return context.dependOnInheritedWidgetOfExactType<_MoAdaptScope>()?.data;
   }
 
   double _scaleFor(Size screenSize) {
@@ -181,14 +181,22 @@ class MoAdapt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    assert(designSize.width > 0 && designSize.height > 0,
-        'designSize must have positive width and height.');
-    assert(minScale == null || minScale! > 0,
-        'minScale must be greater than zero.');
-    assert(maxScale == null || maxScale! > 0,
-        'maxScale must be greater than zero.');
-    assert(minScale == null || maxScale == null || minScale! <= maxScale!,
-        'minScale must not exceed maxScale.');
+    assert(
+      designSize.width > 0 && designSize.height > 0,
+      'designSize must have positive width and height.',
+    );
+    assert(
+      minScale == null || minScale! > 0,
+      'minScale must be greater than zero.',
+    );
+    assert(
+      maxScale == null || maxScale! > 0,
+      'maxScale must be greater than zero.',
+    );
+    assert(
+      minScale == null || maxScale == null || minScale! <= maxScale!,
+      'minScale must not exceed maxScale.',
+    );
     // Metrics from the FlutterView, so this works without a MediaQuery and
     // rebuilds on resize, rotation and keyboard.
     return MediaQuery.fromView(
@@ -201,8 +209,10 @@ class MoAdapt extends StatelessWidget {
     final MediaQueryData mediaQuery = MediaQuery.of(context);
     final Size screenSize = mediaQuery.size;
     final double scale = _scaleFor(screenSize);
-    final Size adaptedSize =
-        Size(screenSize.width / scale, screenSize.height / scale);
+    final Size adaptedSize = Size(
+      screenSize.width / scale,
+      screenSize.height / scale,
+    );
 
     return MediaQuery(
       // Metrics in design-space units, so SafeArea, dialogs and keyboard avoidance
@@ -240,10 +250,7 @@ class MoAdapt extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.fill,
           alignment: Alignment.topLeft,
-          child: SizedBox.fromSize(
-            size: adaptedSize,
-            child: child,
-          ),
+          child: SizedBox.fromSize(size: adaptedSize, child: child),
         ),
       ),
     );

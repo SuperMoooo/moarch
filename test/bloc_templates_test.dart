@@ -880,7 +880,7 @@ Future<void> setupInjector() async {
         equals(2),
       );
       expect(output, contains("appLogger.e(\n      '[Notifications] init"));
-      expect(output, contains("appLogger.e(\n      '[FCM] init failed'"));
+      expect(output, contains("appLogger.e('[FCM] init failed'"));
       expect(
         output.indexOf('await _initNotifications();'),
         lessThan(output.indexOf('FlutterNativeSplash.remove();')),

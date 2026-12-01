@@ -77,6 +77,10 @@ moarch create theme --no-dark      # ...and drop back to the single brand theme
 moarch create tests [feature]      # unit tests for every notifier/bloc, integration tests for every GET endpoint
 moarch create scope <feature> <name> [--blocs A,B] [--parent XScope]  # carry a screen's blocs to what it opens (bloc)
 moarch create table <feature>      # a drift table read from the feature's model, for offline queries (offline-first)
+moarch create feature <name> --tag <tag>  # on the API client: the feature over another tag of the API spec
+
+moarch api generate --from <url-or-path>  # the API client in lib/core/api/, from the backend's OpenAPI spec
+moarch api generate                       # ...regenerate it from the spec already in api/
 
 moarch update        # refresh every generated file against the current templates
 moarch update <name> # ...or just one (e.g. validation, extensions, theme)
@@ -527,6 +531,46 @@ keys (`GIDClientID` and the `REVERSED_CLIENT_ID` URL scheme). Those two are
 written into `Info.plist` for you when `GoogleService-Info.plist` already exists;
 otherwise placeholders go in and `moarch doctor --fix` copies the real values
 across once `flutterfire configure` has run.
+
+### An API client from the backend's spec
+
+A backend that publishes an OpenAPI spec — a [moarch-py](https://pypi.org/project/moarch-py/)
+or any FastAPI app serves one at `/openapi.json` — does not need its calls
+written by hand. In a Dio project:
+
+```bash
+moarch api generate --from http://localhost:8000/openapi.json
+```
+
+saves the spec to `api/openapi.json` and builds the **API client** in
+`lib/core/api/` with [swagger_parser](https://pub.dev/packages/swagger_parser):
+one client class per tag of the spec, one method per endpoint, and every
+payload as a freezed **API model** with the spec's own JSON keys. `Api` holds
+the clients and is registered over the app's one `Dio`, so the calls get its
+auth header, retries and request IDs. Run `moarch api generate` again whenever
+the backend changes; with no `--from` it rebuilds from the spec in `api/`.
+
+The first run sets the project up: `swagger_parser.yaml`, swagger_parser as a
+dev dependency, a `build.yaml` target that keeps the app's snake_case renaming
+away from the API models, `Api` in `data_module.dart`, and — where moarch wrote
+them and nobody edited them — the networking guide, `AGENTS.md`, the Claude
+Code settings, the CI workflow and a `moarch-api` skill. An edited file is
+left alone, with the `moarch update <name> --diff` that shows the change.
+
+`moarch create feature orders` then writes the feature over the spec's
+`orders` tag (`--tag` picks another): a remote datasource with one method per
+endpoint, each the client's own call inside `safeApiCall`, and a repository
+whose `fetchAll()` loads the tag's list. The feature has no `data/models/`: the
+API models are its models, with no copy and no mapping. Later runs of
+`api generate` never touch a feature; they list the endpoints its datasource
+does not call yet.
+
+`lib/core/api/` is rewritten on every run, so it is never edited: commit it
+with the spec, and CI's `dart run swagger_parser --check` fails when the two
+differ. Offline-first features, the REST auth feature and integration tests
+from `create tests` stay on hand-written Dio calls for now. Why the client is
+one shared folder rather than split into features is
+[ADR 0002](doc/adr/0002-api-client-in-one-shared-folder.md).
 
 ### Input validation
 

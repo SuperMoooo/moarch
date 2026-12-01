@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../templates/config/config_templates.dart';
+import '../templates/core/api_client_templates.dart';
 import '../templates/core/analytics_templates.dart';
 import '../templates/core/cache_templates.dart';
 import '../templates/core/core_templates.dart';
@@ -356,6 +357,7 @@ class ScaffoldContext {
     withAppLifecycle: hasAppLifecycle,
     withPreferences: hasPreferences,
     withAppleSignIn: hasAppleSignIn,
+    withApiClient: hasApiClient,
     services: {for (final option in services) option.name},
   );
 
@@ -569,6 +571,11 @@ class ScaffoldContext {
     if (!hasFile('.mcp.json')) return false;
     return File(resolve('.mcp.json')).readAsStringSync().contains('mcp-server');
   }
+
+  /// The project builds an API client from its API spec (11.7.0 on):
+  /// `moarch api generate` wrote `swagger_parser.yaml`, and the client lives
+  /// in `lib/core/api/`.
+  bool get hasApiClient => hasFile(ApiClientTemplates.configPath);
 }
 
 /// One generated file outside the widget kit that `moarch update` can refresh.
@@ -1603,6 +1610,7 @@ abstract final class ScaffoldCatalog {
         withEncryptedDatabase: c.hasEncryptedDatabase,
         withAnalytics: c.hasAnalytics,
         withFeatureFlags: c.hasFeatureFlags,
+        withApiClient: c.hasApiClient,
       ),
       description:
           'The rules coding agents (Codex, Cursor, Copilot, Claude) '
@@ -1742,7 +1750,10 @@ abstract final class ScaffoldCatalog {
       title: 'Claude Code settings',
       path: '.claude/settings.json',
       category: 'AI agents',
-      template: (c) => SkillsTemplates.claudeSettings(bloc: c.hasBloc),
+      template: (c) => SkillsTemplates.claudeSettings(
+        bloc: c.hasBloc,
+        withApiClient: c.hasApiClient,
+      ),
       description:
           'Allows the checks without a prompt; denies .env and generated '
           'files.',
@@ -1773,8 +1784,10 @@ abstract final class ScaffoldCatalog {
       title: 'CI workflow',
       path: '.github/workflows/unified_workflow.yml',
       category: 'Workflows',
-      template: (c) =>
-          WorkflowTemplates.unifiedWorkflow(stateManagement: c.stateManagement),
+      template: (c) => WorkflowTemplates.unifiedWorkflow(
+        stateManagement: c.stateManagement,
+        withApiClient: c.hasApiClient,
+      ),
       description: 'Analyze, test and build on every push.',
     ),
     ScaffoldSpec(
@@ -1809,8 +1822,10 @@ abstract final class ScaffoldCatalog {
       category: 'Project',
       // The stack matters here: without it a refresh rewrites a bloc
       // project's file as the Riverpod one and drops the `bloc:` ruleset.
-      template: (c) =>
-          DevTemplates.analysisOptions(stateManagement: c.stateManagement),
+      template: (c) => DevTemplates.analysisOptions(
+        stateManagement: c.stateManagement,
+        withApiClient: c.hasApiClient,
+      ),
       description: "The scaffold's lint contract.",
     ),
     ScaffoldSpec(
@@ -1836,7 +1851,10 @@ abstract final class ScaffoldCatalog {
       title: 'build.yaml',
       path: 'build.yaml',
       category: 'Project',
-      template: (c) => DevTemplates.buildYaml(withDrift: c.hasLocalCache),
+      template: (c) => DevTemplates.buildYaml(
+        withDrift: c.hasLocalCache,
+        withApiClient: c.hasApiClient,
+      ),
       description:
           'How build_runner writes the models: nested toJson, and '
           'snake_case keys.',
@@ -1976,4 +1994,5 @@ SkillOptions _skillOptions(ScaffoldContext c) => SkillOptions(
   withLocalCache: c.hasLocalCache,
   withSync: c.hasSync,
   withDartMcp: c.hasDartMcp,
+  withApiClient: c.hasApiClient,
 );

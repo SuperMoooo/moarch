@@ -10,54 +10,58 @@ class DialogsTemplates {
   static String appDialog() {
     return '''
 import 'package:material_ui/material_ui.dart';
+
 import '../../../config/router/app_router.dart';
 import '../../../core/constants/app_constants.dart';
 
-
 abstract class IAppDialogs {
   Future<T?> showAppDialog<T>({
-  required Widget child,
-  bool dismissible = true,
-  bool useRootNavigator = true,
-  Duration duration = AppConstants.duration300,
-  Color? barrierColor,
-});
+    required Widget child,
+    bool dismissible = true,
+    bool useRootNavigator = true,
+    Duration duration = AppConstants.duration300,
+    Color? barrierColor,
+  });
 }
 
-class AppDialogs implements IAppDialogs{
+class AppDialogs implements IAppDialogs {
+  @override
+  Future<T?> showAppDialog<T>({
+    required Widget child,
+    bool dismissible = true,
+    bool useRootNavigator = true,
+    Duration duration = AppConstants.duration300,
+    Color? barrierColor,
+  }) async {
+    final context = rootNavigatorKey.currentContext;
+    if (context == null) return null;
 
-@override
-Future<T?> showAppDialog<T>({
-  required Widget child,
-  bool dismissible = true,
-  bool useRootNavigator = true,
-  Duration duration = AppConstants.duration300,
-  Color? barrierColor,
-}) async{
-  final context = rootNavigatorKey.currentContext;
-  if (context == null) return null;
-
-  return await showGeneralDialog<T>(
-    context: context,
-    barrierDismissible: dismissible,
-    // Null takes the theme's scrim, at the half strength dialogs use.
-    barrierColor:
-        barrierColor ?? Theme.of(context).colorScheme.scrim.withValues(alpha: 0.5),
-    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    transitionDuration: duration,
-    useRootNavigator: useRootNavigator,
-    pageBuilder: (context, animation, secondaryAnimation) => child,
-    transitionBuilder: (context, animation, _, child) {
-      final curved = CurvedAnimation(parent: animation, curve: Curves.easeInOut);
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween(begin: 0.92, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
-  );
+    return await showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: dismissible,
+      // Null takes the theme's scrim, at the half strength dialogs use.
+      barrierColor:
+          barrierColor ??
+          Theme.of(context).colorScheme.scrim.withValues(alpha: 0.5),
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      transitionDuration: duration,
+      useRootNavigator: useRootNavigator,
+      pageBuilder: (context, animation, secondaryAnimation) => child,
+      transitionBuilder: (context, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeInOut,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween(begin: 0.92, end: 1.0).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
 }
 
 }

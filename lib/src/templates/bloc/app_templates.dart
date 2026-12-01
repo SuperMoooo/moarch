@@ -1,3 +1,4 @@
+import '../../utils/dart_source.dart';
 import '../core/analytics_templates.dart';
 
 /// The flutter_bloc flavor of the app-level templates — the mirror of
@@ -387,7 +388,7 @@ ${_materialApp(withRouter: withRouter, themeConfig: themeConfig, localizationCon
 '''
         : '';
 
-    return '''
+    return DartSource.format('''
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -430,7 +431,7 @@ $notificationInit$reconnectHook$syncStart
   FlutterNativeSplash.remove();
 }
 
-$notificationsBootstrap$appBody''';
+$notificationsBootstrap$appBody''');
   }
 
   /// Returns the generated appBlocObserver template —
@@ -493,13 +494,12 @@ class AppBlocObserver extends BlocObserver {
 $themeConfig
 $localizationConfig$routerConfig      debugShowCheckedModeBanner: false,
       builder: (context, child) {
+        final systemScaler = MediaQuery.textScalerOf(context);
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(
             // Follows the system font size up to 2x, the bar WCAG sets for
             // resizable text; the kit's controls grow with their labels.
-            textScaler: MediaQuery.textScalerOf(
-              context,
-            ).clamp(maxScaleFactor: 2),
+            textScaler: systemScaler.clamp(maxScaleFactor: 2),
             alwaysUse24HourFormat: true,
           ),
           child: ${maintenanceOpen}child!$maintenanceClose,
@@ -561,6 +561,7 @@ $localizationConfig$routerConfig      debugShowCheckedModeBanner: false,
       path: AppRoutes.register,
       builder: (context, state) => const RegisterView(),
     ),${accountScreens ? '''
+
     GoRoute(
       path: AppRoutes.forgotPassword,
       builder: (context, state) => const ForgotPasswordView(),
@@ -589,24 +590,30 @@ $localizationConfig$routerConfig      debugShowCheckedModeBanner: false,
     final observer = withAnalytics
         ? '\n${AnalyticsTemplates.routerObserver('  ')}'
         : '';
-    return _appRouter(
-      withAnalytics ? AnalyticsTemplates.withRouterImports(imports) : imports,
-      '$options$observer',
-      authRoutes,
-      authGuard,
-      withAuth,
+    return DartSource.format(
+      _appRouter(
+        withAnalytics ? AnalyticsTemplates.withRouterImports(imports) : imports,
+        '$options$observer',
+        authRoutes,
+        authGuard,
+        withAuth,
+      ),
     );
   }
 
   static const String _blocVerify = r'''
+
   // Signed in, but the address is not verified yet: held on the verify
   // screen, which moves on by itself once it is.
   final verified = auth is AuthAuthenticated ? auth.emailVerified : true;
   final onVerify = state.matchedLocation == AppRoutes.verifyEmail;
-  final signedInHome = verified ? from ?? AppRoutes.home : AppRoutes.verifyEmail;
+  final signedInHome = verified
+      ? from ?? AppRoutes.home
+      : AppRoutes.verifyEmail;
 ''';
 
   static const String _verifyRules = r'''
+
   if (isAuthenticated && !verified && !onVerify) return AppRoutes.verifyEmail;
   if (verified && onVerify) return AppRoutes.home;''';
 
@@ -696,9 +703,8 @@ $options
   routes: [
 $authRoutes    GoRoute(
       path: AppRoutes.home,
-      builder: (context, state) => const Scaffold(
-        body: Center(child: Text('Home — replace me!')),
-      ),
+      builder: (context, state) =>
+          const Scaffold(body: Center(child: Text('Home — replace me!'))),
     ),
 
     // A bloc screen points at its page, which owns the bloc. `moarch create

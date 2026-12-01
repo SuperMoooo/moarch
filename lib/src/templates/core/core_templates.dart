@@ -1,3 +1,5 @@
+import '../../utils/dart_source.dart';
+
 /// Generates core scaffold file templates.
 class CoreTemplates {
   CoreTemplates._();
@@ -509,26 +511,26 @@ const _unaccented = 'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuNnCc';
 
   // ── Palette (dark) ────────────────────────────────────────────────────────
   // Counterparts of the tokens above; AppTheme.dark reads these.
-  static const Color primaryDark   = Color(0xFFFFFFFF);
+  static const Color primaryDark = Color(0xFFFFFFFF);
   static const Color secondaryDark = Color(0xFFFFFFFF);
-  static const Color tertiaryDark  = Color(0xFFFFFFFF);
-  static const Color surfaceDark   = Color(0xFF121212);
+  static const Color tertiaryDark = Color(0xFFFFFFFF);
+  static const Color surfaceDark = Color(0xFF121212);
   static const Color onSurfaceDark = Color(0xFFFFFFFF);
   static const Color onSurfaceMutedDark = Color(0xFFB3B3B3);
-  static const Color outlineDark   = Color(0xFFFFFFFF);
-  static const Color errorDark     = Color(0xFFffb4ab);
+  static const Color outlineDark = Color(0xFFFFFFFF);
+  static const Color errorDark = Color(0xFFffb4ab);
 
-  static const Color onPrimaryDark   = surfaceDark;
+  static const Color onPrimaryDark = surfaceDark;
   static const Color onSecondaryDark = surfaceDark;
-  static const Color onTertiaryDark  = surfaceDark;
+  static const Color onTertiaryDark = surfaceDark;
 
-  static const Color surfaceContainerLowestDark  = Color(0xFF0A0A0A);
-  static const Color surfaceContainerLowDark     = Color(0xFF1E1E1E);
+  static const Color surfaceContainerLowestDark = Color(0xFF0A0A0A);
+  static const Color surfaceContainerLowDark = Color(0xFF1E1E1E);
   static const Color surfaceContainerHighestDark = Color(0xFF2C2C2C);
 
   static const Color successDark = Color(0xFF66BB6A);
   static const Color warningDark = Color(0xFFFFA726);
-  static const Color infoDark    = Color(0xFF29B6F6);
+  static const Color infoDark = Color(0xFF29B6F6);
 '''
         : '';
 
@@ -559,24 +561,26 @@ abstract final class AppConstants {
   //   onPrimary on primary, onSurface and onSurfaceMuted on surface and on
   //   every surfaceContainer — 4.5:1. primary on surface — 4.5:1 (text
   //   buttons, links). outline on surface — 3:1 (input and checkbox edges).
-  static const Color primary   = Color(0xFF000000);
+  static const Color primary = Color(0xFF000000);
   static const Color secondary = Color(0xFF000000);
-  static const Color tertiary  = Color(0xFF000000);
-  static const Color surface   = Color(0xFF000000);
+  static const Color tertiary = Color(0xFF000000);
+  static const Color surface = Color(0xFF000000);
   static const Color onSurface = Color(0xFF000000);
-  static const Color onSurfaceMuted = Color(0xFF000000); // secondary text, hints
-  static const Color outline   = Color(0xFF000000);
-  static const Color error     = Color(0xFFba1a1a);
+  static const Color onSurfaceMuted = Color(
+    0xFF000000,
+  ); // secondary text, hints
+  static const Color outline = Color(0xFF000000);
+  static const Color error = Color(0xFFba1a1a);
 
   // What reads on top of each accent. Point them at a dark color when the
   // accent is light (yellow, lime, cyan).
-  static const Color onPrimary   = surface;
+  static const Color onPrimary = surface;
   static const Color onSecondary = surface;
-  static const Color onTertiary  = surface;
+  static const Color onTertiary = surface;
 
   // ── Surface layers ────────────────────────────────────────────────────────
-  static const Color surfaceContainerLowest  = Color(0xFF000000);
-  static const Color surfaceContainerLow     = Color(0xFF000000);
+  static const Color surfaceContainerLowest = Color(0xFF000000);
+  static const Color surfaceContainerLow = Color(0xFF000000);
   static const Color surfaceContainerHighest = Color(0xFF000000);
 
   // ── Status colors ─────────────────────────────────────────────────────────
@@ -584,7 +588,7 @@ abstract final class AppConstants {
   // 4.5:1 as text on white and on their own 12% tint (AppTag, AppBanner).
   static const Color success = Color(0xFF2A6B2E);
   static const Color warning = Color(0xFF9A4A00);
-  static const Color info    = Color(0xFF0265A8);
+  static const Color info = Color(0xFF0265A8);
 $darkPalette
   // ── Type ──────────────────────────────────────────────────────────────────
   // Null uses the platform default. Name a font declared in pubspec.yaml here.
@@ -592,15 +596,21 @@ $darkPalette
 
   // ── Avatar background fallbacks ───────────────────────────────────────────
   static const List<Color> avatarPalette = [
-    Color(0xFFEF5350), Color(0xFFAB47BC), Color(0xFF5C6BC0),
-    Color(0xFF29B6F6), Color(0xFF26A69A), Color(0xFF9CCC65),
-    Color(0xFFFFCA28), Color(0xFFFF7043), Color(0xFF8D6E63),
+    Color(0xFFEF5350),
+    Color(0xFFAB47BC),
+    Color(0xFF5C6BC0),
+    Color(0xFF29B6F6),
+    Color(0xFF26A69A),
+    Color(0xFF9CCC65),
+    Color(0xFFFFCA28),
+    Color(0xFFFF7043),
+    Color(0xFF8D6E63),
     Color(0xFF78909C),
   ];
 
   // ── Spacing — 4pt grid ────────────────────────────────────────────────────
-  static const double space4  = 4;
-  static const double space8  = 8;
+  static const double space4 = 4;
+  static const double space8 = 8;
   static const double space12 = 12;
   static const double space16 = 16;
   static const double space24 = 24;
@@ -608,7 +618,7 @@ $darkPalette
   static const double space48 = 48;
 
   // ── Padding helpers ───────────────────────────────────────────────────────
-  static const padding4  = EdgeInsets.all(space4);
+  static const padding4 = EdgeInsets.all(space4);
   static const padding12 = EdgeInsets.all(space12);
   static const padding16 = EdgeInsets.all(space16);
   static const padding24 = EdgeInsets.all(space24);
@@ -656,21 +666,23 @@ $darkPalette
   static const double _cornerScale = corners == AppCorners.square
       ? 0.0
       : corners == AppCorners.soft
-          ? 0.5
-          : 1.0;
+      ? 0.5
+      : 1.0;
 
   // ── Border radius — Material medium = 12, iOS cards ≈ 10–13 ──────────────
-  static const double radius4  = 4 * _cornerScale;
-  static const double radius8  = 8 * _cornerScale;
-  static const double radius12 = 12 * _cornerScale; // Material medium / iOS card
+  static const double radius4 = 4 * _cornerScale;
+  static const double radius8 = 8 * _cornerScale;
+  static const double radius12 =
+      12 * _cornerScale; // Material medium / iOS card
   static const double radius16 = 16 * _cornerScale; // Material large
-  static const double radius24 = 24 * _cornerScale; // bottom sheets, large cards
+  static const double radius24 =
+      24 * _cornerScale; // bottom sheets, large cards
   static const double radiusFull = squareCorners ? 0 : 999; // pills / chips
 
-  static final borderRadius4    = BorderRadius.circular(radius4);
-  static final borderRadius8    = BorderRadius.circular(radius8);
-  static final borderRadius12   = BorderRadius.circular(radius12);
-  static final borderRadius16   = BorderRadius.circular(radius16);
+  static final borderRadius4 = BorderRadius.circular(radius4);
+  static final borderRadius8 = BorderRadius.circular(radius8);
+  static final borderRadius12 = BorderRadius.circular(radius12);
+  static final borderRadius16 = BorderRadius.circular(radius16);
   static final borderRadiusFull = BorderRadius.circular(radiusFull);
 
   // ── Animation durations ───────────────────────────────────────────────────
@@ -1098,11 +1110,8 @@ class Paginated<T> {
   bool get isNotEmpty => items.isNotEmpty;
 
   /// The same page with every item mapped.
-  Paginated<R> map<R>(R Function(T item) toItem) => Paginated<R>(
-    items: items.map(toItem).toList(),
-    next: next,
-    total: total,
-  );
+  Paginated<R> map<R>(R Function(T item) toItem) =>
+      Paginated<R>(items: items.map(toItem).toList(), next: next, total: total);
 }
 
 /// The item list under a page's data key. A null or absent list is an empty
@@ -1500,7 +1509,7 @@ Dio buildDioClient(
         ? "\n\nconst _kRetriedAfterRefresh = '__retried_after_refresh__';"
         : '';
 
-    return '''
+    return DartSource.format('''
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -1587,9 +1596,7 @@ void _configureHttpClient(Dio dio) {
       final client = HttpClient();
       if (kDebugMode) {
         client.badCertificateCallback = (cert, host, port) {
-          _log.w(
-            'Certificate verification skipped for \$host (debug mode)',
-          );
+          _log.w('Certificate verification skipped for \$host (debug mode)');
           return true;
         };
       }
@@ -1597,6 +1604,6 @@ void _configureHttpClient(Dio dio) {
     },
   );
 }
-''';
+''');
   }
 }

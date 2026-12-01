@@ -1,3 +1,4 @@
+import '../../utils/dart_source.dart';
 import '../core/cache_templates.dart';
 
 /// Generates feature scaffold templates for the flutter_bloc stack.
@@ -438,7 +439,7 @@ class ${cls}Bloc extends Bloc<${cls}Event, ${cls}State>
     with ActionBlocMixin<${cls}Event, ${cls}State> {''';
 
     if (!hasRepository) {
-      return '''
+      return DartSource.format('''
 $header
   ${cls}Bloc() : super(const ${cls}State()) {
     on<${cls}Started>(_onStarted);
@@ -455,10 +456,10 @@ $handlerTodo
         return current.copyWith(status: AppStatus.success);
       });
 }
-''';
+''');
     }
 
-    return '''
+    return DartSource.format('''
 $header
   ${cls}Bloc(this._repo) : super(const ${cls}State()) {
     on<${cls}Started>(_onStarted);
@@ -478,7 +479,7 @@ $handlerTodo
         return current.copyWith(status: AppStatus.success);
       });
 }
-''';
+''');
   }
 
   // ── Presentation — Page ─────────────────────────────────────────────────────

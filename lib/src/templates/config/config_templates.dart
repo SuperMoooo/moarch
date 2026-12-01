@@ -1,3 +1,5 @@
+import '../../utils/dart_source.dart';
+
 /// Generates project configuration file templates.
 class ConfigTemplates {
   ConfigTemplates._();
@@ -89,21 +91,105 @@ abstract final class AppTheme {
 
   // Colors left null so each style inherits the on-surface color.
   static const TextTheme _textTheme = TextTheme(
-    displayLarge: TextStyle(fontFamily: _fontFamily, fontSize: 57, height: 1.12, fontWeight: FontWeight.w400, letterSpacing: -0.25),
-    displayMedium: TextStyle(fontFamily: _fontFamily, fontSize: 45, height: 1.16, fontWeight: FontWeight.w400),
-    displaySmall: TextStyle(fontFamily: _fontFamily, fontSize: 36, height: 1.22, fontWeight: FontWeight.w400),
-    headlineLarge: TextStyle(fontFamily: _fontFamily, fontSize: AppConstants.fontSize28 + 4, height: 1.25, fontWeight: FontWeight.w600),
-    headlineMedium: TextStyle(fontFamily: _fontFamily, fontSize: AppConstants.fontSize28, height: 1.29, fontWeight: FontWeight.w600),
-    headlineSmall: TextStyle(fontFamily: _fontFamily, fontSize: 24, height: 1.33, fontWeight: FontWeight.w600),
-    titleLarge: TextStyle(fontFamily: _fontFamily, fontSize: AppConstants.fontSize22, height: 1.27, fontWeight: FontWeight.w600),
-    titleMedium: TextStyle(fontFamily: _fontFamily, fontSize: AppConstants.fontSize16, height: 1.50, fontWeight: FontWeight.w600, letterSpacing: 0.15),
-    titleSmall: TextStyle(fontFamily: _fontFamily, fontSize: AppConstants.fontSize14, height: 1.43, fontWeight: FontWeight.w600, letterSpacing: 0.1),
-    bodyLarge: TextStyle(fontFamily: _fontFamily, fontSize: AppConstants.fontSize16, height: 1.50, fontWeight: FontWeight.w400, letterSpacing: 0.5),
-    bodyMedium: TextStyle(fontFamily: _fontFamily, fontSize: AppConstants.fontSize14, height: 1.43, fontWeight: FontWeight.w400, letterSpacing: 0.25),
-    bodySmall: TextStyle(fontFamily: _fontFamily, fontSize: AppConstants.fontSize12, height: 1.33, fontWeight: FontWeight.w400, letterSpacing: 0.4),
-    labelLarge: TextStyle(fontFamily: _fontFamily, fontSize: AppConstants.fontSize14, height: 1.43, fontWeight: FontWeight.w600, letterSpacing: 0.1),
-    labelMedium: TextStyle(fontFamily: _fontFamily, fontSize: AppConstants.fontSize12, height: 1.33, fontWeight: FontWeight.w600, letterSpacing: 0.5),
-    labelSmall: TextStyle(fontFamily: _fontFamily, fontSize: AppConstants.fontSize11, height: 1.45, fontWeight: FontWeight.w600, letterSpacing: 0.5),
+    displayLarge: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: 57,
+      height: 1.12,
+      fontWeight: FontWeight.w400,
+      letterSpacing: -0.25,
+    ),
+    displayMedium: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: 45,
+      height: 1.16,
+      fontWeight: FontWeight.w400,
+    ),
+    displaySmall: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: 36,
+      height: 1.22,
+      fontWeight: FontWeight.w400,
+    ),
+    headlineLarge: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: AppConstants.fontSize28 + 4,
+      height: 1.25,
+      fontWeight: FontWeight.w600,
+    ),
+    headlineMedium: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: AppConstants.fontSize28,
+      height: 1.29,
+      fontWeight: FontWeight.w600,
+    ),
+    headlineSmall: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: 24,
+      height: 1.33,
+      fontWeight: FontWeight.w600,
+    ),
+    titleLarge: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: AppConstants.fontSize22,
+      height: 1.27,
+      fontWeight: FontWeight.w600,
+    ),
+    titleMedium: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: AppConstants.fontSize16,
+      height: 1.50,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.15,
+    ),
+    titleSmall: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: AppConstants.fontSize14,
+      height: 1.43,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.1,
+    ),
+    bodyLarge: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: AppConstants.fontSize16,
+      height: 1.50,
+      fontWeight: FontWeight.w400,
+      letterSpacing: 0.5,
+    ),
+    bodyMedium: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: AppConstants.fontSize14,
+      height: 1.43,
+      fontWeight: FontWeight.w400,
+      letterSpacing: 0.25,
+    ),
+    bodySmall: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: AppConstants.fontSize12,
+      height: 1.33,
+      fontWeight: FontWeight.w400,
+      letterSpacing: 0.4,
+    ),
+    labelLarge: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: AppConstants.fontSize14,
+      height: 1.43,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.1,
+    ),
+    labelMedium: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: AppConstants.fontSize12,
+      height: 1.33,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.5,
+    ),
+    labelSmall: TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: AppConstants.fontSize11,
+      height: 1.45,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.5,
+    ),
   );
 
   static final ButtonStyle _buttonStyle = ButtonStyle(
@@ -190,9 +276,7 @@ abstract final class AppTheme {
         _textTheme.bodyLarge?.copyWith(color: AppConstants.onSurface),
       ),
       hintStyle: WidgetStatePropertyAll(
-        _textTheme.bodyLarge?.copyWith(
-          color: AppConstants.onSurfaceMuted,
-        ),
+        _textTheme.bodyLarge?.copyWith(color: AppConstants.onSurfaceMuted),
       ),
     ),
 
@@ -247,10 +331,7 @@ abstract final class AppTheme {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: AppConstants.borderRadius12,
-        borderSide: const BorderSide(
-          color: AppConstants.primary,
-          width: 1.5,
-        ),
+        borderSide: const BorderSide(color: AppConstants.primary, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: AppConstants.borderRadius12,
@@ -480,7 +561,7 @@ $darkGetter}
   );'''
         : '';
 
-    return '''
+    return DartSource.format('''
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_constants.dart';
@@ -545,7 +626,7 @@ extension StatusColorsX on BuildContext {
   /// The current theme's [AppStatusColors] — see [AppStatusColors.of].
   AppStatusColors get statusColors => AppStatusColors.of(Theme.of(this));
 }
-''';
+''');
   }
 
   /// The `dark` counterpart of the `light` getter in [appTheme], appended to it
@@ -621,9 +702,7 @@ extension StatusColorsX on BuildContext {
         _textTheme.bodyLarge?.copyWith(color: AppConstants.onSurfaceDark),
       ),
       hintStyle: WidgetStatePropertyAll(
-        _textTheme.bodyLarge?.copyWith(
-          color: AppConstants.onSurfaceMutedDark,
-        ),
+        _textTheme.bodyLarge?.copyWith(color: AppConstants.onSurfaceMutedDark),
       ),
     ),
 

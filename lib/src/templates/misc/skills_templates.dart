@@ -128,6 +128,22 @@ abstract final class SkillsTemplates {
           'asked how something works, why it is written that way, what '
           'happens when…, or to learn Flutter.',
     ),
+    AgentSkill._(
+      'api',
+      'Work with the API client generated from the API spec in this moarch '
+          'project: regenerate lib/core/api/ after the backend changes, and '
+          'reach a new endpoint from a feature through its datasource and '
+          'repository. Use when the backend API changed, an endpoint is '
+          'missing from the app, or a call does not match the server.',
+      apiClientOnly: true,
+    ),
+  ];
+
+  /// The skills a project with or without the API client ships: [all], less
+  /// the ones only the API client makes sense of.
+  static List<AgentSkill> forProject({required bool withApiClient}) => [
+    for (final skill in all)
+      if (withApiClient || !skill.apiClientOnly) skill,
   ];
 
   /// The skill named [slug] (`add-feature`), or `null`.
@@ -155,6 +171,7 @@ abstract final class SkillsTemplates {
       'review' => _review(o),
       'make-readable' => _makeReadable(o),
       'explain' => _explain(o),
+      'api' => _apiClient(o),
       _ => throw ArgumentError.value(skill.slug, 'skill', 'unknown skill'),
     };
     return '${_frontmatter(skill)}\n$body';
@@ -177,7 +194,13 @@ Read `${skill.agentsPath}` and follow it.
   /// Returns `.claude/settings.json`: the checks every change runs, allowed
   /// without a prompt, and the files the project's rules say never to touch,
   /// denied — so the rule is enforced rather than only stated.
-  static String claudeSettings({required bool bloc}) =>
+  ///
+  /// [withApiClient] denies edits to `lib/core/api/`, which
+  /// `moarch api generate` rewrites on every run.
+  static String claudeSettings({
+    required bool bloc,
+    bool withApiClient = false,
+  }) =>
       '''
 {
   "\$schema": "https://json.schemastore.org/claude-code-settings.json",
@@ -195,7 +218,7 @@ Read `${skill.agentsPath}` and follow it.
     "deny": [
       "Read(./.env)",
       "Edit(**/*.g.dart)",
-      "Edit(**/*.freezed.dart)",
+      "Edit(**/*.freezed.dart)",${withApiClient ? '\n      "Edit(./lib/core/api/**)",' : ''}
       "Edit(./.moarch.yaml)"
     ]
   }
@@ -236,9 +259,9 @@ Read `${skill.agentsPath}` and follow it.
 
   /// The `AGENTS.md` section listing the skills, for agents that do not
   /// discover them on their own.
-  static String agentsMdSection() {
+  static String agentsMdSection({bool withApiClient = false}) {
     final rows = [
-      for (final skill in all)
+      for (final skill in forProject(withApiClient: withApiClient))
         '| [`${skill.name}`](${skill.agentsPath}) | ${skill.summary} |',
     ].join('\n');
     return '''
@@ -758,6 +781,27 @@ Stop there. Building starts when the user says the plan is right.
   // ── add-endpoint ───────────────────────────────────────────────────────────
 
   static String _addEndpoint(SkillOptions o) {
+    final apiClient = o.withApiClient
+        ? '''
+**The API client.** An endpoint in the API spec is already a method on its
+tag's client in `lib/core/api/` (`moarch-api`): never write the request by
+hand. If the method is not there, the spec does not have it yet — regenerate
+after the backend adds it. Add a datasource method that calls it inside
+`safeApiCall`, with the client's own name and parameters:
+
+```dart
+Future<Order> getOrder({required int orderId}) {
+  return safeApiCall(apiCall: () => _client.getOrder(orderId: orderId));
+}
+```
+
+Its types are the API models, imported from `core/api/api.dart`.
+
+For a call the spec does not describe (a third-party service, a route kept
+out of it), use Dio as below.
+
+'''
+        : '';
     final dio = o.withDio
         ? '''
 **Dio.** Declare the path in `ApiConstants`
@@ -806,7 +850,7 @@ Two files, always in this order, both under `lib/features/<feature>/data/`.
 
 ## 1. The datasource — `data/datasources/<feature>_remote_datasource.dart`
 
-$dio$firestore$neither
+$apiClient$dio$firestore$neither
 The datasource returns the feature's freezed model(s) from `data/models/`.
 There is no separate DTO and no mapper — if the payload has a shape the model
 does not, change the model (`moarch-add-model`).
@@ -1516,6 +1560,70 @@ ${_done(o)}''';
 
   // ── update-scaffold ────────────────────────────────────────────────────────
 
+  static String _apiClient(SkillOptions o) =>
+      '''
+${_intro('Work with the API client')}
+`lib/core/api/` is the API client: the backend's endpoints as Dart methods,
+one client class per tag of the API spec, and its payloads as freezed API
+models. `moarch api generate` writes it from the API spec in `api/` with
+swagger_parser (configured in `swagger_parser.yaml`) and then runs
+build_runner. It rewrites the whole folder on every run, so **never edit
+anything under `lib/core/api/`**: change the spec and regenerate.
+
+## The backend changed
+
+1. Regenerate. With the backend's spec URL (a FastAPI backend serves it at
+   `/openapi.json`) or a file path, if the user gave you one:
+
+   ```bash
+   moarch api generate --from <url-or-path>
+   ```
+
+   Without `--from` it regenerates from the spec already in `api/`. Do not
+   guess a URL: ask for it.
+2. Read the report. It lists, per feature, the endpoints in its tag that its
+   datasource does not call yet. Add the ones a screen needs (below).
+3. `fvm flutter analyze`. A renamed or removed endpoint, or a changed
+   payload, shows up as errors in the datasources and the screens that use
+   the model. Fix them there.
+4. The spec and `lib/core/api/` are committed together, in the same commit.
+   CI runs `dart run swagger_parser --check` and fails when they disagree.
+
+## A feature needs an endpoint
+
+1. **The datasource** — `data/datasources/<feature>_remote_datasource.dart`
+   holds the tag's client as `_client`. Add a method with the endpoint's own
+   name and parameters, calling it inside `safeApiCall`:
+
+   ```dart
+   Future<Order> getOrder({required int orderId}) {
+     return safeApiCall(apiCall: () => _client.getOrder(orderId: orderId));
+   }
+   ```
+
+2. **The repository** — a method that calls it, with a doc comment.
+3. **The state holder** — `moarch-add-action`.
+
+The types are the API models, imported from `core/api/api.dart`. A feature
+on the API client has no `data/models/` and no mapping: the API model is its
+model. Do not copy one into the feature.
+
+## A new feature
+
+`moarch create feature <name>` uses the spec's tag of the same name; pass
+`--tag <tag>` when they differ. It writes one datasource method per endpoint
+in the tag and wires `fetchAll()` to the tag's list endpoint.
+
+## A call does not match the server
+
+- The spec is the contract. If the server answers differently from its own
+  spec, fix the backend's spec, then regenerate. Never patch the client.
+- API models keep the spec's JSON keys. `build.yaml` builds `lib/core/api/`
+  as a target of its own so the app's `field_rename: snake` does not reach
+  them: keep that target.
+
+${_done(o)}''';
+
   static String _updateScaffold() =>
       '''
 ${_intro('Update the scaffold')}
@@ -1640,7 +1748,7 @@ $state
 
 /// One skill: its slug, and where its two files live.
 class AgentSkill {
-  const AgentSkill._(this.slug, this.description);
+  const AgentSkill._(this.slug, this.description, {this.apiClientOnly = false});
 
   /// Short name, e.g. `add-feature`.
   final String slug;
@@ -1648,6 +1756,10 @@ class AgentSkill {
   /// What the skill is for and when to use it — what an agent matches a task
   /// against to decide whether to load the body.
   final String description;
+
+  /// Only a project with the API client gets it (`moarch api generate`
+  /// writes it there): `init` and `doctor` leave it out everywhere else.
+  final bool apiClientOnly;
 
   /// The skill's name, which is also its directory: `moarch-add-feature`.
   String get name => 'moarch-$slug';
@@ -1679,6 +1791,7 @@ class SkillOptions {
     this.withLocalCache = false,
     this.withSync = false,
     this.withDartMcp = false,
+    this.withApiClient = false,
   });
 
   /// Riverpod or bloc.
@@ -1720,6 +1833,9 @@ class SkillOptions {
   /// `.mcp.json` starts the Dart MCP server, so an agent can run the app,
   /// hot reload it and read its runtime errors.
   final bool withDartMcp;
+
+  /// The API client is generated from the API spec into `lib/core/api/`.
+  final bool withApiClient;
 
   /// Whether the project uses flutter_bloc.
   bool get bloc => stateManagement.isBloc;

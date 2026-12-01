@@ -37,10 +37,10 @@ class UpdatePolicy {
 
   /// No minimum. Also what an unreadable policy resolves to.
   const UpdatePolicy.none()
-      : minVersion = null,
-        storeUrl = null,
-        title = null,
-        message = null;
+    : minVersion = null,
+      storeUrl = null,
+      title = null,
+      message = null;
 
   /// Reads this platform's policy, failing open: anything unparseable is "no
   /// minimum".

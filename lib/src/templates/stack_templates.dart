@@ -1,9 +1,11 @@
+import '../api/api_client_reader.dart';
 import '../utils/service_options.dart';
 import '../utils/state_management.dart';
 import 'bloc/app_templates.dart' as bloc;
 import 'bloc/async_templates.dart' as bloc;
 import 'config/config_templates.dart';
 import 'config/injector_templates.dart';
+import 'core/api_client_templates.dart';
 import 'core/cache_templates.dart';
 import 'core/core_templates.dart';
 import 'misc/skeleton_templates.dart';
@@ -489,6 +491,9 @@ class StackTemplates {
 
   /// The remote datasource. [withSync] adds the write requests the sync
   /// queue sends (REST only).
+  ///
+  /// [apiTag] writes it over the generated API client instead: one method
+  /// per endpoint of that tag. The same in both stacks.
   String featureRemoteDatasource(
     String name,
     String cls,
@@ -496,7 +501,10 @@ class StackTemplates {
     bool useFirestore = false,
     bool withApiConstant = false,
     bool withSync = false,
-  }) => isBloc
+    ApiTag? apiTag,
+  }) => apiTag != null
+      ? ApiClientTemplates.remoteDatasource(name, cls, apiTag)
+      : isBloc
       ? bloc.FeatureTemplates.remoteDatasource(
           name,
           cls,
@@ -538,6 +546,9 @@ class StackTemplates {
   ///
   /// [localOnly] is the cache with no remote datasource: the repository
   /// reads and writes the local database and nothing else.
+  ///
+  /// [apiTag] is a remote datasource over the API client: `fetchAll()`
+  /// returns the tag's list of API models. The same in both stacks.
   String featureRepository(
     String name,
     String cls,
@@ -548,7 +559,10 @@ class StackTemplates {
     bool offlineFirst = false,
     bool localOnly = false,
     bool withSync = false,
-  }) => localOnly
+    ApiTag? apiTag,
+  }) => apiTag != null && hasRemote
+      ? ApiClientTemplates.repository(name, cls, apiTag, hasLocal: hasLocal)
+      : localOnly
       ? CacheTemplates.localRepository(name, cls)
       : offlineFirst
       ? CacheTemplates.repository(name, cls, withSync: withSync)

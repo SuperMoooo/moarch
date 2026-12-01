@@ -6,6 +6,7 @@ import 'package:moarch/src/templates/core/cache_templates.dart';
 import 'package:moarch/src/templates/core/core_templates.dart';
 import 'package:path/path.dart' as p;
 
+import '../../api/api_client_reader.dart';
 import '../../templates/stack_templates.dart';
 import '../../utils/api_constants_utils.dart';
 import '../../utils/checklist.dart';
@@ -46,6 +47,12 @@ class CreateFeatureCommand extends Command<int> {
         abbr: 'a',
         negatable: false,
         help: 'Skip checklist and generate all layers.',
+      )
+      ..addOption(
+        'tag',
+        help:
+            "The API spec's tag the feature's endpoints are under, when it is "
+            'not the feature name (projects with `moarch api generate`).',
       );
   }
 
@@ -284,6 +291,20 @@ class CreateFeatureCommand extends Command<int> {
     final followsCache = offlineFirst || localOnly;
     final liveQuery = (useFirestore || followsCache) && hasRepository;
 
+    // A REST feature in a project with the API client is written over the
+    // spec's tag: its endpoints, its API models. Offline-first features keep
+    // the Dio datasource, since their queued writes are paths and bodies a
+    // generated client cannot describe.
+    final wantsApiClient =
+        context.hasApiClient &&
+        selected.contains(_kRemoteDatasource) &&
+        !useFirestore;
+    final tagName = argResults?['tag'] as String? ?? featureName;
+    final apiTags = wantsApiClient && !offlineFirst
+        ? ApiClientReader.read(context.projectRoot)
+        : const <ApiTag>[];
+    final apiTag = ApiClientReader.find(apiTags, tagName);
+
     _logger.info('');
     _logger.info('🧱 Creating feature: $className');
     _logger.info('');
@@ -294,6 +315,8 @@ class CreateFeatureCommand extends Command<int> {
         selected.contains(_kRemoteDatasource) ||
         selected.contains(_kLocalDatasource) ||
         selected.contains(_kRepository);
+    // On the API client the model is the tag's API model, in lib/core/api/.
+    final writesModel = needsDataLayer && apiTag == null;
 
     final progress = _logger.progress('Scaffolding');
     FileUtils.beginSession();
@@ -308,7 +331,8 @@ class CreateFeatureCommand extends Command<int> {
       if (selected.contains(_kRemoteDatasource)) {
         // Every path lives in ApiConstants, so the endpoint goes there first
         // and the datasource names it. Firestore has a collection instead.
-        if (!useFirestore) {
+        // On the API client the paths live in the generated client.
+        if (!useFirestore && apiTag == null) {
           endpointPatch = await ApiConstantsUtils.register(
             libPath,
             featureName: featureName,
@@ -324,6 +348,7 @@ class CreateFeatureCommand extends Command<int> {
           useFirestore: useFirestore,
           withApiConstant: endpointPatch.declared,
           withSync: synced,
+          apiTag: apiTag,
         );
         if (useFirestore) {
           // The datasource imports the Firebase wiring and the safe-call
@@ -355,12 +380,13 @@ class CreateFeatureCommand extends Command<int> {
           offlineFirst: offlineFirst,
           localOnly: localOnly,
           withSync: synced,
+          apiTag: apiTag,
         );
       }
       if (localOnly) {
         databaseKeepsRecords = await _keepLocalRecords(libPath);
       }
-      if (needsDataLayer) {
+      if (writesModel) {
         await _writeModel(
           featurePath,
           featureName,
@@ -415,7 +441,7 @@ class CreateFeatureCommand extends Command<int> {
           hasHolder: selected.contains(holderItem),
           useFirestore: liveQuery,
           offlineFirst: followsCache,
-          hasModel: needsDataLayer,
+          hasModel: writesModel,
         );
         if (selected.contains(holderItem)) {
           await _ensureViewWidgets(libPath);
@@ -441,6 +467,7 @@ class CreateFeatureCommand extends Command<int> {
           useFirestore: useFirestore,
           withLocalCache: withCache,
           withSync: synced,
+          apiClientGetter: apiTag?.getter,
         ),
       );
 
@@ -466,7 +493,21 @@ class CreateFeatureCommand extends Command<int> {
       return 1;
     }
 
-    _printTree(featureName, className, selected, templates, holderItem);
+    _printTree(
+      featureName,
+      className,
+      selected,
+      templates,
+      holderItem,
+      withModel: writesModel,
+    );
+    _reportApiClient(
+      apiTag: apiTag,
+      apiTags: apiTags,
+      tagName: tagName,
+      wantsApiClient: wantsApiClient,
+      offlineFirst: offlineFirst,
+    );
     if (useFirestore && selected.contains(_kRemoteDatasource)) {
       _logger.info(
         '  Firestore-backed — point `collectionPath` in ${featureName}_remote_datasource.dart',
@@ -600,6 +641,61 @@ class CreateFeatureCommand extends Command<int> {
     _logger.info('Once it has real methods, generate its tests with:');
     _logger.info('  moarch create tests $featureName');
     return 0;
+  }
+
+  /// Says what the API client gave the feature, or why it did not.
+  void _reportApiClient({
+    required ApiTag? apiTag,
+    required List<ApiTag> apiTags,
+    required String tagName,
+    required bool wantsApiClient,
+    required bool offlineFirst,
+  }) {
+    if (!wantsApiClient) return;
+    if (apiTag != null) {
+      final list = apiTag.listOperation;
+      _logger.info(
+        '  API client — ${apiTag.operations.length} endpoint(s) of the '
+        '`${apiTag.getter}` tag in the datasource, through '
+        '${apiTag.clientClass}.',
+      );
+      _logger.info(
+        list == null
+            ? '  The tag has no list endpoint without arguments: fill in '
+                  'fetchAll() in the repository.'
+            : '  fetchAll() loads `${list.name}` '
+                  '(List<${list.listElementType}>).',
+      );
+      _logger.info('');
+      return;
+    }
+    if (offlineFirst) {
+      _logger.info(
+        '  Offline-first — the datasource uses Dio, not the API client: its',
+      );
+      _logger.info(
+        '  queued writes are paths and bodies a generated client cannot '
+        'describe.',
+      );
+      _logger.info('');
+      return;
+    }
+    if (apiTags.isEmpty) {
+      _logger.warn(
+        '  The API client has not been generated yet, so the datasource uses '
+        'Dio.',
+      );
+      _logger.info('  Run `moarch api generate`, then create the feature.');
+    } else {
+      _logger.warn(
+        '  No `$tagName` tag in the API client, so the datasource uses Dio.',
+      );
+      _logger.info(
+        '  Tags: ${apiTags.map((tag) => tag.getter).join(', ')} — pass one '
+        'with --tag.',
+      );
+    }
+    _logger.info('');
   }
 
   /// The widget a feature's route builds, and its import from
@@ -755,6 +851,7 @@ class CreateFeatureCommand extends Command<int> {
     bool useFirestore = false,
     bool withApiConstant = false,
     bool withSync = false,
+    ApiTag? apiTag,
   }) async {
     await FileUtils.writeFile(
       p.join(fp, 'data', 'datasources', '${name}_remote_datasource.dart'),
@@ -765,6 +862,7 @@ class CreateFeatureCommand extends Command<int> {
         useFirestore: useFirestore,
         withApiConstant: withApiConstant,
         withSync: withSync,
+        apiTag: apiTag,
       ),
     );
   }
@@ -800,6 +898,7 @@ class CreateFeatureCommand extends Command<int> {
     bool offlineFirst = false,
     bool localOnly = false,
     bool withSync = false,
+    ApiTag? apiTag,
   }) async {
     await FileUtils.writeFile(
       p.join(fp, 'data', 'repositories', '${name}_repository.dart'),
@@ -813,6 +912,7 @@ class CreateFeatureCommand extends Command<int> {
         offlineFirst: offlineFirst,
         localOnly: localOnly,
         withSync: withSync,
+        apiTag: apiTag,
       ),
     );
   }
@@ -929,6 +1029,7 @@ class CreateFeatureCommand extends Command<int> {
     StackTemplates templates,
     String holderItem, {
     bool testsOnly = false,
+    bool withModel = true,
   }) {
     _logger.success('');
 
@@ -948,7 +1049,7 @@ class CreateFeatureCommand extends Command<int> {
         if (selected.contains(_kLocalDatasource)) {
           line('├── datasources/${name}_local_datasource.dart');
         }
-        line('├── models/${name}_model.dart');
+        if (withModel) line('├── models/${name}_model.dart');
         if (selected.contains(_kRepository)) {
           line('└── repositories/${name}_repository.dart');
         }
