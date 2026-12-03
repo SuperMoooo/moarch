@@ -7,9 +7,10 @@ All notable changes to this package are documented in this file, newest first.
 ### Added
 
 - **`moarch api generate`: the API client from the backend's OpenAPI spec.**
-  `moarch api generate --from <url-or-path>` saves the spec to `api/` and
-  builds `lib/core/api/` with swagger_parser and then build_runner. You get
-  one client class per tag of the spec, one method per endpoint, and every
+  Download the spec from the backend (FastAPI serves it at `/openapi.json`),
+  then `moarch api generate --from <path>` copies it to `api/` and builds
+  `lib/core/api/` with swagger_parser and then build_runner. You get one
+  client class per tag of the spec, one method per endpoint, and every
   payload as a freezed API model with the spec's own JSON keys. `Api` is
   registered over the app's Dio, so the calls keep its interceptors. Run it
   again (with no `--from`) whenever the backend changes. It refuses a
@@ -53,6 +54,92 @@ All notable changes to this package are documented in this file, newest first.
 - **`swagger_parser.yaml` names methods after the verb and path.**
   `use_path_for_method_names` is on (`getOrders`, `getOrdersByOrderId`), so
   the client's names read the same whatever operation IDs the backend sends.
+- **`app_dialogs.dart` parses again.** `moarch init`, `create widget dialogs`
+  and `create widget confirm-dialog` wrote it with an extra closing brace, so
+  a new project did not compile. `moarch update dialogs` replaces a copy you
+  have not edited.
+- **`moarch create` refuses a name it cannot use.** `feature`, `model`,
+  `bloc`, `scope`, `table`, `empty-factories` and `tests` now stop on a name
+  that is not letters, digits and underscores starting with a letter, is a
+  Dart reserved word (`class`, `default`) or becomes one in the generated
+  code (`class_`, and `await` or `yield` in async code), or is a Windows
+  device name (`nul`, `con`). Before, `moarch create feature ../../x` wrote
+  files outside the project and `create feature class` wrote `ApiConstants`,
+  the router and the locator in a form that does not parse.
+- **`moarch create feature` refuses a name the project already uses.** A
+  name whose classes clash with Flutter's or Riverpod's (`list` gives
+  `ListView`, `form` gives `FormState`, in any spelling such as `list_` or
+  `form__field`) stopped the project compiling. A name `AppRoutes` already
+  routes to another screen (`home`, `splash`, and `login` or `register` with
+  auth) printed a route that led to `init`'s screen instead of the new one.
+  A name `ApiConstants` already declares for another path (`auth_account`
+  is `/auth/me`) pointed the new datasource at that path. A name whose
+  constant would clash with a member `AppRoutes` or `ApiConstants` already
+  has (`hash_code`, `to_string`, `feature_detail_of`) stopped the project
+  compiling.
+- **`moarch create feature` no longer crashes on a project file that is not
+  UTF-8** (a `.moarch.yaml`, `pubspec.yaml` or `app_routes.dart` saved as
+  UTF-16). It names the file and writes nothing, and a failed run puts back
+  the files it patched byte for byte.
+- **`moarch api generate --from` takes only a file, and keeps the saved spec
+  when the file is not one.** moarch makes no network requests: an address
+  (`https://…`) is refused before anything is read, with the `curl` line
+  that downloads the spec. The file is checked before anything is written,
+  so a Swagger UI page saved by mistake no longer replaces `api/openapi.json`
+  or deletes the other format's copy. A spec that cannot be read as UTF-8,
+  or is nested too deeply to read, is reported instead of crashing. A spec
+  is saved as `openapi.json` only when it is strict JSON, the way
+  swagger_parser reads that extension; one only YAML accepts (a trailing
+  comma) is saved as `openapi.yaml`. A spec that cannot be saved (a
+  read-only file) is reported as such and leaves no `.part` file behind. An
+  old spec in the other format that cannot be deleted is a warning: the
+  config still points at the new spec. A commented-out `schema_path:` line in
+  `swagger_parser.yaml` is left alone, and the real key is repointed.
+- **`moarch l10n extract` no longer writes code that does not compile.**
+  Labels such as "Continue", "New" and "Default" get a key that is not a Dart
+  reserved word (`continueLabel`); a sentence split over adjacent string
+  literals is reported whole instead of being rewritten in two; a string in
+  a `State` field initializer (`static` ones too), a constructor or
+  `initState` is reported, because `context` cannot be read there; a
+  parameter such as `Widget Function(BuildContext) builder` is no longer
+  taken for the context; and with easy_localization a new key never reuses
+  the name of a nested group.
+- **`moarch create model --from-json` handles any JSON key.** `default`,
+  `@odata.etag`, `$type` and keys with a quote or a backslash now give a
+  model that parses, with the key escaped in `@JsonKey(name: ...)`. Two keys
+  that give the same field name (`_id` and `id`) both keep a field: the
+  second is numbered (`id2`).
+- **`moarch init` run again keeps `.moarch.yaml`'s records.** It no longer
+  replaces the manifest with one that has only the files it just wrote, so
+  `moarch update` still knows which files are untouched.
+- **A `.moarch.yaml` that cannot be read (a merge conflict left in it) is said
+  so**, by `update` and `doctor`, and no command replaces it: one that writes
+  files says they went unrecorded until it is repaired, and `create tests`
+  keeps every existing test meanwhile. A path with an apostrophe no longer
+  makes the manifest unreadable.
+- **`moarch update` in CI asks for `--yes`** instead of crashing with "No
+  terminal attached" when there is something to refresh.
+- **`moarch create feature` rolls back what it patched.** A run that fails
+  part-way puts `ApiConstants`, the locator, the routes and `.moarch.yaml`
+  back as they were, so the project still compiles.
+- **`moarch init` only replaces the stock `README.md` and `lib/main.dart`.**
+  It recognises the README of every `flutter create` from 3.29 to 3.50.
+  A README the team added a section to, or a `main.dart` that does more than
+  `runApp`, is kept even while it still has the template's own text.
+- **`moarch doctor --fix` keeps every fix to `Info.plist`.** A later fix no
+  longer writes back the file as it was when the diagnosis ran, which undid
+  the earlier one. Its failure message now says which files were not
+  restored.
+- **`moarch package-name` rollback.** A rename that only changes case no
+  longer deletes `MainActivity.kt` when a later step fails on a
+  case-insensitive disk.
+- **`moarch create tests` leaves a test you edited alone** when the project
+  has a `.moarch.yaml`, even if the header line is still in place. Tests
+  written before runs recorded them still rely on the header.
+- **`compileSdk` and `minSdk` lines with a trailing comment** are patched
+  without breaking the parenthesis.
+- **Generated tests for record and generic parameters parse.** A record gets
+  a value per field, and a type parameter gets an untyped `null`.
 
 ## 11.6.1
 
