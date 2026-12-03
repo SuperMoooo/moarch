@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:moarch/src/utils/json_model_builder.dart';
 import 'package:test/test.dart';
 
@@ -70,6 +73,24 @@ void main() {
       expect(field.name, 'customerName');
     });
 
+    test('keeps every key when two collapse to the same Dart name', () {
+      // MongoDB's `_id` beside an `id`, and keys with no ASCII letters.
+      for (final payload in [
+        '{"_id": "65a1f0", "id": 7}',
+        '{"名前": "Ana", "年齢": 30, "都市": "Lisboa"}',
+      ]) {
+        final keys = (jsonDecode(payload) as Map<String, Object?>).keys;
+        final fields = JsonModelBuilder.fieldsFrom(jsonDecode(payload))!;
+
+        expect(fields.map((f) => f.jsonKey), keys, reason: payload);
+        expect(
+          fields.map((f) => f.name).toSet(),
+          hasLength(keys.length),
+          reason: 'each key needs a field of its own: $payload',
+        );
+      }
+    });
+
     test('has nothing to read from a scalar or an empty payload', () {
       expect(JsonModelBuilder.fieldsFrom(jsonDecode('42')), isNull);
       expect(JsonModelBuilder.fieldsFrom(jsonDecode('[]')), isNull);
@@ -135,6 +156,22 @@ void main() {
       expect(source, contains("@JsonKey(name: 'customerName')"));
       expect(source, contains("@JsonKey(name: 'userID')"));
       expect(source, isNot(contains("@JsonKey(name: 'total')")));
+    });
+
+    test('a key with a backslash reads back as the same key', () {
+      // Keys as they come from Windows paths and escaped payloads.
+      const keys = [r'domain\user', r'trailing\', r'tab\tvalue'];
+      final source = JsonModelBuilder.modelSource(
+        'account',
+        'Account',
+        JsonModelBuilder.fieldsFrom({for (final key in keys) key: 'x'})!,
+      );
+
+      final parsed = parseString(content: source, throwIfDiagnostics: false);
+      expect(parsed.errors.map((e) => e.message), isEmpty, reason: source);
+      final literals = <String>[];
+      parsed.unit.accept(_StringLiteralCollector(literals));
+      expect(literals, containsAll(keys), reason: source);
     });
 
     group('a sample from a Firestore document', () {
@@ -293,4 +330,17 @@ void main() {
       },
     );
   });
+}
+
+/// Collects the value of every plain string literal in a unit.
+class _StringLiteralCollector extends RecursiveAstVisitor<void> {
+  _StringLiteralCollector(this.values);
+
+  final List<String> values;
+
+  @override
+  void visitSimpleStringLiteral(SimpleStringLiteral node) {
+    values.add(node.value);
+    super.visitSimpleStringLiteral(node);
+  }
 }

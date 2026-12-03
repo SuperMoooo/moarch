@@ -84,6 +84,20 @@ void main() {
     expect(await File(widgetPath()).readAsString(), spec.template());
   });
 
+  test('without --yes and no terminal to ask in (CI), it writes nothing and '
+      'asks for --yes', () async {
+    await placeWidget(staleContent(), record: true);
+    final logger = _ErrorRecordingLogger();
+    final headless = CommandRunner<int>('moarch', 'test')
+      ..addCommand(UpdateCommand(logger: logger, hasTerminal: () => false));
+
+    final code = await headless.run(['update', '--path', root]);
+
+    expect(code, 1);
+    expect(await File(widgetPath()).readAsString(), staleContent());
+    expect(logger.errors.join('\n'), contains('--yes'));
+  });
+
   test('leaves a file the user edited alone', () async {
     // Recorded at the template, then edited afterwards → hash mismatch.
     await placeWidget(spec.template(), record: true);
@@ -510,4 +524,14 @@ void main() {
       expect(File(at(moved)).existsSync(), isFalse);
     });
   });
+}
+
+/// A logger that keeps what was reported as an error.
+class _ErrorRecordingLogger extends Logger {
+  _ErrorRecordingLogger() : super(level: Level.quiet);
+
+  final List<String> errors = [];
+
+  @override
+  void err(String? message, {LogStyle? style}) => errors.add('$message');
 }

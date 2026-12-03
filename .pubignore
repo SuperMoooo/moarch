@@ -1,0 +1,44 @@
+# Files pub leaves out of the published package.
+#
+# Once this file exists, pub stops reading .gitignore in this folder
+# (https://dart.dev/tools/pub/publishing#what-files-are-published), so every
+# .gitignore rule is repeated below. Keep the two in step.
+
+# The feature factory's specs, reports and parked proof tests. They are not
+# part of the package, and pub's layout check refuses a plural "docs" folder.
+# Anchored: a docs/ folder deeper in the package (say, under example/) ships.
+/docs/
+
+# --- Repeated from .gitignore ---
+
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.buildlog/
+.history
+.svn/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# Flutter/Dart/Pub related
+/pubspec.lock
+**/doc/api/
+.dart_tool/
+.flutter-plugins-dependencies
+/build/
+/coverage/
+
+# Claude Code per-person settings (.claude/settings.json is shared)
+.claude/settings.local.json
+
+# The API types Claude Code lays beside a mod each time it loads it.
+.claude/skills/*/.claude-plugin/types/

@@ -151,7 +151,7 @@ the new files match the rest and the tooling can still refresh them:
 | `moarch create model <feature> <name> [--from-json sample.json]` | Add a freezed model to a feature |
 | `moarch create widget <name>` | Add a widget from the UI kit (`moarch create widget --list`) |
 | `moarch create tests [feature]` | Generate unit + integration tests from the code — re-run after adding methods |
-| `moarch api generate [--from <url-or-path>]` | Regenerate the API client from the API spec (projects that have one) |
+| `moarch api generate [--from <path>]` | Regenerate the API client from the API spec (projects that have one) |
 | `moarch update --list` | See which generated files are stale or edited |
 | `moarch doctor` | Check the project for known problems |
 ''';

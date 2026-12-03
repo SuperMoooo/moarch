@@ -1,3 +1,6 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:dart_style/dart_style.dart';
 
 /// Small edits to Dart source that moarch patches rather than rewrites.
@@ -101,5 +104,64 @@ abstract final class DartSource {
     final lineStart = source.lastIndexOf('\n', anchorIndex) + 1;
     return '${source.substring(0, lineStart)}$block\n'
         '${source.substring(lineStart)}';
+  }
+
+  /// Every class member in [source] called [name]: fields, getters, setters
+  /// and methods, static or not.
+  ///
+  /// Parsed rather than matched, so a reference to [name] inside another
+  /// member's body is not mistaken for a declaration of it.
+  static List<ClassMemberDeclaration> membersNamed(String source, String name) {
+    final unit = parseString(content: source, throwIfDiagnostics: false).unit;
+    final finder = _MemberFinder(name);
+    unit.accept(finder);
+    return finder.found;
+  }
+}
+
+/// One class member [DartSource.membersNamed] found.
+class ClassMemberDeclaration {
+  /// A member that is [isStaticConst], with [stringValue] when it is a plain
+  /// string literal.
+  const ClassMemberDeclaration({required this.isStaticConst, this.stringValue});
+
+  /// Whether it is a `static const` field, the form moarch declares routes
+  /// and endpoints in.
+  final bool isStaticConst;
+
+  /// The value of a `static const` initialized with a plain string literal
+  /// (`'/orders'`), else null.
+  final String? stringValue;
+}
+
+/// Collects the members named [name] for [DartSource.membersNamed].
+class _MemberFinder extends GeneralizingAstVisitor<void> {
+  _MemberFinder(this.name);
+
+  final String name;
+  final List<ClassMemberDeclaration> found = [];
+
+  @override
+  void visitMethodDeclaration(MethodDeclaration node) {
+    if (node.name.lexeme == name) {
+      found.add(const ClassMemberDeclaration(isStaticConst: false));
+    }
+  }
+
+  @override
+  void visitFieldDeclaration(FieldDeclaration node) {
+    final isStaticConst = node.isStatic && node.fields.isConst;
+    for (final variable in node.fields.variables) {
+      if (variable.name.lexeme != name) continue;
+      final initializer = variable.initializer;
+      found.add(
+        ClassMemberDeclaration(
+          isStaticConst: isStaticConst,
+          stringValue: isStaticConst && initializer is SimpleStringLiteral
+              ? initializer.value
+              : null,
+        ),
+      );
+    }
   }
 }

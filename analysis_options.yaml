@@ -1,6 +1,12 @@
 include: package:lints/recommended.yaml
 
 analyzer:
+    # docs/ holds the feature factory's parked proof tests: each one is moved
+    # back into test/ when its fix starts. Parked, they would break the
+    # analyzer whenever an earlier fix changed an API they call.
+    exclude:
+        - docs/**
+
     # Every value has a type a reader can see: these turn the places Dart
     # would quietly fall back to `dynamic` into errors.
     language:

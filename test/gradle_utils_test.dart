@@ -135,6 +135,29 @@ android {
 }
 
 void _compileSdkTests() {
+  test('compileSdk keeps a trailing comment outside the maxOf call', () {
+    final out = GradleUtils.ensureCompileSdk(
+      '    compileSdk = flutter.compileSdkVersion // bumped by CI\n',
+    );
+
+    expect(
+      out,
+      contains(
+        'compileSdk = maxOf(flutter.compileSdkVersion, 37) // bumped by CI',
+      ),
+    );
+  });
+
+  test('minSdk keeps a trailing comment outside the maxOf call', () {
+    final out = GradleUtils.ensureMinSdk(
+      '    minSdk = flutter.minSdkVersion // see ADR 4\n',
+    );
+
+    expect(
+      out,
+      contains('minSdk = maxOf(flutter.minSdkVersion, 30) // see ADR 4'),
+    );
+  });
   group('ensureCompileSdk', () {
     const template = '''
 android {

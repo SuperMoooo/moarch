@@ -154,6 +154,9 @@ class CreateWidgetCommand extends Command<int> {
     // differs is left out: that content is the user's, not ours to vouch for.
     final manifest = ProjectManifest.loadOrCreate(projectRoot);
     var wrotePreferences = false;
+    // False when an unreadable manifest was left as it is, so nothing this
+    // run recorded reached disk and the summary must not claim otherwise.
+    var isManifestSaved = true;
 
     try {
       if (addsPreferences) {
@@ -196,7 +199,10 @@ class CreateWidgetCommand extends Command<int> {
         );
       }
       if (created.isNotEmpty || adopted.isNotEmpty || wrotePreferences) {
-        await manifest.save(projectRoot);
+        isManifestSaved = await manifest.save(projectRoot);
+        if (!isManifestSaved) {
+          _logger.warn(ProjectManifest.unrecordedWarning);
+        }
       }
       progress.complete('Widgets scaffolded');
     } catch (e) {
@@ -223,7 +229,7 @@ class CreateWidgetCommand extends Command<int> {
         _logger.info('    · ${spec.libFile}');
       }
       _logger.info('    Delete a file and re-run to regenerate it.');
-      if (adopted.isNotEmpty) {
+      if (adopted.isNotEmpty && isManifestSaved) {
         _logger.info('');
         _logger.info(
           '  ${adopted.length} of them still match the current templates and are now',

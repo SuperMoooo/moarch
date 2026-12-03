@@ -52,6 +52,15 @@ class CreateTableCommand extends Command<int> {
       _logger.err('Name the feature: $invocation');
       return 64;
     }
+    final nameProblem = StringUtils.nameProblem(
+      rest.first,
+      what: 'feature name',
+    );
+    if (nameProblem != null) {
+      _logger.err(nameProblem);
+      return 1;
+    }
+
     final libPath = resolveLibPath(argResults?['path'] as String? ?? 'lib');
     final root = p.dirname(p.absolute(libPath));
     final context = ScaffoldContext.detect(root);
@@ -175,7 +184,9 @@ class CreateTableCommand extends Command<int> {
     // 5. The locator hands it the database instead of LocalCache.
     _updateRegistration(libPath, cls, todo);
 
-    await manifest.save(root);
+    if (!await manifest.save(root)) {
+      _logger.warn(ProjectManifest.unrecordedWarning);
+    }
 
     _logger.info('');
     _logger.success(

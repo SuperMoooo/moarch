@@ -125,6 +125,98 @@ void main() {
     expect(router(), routerBefore);
   });
 
+  group('a route name already in AppRoutes', () {
+    test('is taken when the router builds another screen there', () async {
+      await writeRouter(StateManagement.riverpod);
+
+      // init's home is a placeholder, its splash the splash screen.
+      for (final (varName, screen) in [
+        ('home', 'HomeView'),
+        ('splash', 'SplashView'),
+        ('login', 'LoginView'),
+      ]) {
+        expect(
+          RouterUtils.isTakenByAnotherScreen(
+            libPath,
+            varName: varName,
+            screen: screen,
+            screenImport:
+                '../../features/$varName/presentation/views/'
+                '${varName}_view.dart',
+          ),
+          isTrue,
+          reason: varName,
+        );
+      }
+    });
+
+    test('is taken when it is not a route at all', () async {
+      await writeRouter(StateManagement.riverpod);
+
+      expect(
+        RouterUtils.isTakenByAnotherScreen(
+          libPath,
+          varName: 'publicRoutes',
+          screen: 'PublicRoutesView',
+          screenImport:
+              '../../features/public_routes/presentation/views/'
+              'public_routes_view.dart',
+        ),
+        isTrue,
+      );
+    });
+
+    test('is taken by a member of AppRoutes that is not a constant', () async {
+      // The template's `static String featureDetailOf(String id)`: a
+      // `static const featureDetailOf` beside it would not compile.
+      await writeRouter(StateManagement.riverpod);
+
+      expect(
+        RouterUtils.isTakenByAnotherScreen(
+          libPath,
+          varName: 'featureDetailOf',
+          screen: 'FeatureDetailOfView',
+          screenImport:
+              '../../features/feature_detail_of/presentation/views/'
+              'feature_detail_of_view.dart',
+        ),
+        isTrue,
+      );
+    });
+
+    test('is free when the router already builds this screen', () async {
+      await writeRouter(StateManagement.bloc);
+      await registerOrders();
+
+      expect(
+        RouterUtils.isTakenByAnotherScreen(
+          libPath,
+          varName: 'orderHistory',
+          screen: 'OrdersPage',
+          screenImport:
+              '../../features/orders/presentation/pages/orders_page.dart',
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  test('a new route name is free', () async {
+    await writeRouter(StateManagement.riverpod);
+
+    expect(
+      RouterUtils.isTakenByAnotherScreen(
+        libPath,
+        varName: 'orderHistory',
+        screen: 'OrderHistoryView',
+        screenImport:
+            '../../features/order_history/presentation/views/'
+            'order_history_view.dart',
+      ),
+      isFalse,
+    );
+  });
+
   test('a project without a router is left alone', () async {
     expect(await registerOrders(), RoutePatchResult.noRouter);
     expect(Directory(p.join(libPath, 'config')).existsSync(), isFalse);

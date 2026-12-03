@@ -72,7 +72,7 @@ testgen, into `ApiTag`s; `create feature` takes one (`--tag`, else the
 feature name) and `ApiClientTemplates` writes the datasource (one
 `safeApiCall` method per endpoint, through `StackTemplates`, the same on both
 stacks) and the repository. Such a feature has no `data/models/`: the API
-models are its models — [ADR 0002](doc/adr/0002-api-client-in-one-shared-folder.md)
+models are its models — [ADR 0002](docs/adr/0002-api-client-in-one-shared-folder.md)
 says why they stay in one shared folder. Offline-first features keep the Dio
 datasource. `build.yaml` builds `lib/core/api/` as its own target, because
 swagger_parser writes `@JsonKey(name:)` only where a key differs and the

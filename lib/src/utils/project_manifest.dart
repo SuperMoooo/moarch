@@ -128,6 +128,15 @@ class ProjectManifest {
     }
   }
 
+  /// Whether [projectRoot] has a manifest that exists but cannot be read (a
+  /// merge conflict left in it, say), as opposed to having none.
+  ///
+  /// Callers that tell the developer "there is no manifest" use this to say
+  /// what is wrong instead.
+  static bool isUnreadable(String projectRoot) =>
+      File(p.join(projectRoot, fileName)).existsSync() &&
+      load(projectRoot) == null;
+
   /// Records [content] as what moarch generated for [path].
   void record(String projectRoot, String path, String content) {
     files[relativeKey(projectRoot, path)] = hashContent(content);
@@ -144,10 +153,25 @@ class ProjectManifest {
     files.remove(relativeKey(projectRoot, path));
   }
 
+  /// What a command tells the developer when [save] left an unreadable
+  /// manifest alone, so the files it just wrote went unrecorded.
+  static const String unrecordedWarning =
+      '$fileName cannot be read (a merge conflict left in it?), so it was '
+      'left as it is and the files written now are not recorded in it. '
+      'Repair it, or delete it to start over.';
+
   /// Writes the manifest to [projectRoot], stamped with the running version.
-  Future<void> save(String projectRoot) async {
-    final file = File(p.join(projectRoot, fileName));
-    await file.writeAsString(_render());
+  ///
+  /// Returns false, writing nothing, when the manifest there exists but
+  /// cannot be read: `load` reads it as absent, so this manifest holds none
+  /// of its records, and replacing it would lose them and stamp the project
+  /// with today's version, hiding both the problem from `update` and
+  /// `doctor` and the project's real age from `doctor`. Callers warn with
+  /// [unrecordedWarning].
+  Future<bool> save(String projectRoot) async {
+    if (isUnreadable(projectRoot)) return false;
+    await File(p.join(projectRoot, fileName)).writeAsString(_render());
+    return true;
   }
 
   /// Loads the existing manifest for [projectRoot] or creates an empty one.
@@ -183,7 +207,7 @@ class ProjectManifest {
     } else {
       buffer.writeln('files:');
       for (final key in sortedKeys) {
-        buffer.writeln("  '$key': '${files[key]}'");
+        buffer.writeln("  '${key.replaceAll("'", "''")}': '${files[key]}'");
       }
     }
     return buffer.toString();

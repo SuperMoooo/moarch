@@ -1572,15 +1572,17 @@ anything under `lib/core/api/`**: change the spec and regenerate.
 
 ## The backend changed
 
-1. Regenerate. With the backend's spec URL (a FastAPI backend serves it at
-   `/openapi.json`) or a file path, if the user gave you one:
+1. Regenerate. `--from` takes a file, never an address: download the
+   backend's spec first (a FastAPI backend serves it at `/openapi.json`), or
+   use the file the user gave you:
 
    ```bash
-   moarch api generate --from <url-or-path>
+   curl -o openapi.json <backend>/openapi.json
+   moarch api generate --from openapi.json
    ```
 
    Without `--from` it regenerates from the spec already in `api/`. Do not
-   guess a URL: ask for it.
+   guess the backend's address: ask for it.
 2. Read the report. It lists, per feature, the endpoints in its tag that its
    datasource does not call yet. Add the ones a screen needs (below).
 3. `fvm flutter analyze`. A renamed or removed endpoint, or a changed

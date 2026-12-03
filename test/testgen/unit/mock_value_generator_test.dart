@@ -1,3 +1,4 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:moarch/src/testgen/unit/utils/mock_value_generator.dart';
 import 'package:test/test.dart';
 
@@ -49,6 +50,44 @@ void main() {
       expect(
         MockValueGenerator.extractCustomType('Future<(int, String)>'),
         isNull,
+      );
+    });
+  });
+
+  group('values for types that are not classes', () {
+    List<String> parseErrors(String value) => parseString(
+      content: 'final x = $value;',
+      throwIfDiagnostics: false,
+    ).errors.map((error) => error.message).toList();
+
+    test('a positional record is built field by field', () {
+      expect(MockValueGenerator.forType('(int, String)'), "(0, '')");
+      expect(MockValueGenerator.forType('(int,)'), '(0,)');
+    });
+
+    test('a named record is built field by field', () {
+      expect(
+        MockValueGenerator.forType('({int a, List<String> b})'),
+        '(a: 0, b: const [])',
+      );
+    });
+
+    test('a record as a stub return value parses', () {
+      expect(
+        parseErrors(MockValueGenerator.forReturnType('(int, Order)')),
+        isEmpty,
+      );
+      expect(
+        MockValueGenerator.forReturnType('Future<({int id, bool ok})>'),
+        '(id: 0, ok: true)',
+      );
+    });
+
+    test('a type parameter parses instead of calling a constructor on it', () {
+      expect(parseErrors(MockValueGenerator.forType('T')), isEmpty);
+      expect(
+        parseErrors(MockValueGenerator.forReturnType('Future<T>')),
+        isEmpty,
       );
     });
   });

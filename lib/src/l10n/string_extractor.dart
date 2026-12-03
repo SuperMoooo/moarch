@@ -2,6 +2,8 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
+import '../utils/string_utils.dart';
+
 /// How a found string is read back once it is a translation key.
 enum L10nAccessor {
   /// flutter_localizations: `AppLocalizations.of(context)!.key`.
@@ -191,6 +193,26 @@ class _Visitor extends GeneralizingAstVisitor<void> {
     super.visitSimpleStringLiteral(node);
   }
 
+  /// `'a ' 'b'` is one string the language joins. Rewriting each half on its
+  /// own would leave two accessors side by side, and a translator two
+  /// fragments of one sentence, so it is reported whole instead.
+  @override
+  void visitAdjacentStrings(AdjacentStrings node) {
+    if (_uiSlot(node) == null || !_hasLetters(node.toSource())) {
+      super.visitAdjacentStrings(node);
+      return;
+    }
+    found.add(
+      FoundString(
+        text: node.strings.map((part) => part.toSource()).join(' '),
+        offset: node.offset,
+        length: node.length,
+        line: unit.lineInfo.getLocation(node.offset).lineNumber,
+        skipReason: 'is split over adjacent literals — join it by hand',
+      ),
+    );
+  }
+
   @override
   void visitStringInterpolation(StringInterpolation node) {
     if (_uiSlot(node) != null && _hasLetters(node.toSource())) {
@@ -212,6 +234,8 @@ class _Visitor extends GeneralizingAstVisitor<void> {
     SimpleStringLiteral literal,
     CompilationUnit unit,
   ) {
+    // A half of adjacent literals is reported with the whole, never alone.
+    if (literal.parent is AdjacentStrings) return null;
     if (_uiSlot(literal) == null) return null;
     final text = literal.value;
     if (!_hasLetters(text)) return null;
@@ -319,21 +343,43 @@ class _Visitor extends GeneralizingAstVisitor<void> {
       if (n is FunctionDeclaration) params = n.functionExpression.parameters;
       if (params != null) {
         for (final param in params.parameters) {
-          final source = param.toSource();
-          final match = RegExp(r'(\w+)\s*$').firstMatch(source);
-          if (match == null) continue;
-          if (source.contains('BuildContext') || match[1] == 'context') {
-            return match[1];
-          }
+          final name = _buildContextParameter(param.toSource().trim());
+          if (name != null) return name;
         }
       }
       if (n is MethodDeclaration && n.isStatic) return null;
+      // `initState` runs once the `State` is mounted, but before it may
+      // depend on inherited widgets: `AppLocalizations.of(context)` there
+      // throws in debug builds.
+      if (n is MethodDeclaration && n.name.lexeme == 'initState') return null;
+      // A constructor (its initializer list or its body) runs before the
+      // `State` is mounted, when there is no `context` yet.
+      if (n is ConstructorDeclaration) return null;
+      // A field initializer runs before the `State` is mounted, so it cannot
+      // read `context` (`implicit_this_reference_in_initializer`). A `late`
+      // instance one runs on first read, when it can; a static one belongs
+      // to no `State` at all.
+      if (n is FieldDeclaration && (n.isStatic || !n.fields.isLate)) {
+        return null;
+      }
       if (n.runtimeType.toString().contains('ClassDeclaration')) {
         final header = n.toSource().split('{').first;
         return RegExp(r'extends\s+State<').hasMatch(header) ? 'context' : null;
       }
     }
     return null;
+  }
+
+  /// The name of the parameter declared by [source] when it is a
+  /// `BuildContext`: typed exactly so (`BuildContext ctx`, `required
+  /// BuildContext context`), or untyped and named `context` (a closure's
+  /// `(context, state)`). A type that only mentions it (`Widget
+  /// Function(BuildContext) builder`) is a function, not a context.
+  static String? _buildContextParameter(String source) {
+    if (source == 'context') return 'context';
+    return RegExp(
+      r'^(?:(?:required|final|covariant)\s+)*BuildContext\s+(\w+)$',
+    ).firstMatch(source)?[1];
   }
 
   static bool _hasLetters(String text) => RegExp(r'[A-Za-zÀ-ÿ]').hasMatch(text);
@@ -384,8 +430,27 @@ abstract final class L10nKeys {
       words.first,
       for (final w in words.skip(1)) w[0].toUpperCase() + w.substring(1),
     ].join();
-    return RegExp(r'^[0-9]').hasMatch(key) ? 'text$key' : key;
+    if (RegExp(r'^[0-9]').hasMatch(key)) return 'text$key';
+    // `Continue`, `New` and `Default` are the commonest button labels, and
+    // gen-l10n turns every key into a getter: a reserved word, or a member
+    // `AppLocalizations` already has, would not compile.
+    return _unusableKeys.contains(key) ? '${key}Label' : key;
   }
+
+  /// Keys that cannot be a getter of the generated `AppLocalizations`:
+  /// Dart's reserved words and the members the class (and `Object`) has.
+  static final Set<String> _unusableKeys = {
+    ...StringUtils.dartReservedWords,
+    'of',
+    'delegate',
+    'localeName',
+    'supportedLocales',
+    'localizationsDelegates',
+    'hashCode',
+    'runtimeType',
+    'toString',
+    'noSuchMethod',
+  };
 
   /// The key for [text] given the keys [existing] already holds: the one
   /// that already has this text, or a fresh one that collides with none.

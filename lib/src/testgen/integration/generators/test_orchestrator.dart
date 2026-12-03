@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../../../utils/project_manifest.dart';
 import '../../testgen_result.dart';
 import '../analyzers/datasource_parser.dart';
 import '../analyzers/datasource_scanner.dart';
@@ -20,6 +21,8 @@ class IntegrationTestOrchestrator {
     this.force = false,
     this.feature,
     this.onProgress,
+    this.manifest,
+    this.isManifestUnreadable = false,
   });
 
   /// Absolute path to the project root.
@@ -42,9 +45,22 @@ class IntegrationTestOrchestrator {
   /// `--verbose`.
   final void Function(String message)? onProgress;
 
+  /// The project's manifest, when it has one: the tests written are recorded
+  /// in it, so a re-run can tell an edited test from an untouched one.
+  final ProjectManifest? manifest;
+
+  /// Whether the project's manifest exists but cannot be read: existing
+  /// tests are then all kept, since an edit cannot be detected
+  /// ([TestGenResult.isManifestUnreadable]).
+  final bool isManifestUnreadable;
+
   /// Scans the project, parses datasources, and writes tests.
   TestGenResult run() {
-    final result = TestGenResult();
+    final result = TestGenResult(
+      manifest: manifest,
+      projectRoot: projectRoot,
+      isManifestUnreadable: isManifestUnreadable,
+    );
     final featuresRoot = p.join(projectRoot, 'lib', 'features');
     final testRoot = p.join(projectRoot, 'test', 'integration');
 

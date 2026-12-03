@@ -135,4 +135,52 @@ void main() {
       });
     }
   });
+
+  group('isTakenByAnotherPath', () {
+    bool isTaken(String featureName, String varName) =>
+        ApiConstantsUtils.isTakenByAnotherPath(
+          libPath,
+          featureName: featureName,
+          varName: varName,
+        );
+
+    test("is taken when init's constant holds another path", () async {
+      await writeConstants(CoreTemplates.apiConstants(withAuthFeature: true));
+
+      // `authAccount` is '/auth/me', not '/auth_account'.
+      expect(isTaken('auth_account', 'authAccount'), isTrue);
+    });
+
+    test('is free when the constant holds the path the feature would '
+        'declare (a deleted feature re-created)', () async {
+      await writeConstants(CoreTemplates.apiConstants(withAuthFeature: true));
+      await registerOrders();
+
+      expect(isTaken('order_history', 'orderHistory'), isFalse);
+    });
+
+    test('is free when nothing declares it', () async {
+      await writeConstants(CoreTemplates.apiConstants(withAuthFeature: true));
+
+      expect(isTaken('order_history', 'orderHistory'), isFalse);
+    });
+
+    test('is taken when the name is declared as anything but a constant '
+        'path', () async {
+      await writeConstants('''
+abstract final class ApiConstants {
+  static String get orders => '/orders';
+  static String ordersOf(String id) => '/orders/\$id';
+  ${CoreTemplates.endpointsAnchor}
+}
+''');
+
+      expect(isTaken('orders', 'orders'), isTrue);
+      expect(isTaken('orders_of', 'ordersOf'), isTrue);
+    });
+
+    test('a project without the file has nothing taken', () {
+      expect(isTaken('orders', 'orders'), isFalse);
+    });
+  });
 }

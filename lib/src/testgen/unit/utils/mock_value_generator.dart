@@ -45,7 +45,7 @@ class MockValueGenerator {
         // as an `any()`/`registerFallbackValue` matcher, not as a real value
         // fed into the notifier's own logic, and no `Fake$type` class is ever
         // generated, so using it here would produce a non-compiling test.
-        return '$type.empty()';
+        return _constructed(type, forType);
     }
   }
 
@@ -112,7 +112,86 @@ class MockValueGenerator {
     }
 
     // Custom / entity class → use the `.empty()` named constructor.
-    return '$innerClean.empty()';
+    return _constructed(innerClean, forReturnType);
+  }
+
+  /// A type parameter (`T`, `K`, `E1`): a class cannot be told from its name.
+  static final RegExp _typeParameter = RegExp(r'^[A-Z][0-9]?$');
+
+  /// A value for a [type] that is neither a primitive nor a collection.
+  ///
+  /// A record is built field by field with [valueOf], a type parameter has
+  /// no constructor to call and gets an untyped `null` (it parses and
+  /// compiles, and the test says plainly where it needs a real value), and
+  /// anything else is a class with the `.empty()` convention.
+  static String _constructed(String type, String Function(String) valueOf) {
+    if (type.startsWith('(') && type.endsWith(')')) {
+      return _recordValue(type, valueOf);
+    }
+    if (_typeParameter.hasMatch(type)) return 'null as dynamic';
+    return '$type.empty()';
+  }
+
+  /// A record literal for `(int, String)` or `({int a, String b})`: each
+  /// field gets the value its own type would.
+  static String _recordValue(String type, String Function(String) valueOf) {
+    final body = type.substring(1, type.length - 1).trim();
+    final namedStart = _topLevelIndex(body, '{');
+    final positional = namedStart == -1 ? body : body.substring(0, namedStart);
+    final named = namedStart == -1
+        ? ''
+        : body.substring(namedStart + 1, body.lastIndexOf('}'));
+
+    String fieldType(String field) {
+      // `int count` is a named position: the type is all but the last word.
+      final words = _splitTopLevel(field.trim(), ' ');
+      return words.length > 1
+          ? words.sublist(0, words.length - 1).join(' ')
+          : words.single;
+    }
+
+    String fieldName(String field) => _splitTopLevel(field.trim(), ' ').last;
+
+    final parts = [
+      for (final field in _splitTopLevel(positional, ','))
+        if (field.trim().isNotEmpty) valueOf(fieldType(field)),
+      for (final field in _splitTopLevel(named, ','))
+        if (field.trim().isNotEmpty)
+          '${fieldName(field)}: ${valueOf(fieldType(field))}',
+    ];
+    // A one-field positional record needs its trailing comma.
+    if (parts.length == 1 && namedStart == -1) return '(${parts.single},)';
+    return '(${parts.join(', ')})';
+  }
+
+  /// The index of the first [char] in [text] outside any `<>`, `()`, `{}`.
+  static int _topLevelIndex(String text, String char) {
+    var depth = 0;
+    for (var i = 0; i < text.length; i++) {
+      final c = text[i];
+      if (depth == 0 && c == char) return i;
+      if ('<({'.contains(c)) depth++;
+      if ('>)}'.contains(c)) depth--;
+    }
+    return -1;
+  }
+
+  /// [text] cut at every [separator] that sits outside `<>`, `()` and `{}`.
+  static List<String> _splitTopLevel(String text, String separator) {
+    final parts = <String>[];
+    var depth = 0;
+    var start = 0;
+    for (var i = 0; i < text.length; i++) {
+      final c = text[i];
+      if ('<({'.contains(c)) depth++;
+      if ('>)}'.contains(c)) depth--;
+      if (depth == 0 && c == separator) {
+        if (i > start) parts.add(text.substring(start, i));
+        start = i + 1;
+      }
+    }
+    if (start < text.length) parts.add(text.substring(start));
+    return parts;
   }
 
   /// Extracts the leaf custom type from a return type string, unwrapping

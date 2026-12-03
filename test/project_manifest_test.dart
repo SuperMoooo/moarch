@@ -165,4 +165,50 @@ void main() {
       );
     });
   });
+  group('a manifest that cannot be read', () {
+    const conflicted =
+        '<<<<<<< HEAD\nversion: 1\n=======\nversion: 2\n>>>>>>> x\n';
+
+    test('is told apart from one that is missing', () {
+      File(p.join(tempDir.path, '.moarch.yaml')).writeAsStringSync(conflicted);
+
+      expect(ProjectManifest.load(tempDir.path), isNull);
+      expect(ProjectManifest.isUnreadable(tempDir.path), isTrue);
+      expect(ProjectManifest.isUnreadable(Directory.systemTemp.path), isFalse);
+    });
+
+    // Replacing it, even with a backup beside it, gives a near-empty manifest
+    // stamped with today's version: `update` and `doctor` stop warning and
+    // `doctor` reads the project as new (U24). So it stays until repaired.
+    test('is left exactly as it is when a command saves', () async {
+      final file = File(p.join(tempDir.path, '.moarch.yaml'))
+        ..writeAsStringSync(conflicted);
+      final manifest = ProjectManifest.loadOrCreate(tempDir.path)
+        ..record(tempDir.path, p.join(tempDir.path, 'lib/a.dart'), 'a');
+
+      final saved = await manifest.save(tempDir.path);
+
+      expect(saved, isFalse);
+      expect(file.readAsStringSync(), conflicted);
+      expect(ProjectManifest.isUnreadable(tempDir.path), isTrue);
+    });
+  });
+
+  test('a path with an apostrophe survives the round trip', () async {
+    final manifest = ProjectManifest(
+      version: '2.2.2',
+      generatedAt: DateTime(2026, 1, 1),
+    )..record(tempDir.path, p.join(tempDir.path, "lib/o'reilly.dart"), 'x');
+    await manifest.save(tempDir.path);
+
+    final loaded = ProjectManifest.load(tempDir.path);
+    expect(loaded, isNotNull, reason: 'the manifest must stay readable');
+    expect(
+      loaded!.recordedHash(
+        tempDir.path,
+        p.join(tempDir.path, "lib/o'reilly.dart"),
+      ),
+      ProjectManifest.hashContent('x'),
+    );
+  });
 }

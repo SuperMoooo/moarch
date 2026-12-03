@@ -108,8 +108,11 @@ class UpdateCandidate {
 /// (`moarch update core`); with no arguments the whole project is considered.
 /// Files the project never generated are never added.
 class UpdateCommand extends Command<int> {
-  /// Creates the update command.
-  UpdateCommand({required Logger logger}) : _logger = logger {
+  /// Creates the update command. [hasTerminal] says whether there is someone
+  /// to ask before refreshing; tests replace it.
+  UpdateCommand({required Logger logger, bool Function()? hasTerminal})
+    : _logger = logger,
+      _hasTerminal = hasTerminal ?? _attachedToTerminal {
     argParser
       ..addOption(
         'path',
@@ -148,6 +151,10 @@ class UpdateCommand extends Command<int> {
   }
 
   final Logger _logger;
+  final bool Function() _hasTerminal;
+
+  /// Whether a person can answer a prompt: both ends attached to a terminal.
+  static bool _attachedToTerminal() => stdin.hasTerminal && stdout.hasTerminal;
 
   @override
   String get name => 'update';
@@ -202,7 +209,12 @@ class UpdateCommand extends Command<int> {
     final manifest = ProjectManifest.load(targetPath);
     if (manifest == null) {
       _logger.info('');
-      _logger.warn('  No ${ProjectManifest.fileName} in this project.');
+      _logger.warn(
+        ProjectManifest.isUnreadable(targetPath)
+            ? '  ${ProjectManifest.fileName} cannot be read (a merge conflict '
+                  'left in it?). Repair it, or delete it to start over.'
+            : '  No ${ProjectManifest.fileName} in this project.',
+      );
       _logger.info(
         '  Without it moarch cannot tell an untouched generated file',
       );
@@ -286,6 +298,15 @@ class UpdateCommand extends Command<int> {
       );
     }
 
+    // In CI there is nobody to answer, and the prompt would end the run with
+    // a raw "No terminal attached" error.
+    if (!assumeYes && !_hasTerminal()) {
+      _logger.err(
+        '  ${toWrite.length} file(s) to refresh, and no terminal to confirm '
+        'in. Re-run with --yes to refresh them.',
+      );
+      return 1;
+    }
     if (!assumeYes) {
       final confirmed = _logger.confirm(
         '  Refresh ${toWrite.length} file(s)?',

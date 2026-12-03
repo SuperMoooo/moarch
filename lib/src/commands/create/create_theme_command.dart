@@ -319,7 +319,9 @@ class CreateThemeCommand extends Command<int> {
         await File(file.path).writeAsString(file.generated);
         updated.record(root, file.path, file.generated);
       }
-      await updated.save(root);
+      if (!await updated.save(root)) {
+        _logger.warn(ProjectManifest.unrecordedWarning);
+      }
       progress.complete('Done');
     } catch (e) {
       progress.fail('Failed: $e');

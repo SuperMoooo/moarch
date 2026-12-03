@@ -84,4 +84,19 @@ void main() {
       expect(FileUtils.plannedWrites, contains(path('a.dart')));
     });
   });
+
+  group('keepOriginal', () {
+    test('keeps a file that is not UTF-8, and rollback puts back its exact '
+        'bytes', () {
+      // UTF-16 LE with a byte-order mark: a valid file no UTF-8 decoder reads.
+      final utf16 = [0xFF, 0xFE, 0x61, 0x00, 0x3A, 0x00, 0x0A, 0x00];
+      final kept = File(path('pubspec.yaml'))..writeAsBytesSync(utf16);
+
+      FileUtils.keepOriginal([kept.path]);
+      kept.writeAsStringSync('patched');
+      FileUtils.rollback();
+
+      expect(kept.readAsBytesSync(), utf16);
+    });
+  });
 }

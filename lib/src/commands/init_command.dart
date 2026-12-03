@@ -960,9 +960,16 @@ class InitCommand extends Command<int> {
     // can later tell an untouched generated file from one the user edited.
     // The state management goes in as a checklist entry so the record reads
     // as what was chosen, though every command re-detects it from pubspec.
+    //
+    // A project that already has one keeps its records and the version it was
+    // generated with: init only writes what is missing, so replacing the
+    // manifest would make `update` forget every file it vouched for.
+    final earlier = ProjectManifest.load(p.absolute(targetPath));
     final manifest = ProjectManifest(
       version: packageVersion,
       generatedAt: DateTime.now(),
+      generatedWith: earlier?.generatedWith,
+      files: earlier?.files,
       stack: [...stack, stateManagement.isBloc ? _kBloc : _kRiverpod]..sort(),
     );
 
@@ -1855,7 +1862,9 @@ class InitCommand extends Command<int> {
     }
 
     // Written last, so it only ever describes a scaffold that completed.
-    await manifest.save(p.absolute(targetPath));
+    if (!await manifest.save(p.absolute(targetPath))) {
+      _logger.warn(ProjectManifest.unrecordedWarning);
+    }
 
     _logger.success('');
     _logger.success('✅  Project scaffolded!');
@@ -1991,21 +2000,75 @@ class InitCommand extends Command<int> {
 
   /// Whether [source] is still the counter app `flutter create` writes.
   ///
-  /// Matched on private names only that template declares, so a main.dart the
-  /// developer wrote is never mistaken for it.
-  static bool _isFlutterCounterDemo(String source) =>
-      source.contains('_MyHomePageState') &&
-      source.contains('_incrementCounter');
+  /// Matched on private names only that template declares, and on a `main()`
+  /// that does nothing but `runApp`, so a main.dart the developer wrote or
+  /// set up (Firebase, a binding, an extra import) is never mistaken for it.
+  static bool _isFlutterCounterDemo(String source) {
+    if (!source.contains('_MyHomePageState') ||
+        !source.contains('_incrementCounter')) {
+      return false;
+    }
+    final code = source.replaceAll(RegExp(r'//.*'), '');
+    final imports = RegExp(r"import\s+'([^']+)'").allMatches(code);
+    final onlyFlutterImports = imports.every(
+      (match) => const {
+        'package:flutter/material.dart',
+        'package:material_ui/material_ui.dart',
+      }.contains(match[1]),
+    );
+    final plainMain = RegExp(
+      r'void\s+main\(\)\s*\{\s*runApp\(const MyApp\(\)\);\s*\}',
+    ).hasMatch(code);
+    return onlyFlutterImports && plainMain;
+  }
+
+  /// The lines of the README `flutter create` writes, compared lowercased.
+  ///
+  /// Both template generations, read from the SDK's
+  /// `templates/app/README.md.tmpl`: 3.29 to 3.38 link a lab and a cookbook,
+  /// 3.44 on three learning pages. The links are matched by their exact text,
+  /// so a link the team added to the list keeps the README theirs.
+  static final List<RegExp> _flutterReadmeLines = [
+    RegExp(r'^# \S.*$'),
+    RegExp(r'^a new flutter project\.$'),
+    RegExp(r'^## getting started$'),
+    RegExp(r'^this project is a starting point for a flutter application\.$'),
+    RegExp(
+      r'^a few resources to get you started if this is your first flutter '
+      r'project:$',
+    ),
+    RegExp(
+      r'^- \[(lab: write your first flutter app|cookbook: useful flutter '
+      r'samples|learn flutter|write your first flutter app|flutter learning '
+      r'resources)\]\(https://docs\.flutter\.dev/[^)\s]*\)$',
+    ),
+    RegExp(r'^for help getting started with flutter development, view the$'),
+    RegExp(
+      r'^\[online documentation\]\(https://docs\.flutter\.dev/?\), which '
+      r'offers tutorials,$',
+    ),
+    RegExp(
+      r'^samples, guidance on mobile development, and a full api '
+      r'reference\.$',
+    ),
+  ];
 
   /// Whether [source] is still the README `flutter create` writes.
   ///
-  /// Matched on two of its own sentences, so a README the team wrote — even a
-  /// short one that happens to mention Flutter — is never mistaken for it.
-  static bool _isFlutterStockReadme(String source) =>
-      source.contains('A new Flutter project.') &&
-      source.contains(
-        'This project is a starting point for a Flutter application.',
-      );
+  /// Every non-empty line has to be one the template has, so a README the
+  /// team added a section to is never mistaken for it, even though it still
+  /// carries the template's own sentences.
+  static bool _isFlutterStockReadme(String source) {
+    final lines = source
+        .split('\n')
+        .map((line) => line.trim().toLowerCase())
+        .where((line) => line.isNotEmpty);
+    return source.contains('A new Flutter project.') &&
+        lines.every(
+          (line) =>
+              _flutterReadmeLines.any((pattern) => pattern.hasMatch(line)),
+        );
+  }
 
   /// Whether [source] is still the counter test `flutter create` writes — the
   /// one that pumps the demo app [_isFlutterCounterDemo] matches.

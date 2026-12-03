@@ -89,6 +89,14 @@ class CreateScopeCommand extends Command<int> {
       return 1;
     }
 
+    final nameProblem =
+        StringUtils.nameProblem(rest[0], what: 'feature name') ??
+        StringUtils.nameProblem(rest[1], what: 'scope name');
+    if (nameProblem != null) {
+      _logger.err(nameProblem);
+      return 1;
+    }
+
     final featureName = StringUtils.toSnakeCase(rest[0]);
     final featurePath = p.join(libPath, 'features', featureName);
     if (!Directory(featurePath).existsSync()) {

@@ -70,11 +70,39 @@ class CreateFeatureCommand extends Command<int> {
 
   @override
   Future<int> run() async {
+    try {
+      return await _createFeature();
+    } on FileSystemException catch (e) {
+      // Only the checks before the first write can get here: the writing
+      // phase catches its own failures and rolls back. Those checks read the
+      // project's pubspec, routes and endpoints, and a file saved in another
+      // encoding (UTF-16) cannot be decoded. Nothing has been written yet.
+      // A decode failure carries no OS error; access denied and the like do,
+      // and saving the file again would not help with those.
+      final isNotUtf8 = e.osError == null;
+      _logger.err(
+        'Could not read ${e.path ?? 'a project file'} '
+        '(${e.osError?.message ?? e.message}). Nothing was written.'
+        '${isNotUtf8 ? ' Save it as UTF-8 text and run again.' : ''}',
+      );
+      return 1;
+    }
+  }
+
+  /// Checks the name and the project, then scaffolds the feature.
+  Future<int> _createFeature() async {
+    _warnedUnrecorded = false;
     final rest = argResults?.rest ?? [];
     if (rest.isEmpty) {
       _logger.err(
         'Provide a feature name.\n  Usage: moarch create feature <name>',
       );
+      return 1;
+    }
+
+    final nameProblem = StringUtils.featureNameProblem(rest.first);
+    if (nameProblem != null) {
+      _logger.err(nameProblem);
       return 1;
     }
 
@@ -305,6 +333,47 @@ class CreateFeatureCommand extends Command<int> {
         : const <ApiTag>[];
     final apiTag = ApiClientReader.find(apiTags, tagName);
 
+    // `init` declares home, splash and (with auth) login and register; a
+    // feature by one of those names would get no route of its own, while
+    // the router kept building init's screen.
+    if (selected.contains(_kView)) {
+      final screen = _screenFor(featureName, className, templates, selected);
+      if (RouterUtils.isTakenByAnotherScreen(
+        libPath,
+        varName: varName,
+        screen: screen.className,
+        screenImport: screen.import,
+      )) {
+        _logger.err(
+          'AppRoutes.$varName already exists and routes to another screen, '
+          'so "$featureName" cannot name a feature with a view. Pick another '
+          'name (${featureName}_feature, say).',
+        );
+        return 1;
+      }
+    }
+
+    // The same for the endpoint: init declares `authAccount` as '/auth/me'
+    // and `realtime` as '/ws', and reusing either would point the new
+    // datasource at a path that is not this feature's.
+    final declaresEndpoint =
+        selected.contains(_kRemoteDatasource) &&
+        !useFirestore &&
+        apiTag == null;
+    if (declaresEndpoint &&
+        ApiConstantsUtils.isTakenByAnotherPath(
+          libPath,
+          featureName: featureName,
+          varName: varName,
+        )) {
+      _logger.err(
+        'ApiConstants.$varName already exists for another path or purpose, '
+        'so "$featureName" cannot name a feature with a remote datasource. '
+        'Pick another name (${featureName}_feature, say).',
+      );
+      return 1;
+    }
+
     _logger.info('');
     _logger.info('🧱 Creating feature: $className');
     _logger.info('');
@@ -328,11 +397,14 @@ class CreateFeatureCommand extends Command<int> {
     var databaseKeepsRecords = true;
 
     try {
+      // Inside the try: a kept file that cannot be read stops the spinner
+      // and is reported like any other failure.
+      FileUtils.keepOriginal(_filesThisRunMayPatch(libPath));
       if (selected.contains(_kRemoteDatasource)) {
         // Every path lives in ApiConstants, so the endpoint goes there first
         // and the datasource names it. Firestore has a collection instead.
         // On the API client the paths live in the generated client.
-        if (!useFirestore && apiTag == null) {
+        if (declaresEndpoint) {
           endpointPatch = await ApiConstantsUtils.register(
             libPath,
             featureName: featureName,
@@ -768,7 +840,7 @@ class CreateFeatureCommand extends Command<int> {
         dependencies: packages.toList(),
       );
     }
-    await manifest.save(projectRoot);
+    await _saveManifest(manifest, projectRoot);
   }
 
   /// Writes the Firebase files the Firestore datasource imports, for a project
@@ -807,7 +879,39 @@ class CreateFeatureCommand extends Command<int> {
       wroteAny = true;
     }
 
-    if (wroteAny) await manifest.save(projectRoot);
+    if (wroteAny) await _saveManifest(manifest, projectRoot);
+  }
+
+  /// The project files a feature edits rather than creates, so a failed run
+  /// can put them back ([FileUtils.keepOriginal]): the endpoint, the
+  /// locator modules, the routes, `AppDatabase`, the packages and the
+  /// manifest.
+  static List<String> _filesThisRunMayPatch(String libPath) {
+    final root = p.dirname(p.absolute(libPath));
+    return [
+      ApiConstantsUtils.fileFor(libPath),
+      InjectorUtils.fileFor(libPath),
+      InjectorUtils.dataFileFor(libPath),
+      InjectorUtils.presentationFileFor(libPath),
+      RouterUtils.routesFileFor(libPath),
+      RouterUtils.routerFileFor(libPath),
+      ScaffoldContext.detect(
+        root,
+      ).resolve('lib/core/database/app_database.dart'),
+      p.join(root, 'pubspec.yaml'),
+      p.join(root, ProjectManifest.fileName),
+    ];
+  }
+
+  /// Whether this run already said the manifest could not be read.
+  bool _warnedUnrecorded = false;
+
+  /// Saves [manifest], saying once per run when an unreadable manifest was
+  /// left as it is: three steps of a feature may each save it.
+  Future<void> _saveManifest(ProjectManifest manifest, String root) async {
+    if (await manifest.save(root) || _warnedUnrecorded) return;
+    _warnedUnrecorded = true;
+    _logger.warn(ProjectManifest.unrecordedWarning);
   }
 
   /// A local-only feature's records exist nowhere else, so `AppDatabase`
@@ -838,7 +942,7 @@ class CreateFeatureCommand extends Command<int> {
     final next = render(keepRecords: true);
     await FileUtils.writeFile(path, next, overwriteWhen: (_) => true);
     manifest.record(root, path, next);
-    await manifest.save(root);
+    await _saveManifest(manifest, root);
     return true;
   }
 

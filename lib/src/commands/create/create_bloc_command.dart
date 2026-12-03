@@ -65,6 +65,14 @@ class CreateBlocCommand extends Command<int> {
       return 1;
     }
 
+    final nameProblem =
+        StringUtils.nameProblem(rest[0], what: 'feature name') ??
+        StringUtils.nameProblem(rest[1], what: 'bloc name');
+    if (nameProblem != null) {
+      _logger.err(nameProblem);
+      return 1;
+    }
+
     final templates = StackTemplates(stateManagement);
     final featureName = StringUtils.toSnakeCase(rest[0]);
     final blocName = StringUtils.toSnakeCase(rest[1]);

@@ -19,6 +19,14 @@ class FileUtils {
   static final List<String> _createdDirs = <String>[];
   static final List<String> _plannedWrites = <String>[];
 
+  /// Path → bytes before this session first touched it, `null` when the
+  /// file did not exist. Filled by [keepOriginal].
+  ///
+  /// Bytes, not text: a kept file may not be UTF-8 (a manifest saved as
+  /// UTF-16), and decoding it would crash the command before it wrote
+  /// anything, or restore it in another encoding.
+  static final Map<String, List<int>?> _originals = <String, List<int>?>{};
+
   /// Starts a new tracking session. Call before a command begins writing
   /// files so [rollback] and [plannedWrites] reflect only this run.
   ///
@@ -38,15 +46,34 @@ class FileUtils {
     _createdFiles.clear();
     _createdDirs.clear();
     _plannedWrites.clear();
+    _originals.clear();
+  }
+
+  /// Remembers what [paths] hold now, so [rollback] can put them back.
+  ///
+  /// For the files a command patches rather than creates (the locator, the
+  /// routes, `ApiConstants`, the manifest): a run that fails after patching
+  /// them would otherwise leave them pointing at files the rollback deleted,
+  /// and the project would no longer compile. Only the first call for a path
+  /// in a session counts, so it records the state before the run.
+  static void keepOriginal(Iterable<String> paths) {
+    if (_dryRun) return;
+    for (final path in paths) {
+      if (_originals.containsKey(path)) continue;
+      final file = File(path);
+      _originals[path] = file.existsSync() ? file.readAsBytesSync() : null;
+    }
   }
 
   /// Paths that would be written in the current dry-run session.
   static List<String> get plannedWrites => List.unmodifiable(_plannedWrites);
 
-  /// Deletes every file created since [beginSession] was called, then the
-  /// directories that were created for them, deepest first, so a failed
-  /// scaffold doesn't leave an empty folder tree behind (best-effort).
+  /// Puts back every file [keepOriginal] remembered, deletes every file
+  /// created since [beginSession] was called, then the directories that were
+  /// created for them, deepest first, so a failed scaffold doesn't leave an
+  /// empty folder tree behind (best-effort).
   static void rollback() {
+    _restoreOriginals();
     for (final path in _createdFiles.reversed) {
       try {
         final file = File(path);
@@ -70,6 +97,35 @@ class FileUtils {
       }
     }
     _createdDirs.clear();
+  }
+
+  /// Writes back what [keepOriginal] remembered: the old content, or no file
+  /// for one that did not exist before the session.
+  static void _restoreOriginals() {
+    for (final MapEntry(key: path, value: original) in _originals.entries) {
+      try {
+        final file = File(path);
+        if (original == null) {
+          if (file.existsSync()) file.deleteSync();
+        } else if (!file.existsSync() ||
+            !_sameBytes(file.readAsBytesSync(), original)) {
+          file.writeAsBytesSync(original);
+        }
+      } catch (_) {
+        // Best-effort, like the rest of the rollback: a file that cannot be
+        // put back is left for the user.
+      }
+    }
+    _originals.clear();
+  }
+
+  /// Whether [a] and [b] hold the same bytes in the same order.
+  static bool _sameBytes(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   /// Creates [dirPath] (and any missing parents), tracking what was actually

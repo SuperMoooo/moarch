@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../utils/project_manifest.dart';
 import 'testgen_conventions.dart';
 
 /// What one generator run did, for `moarch create tests` to report.
@@ -7,6 +8,28 @@ import 'testgen_conventions.dart';
 /// The orchestrators collect rather than print: output belongs to the
 /// command's `Logger`, and a test can assert on these lists directly.
 class TestGenResult {
+  /// Creates a result. With a [manifest], the files written are recorded in
+  /// it, and a file whose content no longer matches its record counts as
+  /// edited even while it still carries the generated marker.
+  TestGenResult({
+    this.manifest,
+    this.projectRoot,
+    this.isManifestUnreadable = false,
+  });
+
+  /// The project's manifest, or null when it has none: a project without one
+  /// is not given one by a test run.
+  final ProjectManifest? manifest;
+
+  /// The project root the manifest's paths are relative to.
+  final String? projectRoot;
+
+  /// Whether the project has a manifest that cannot be read (a merge
+  /// conflict left in it). Its records are out of reach, so an edit below
+  /// the marker cannot be told apart from an untouched test: every existing
+  /// test is then kept, as if edited, unless `--force`.
+  final bool isManifestUnreadable;
+
   /// Features that had something to generate from.
   int featuresScanned = 0;
 
@@ -50,13 +73,31 @@ class TestGenResult {
         handMaintained.add(path);
         return;
       }
-      if (!TestGenConventions.isGenerated(existing)) {
+      if (isManifestUnreadable ||
+          !TestGenConventions.isGenerated(existing) ||
+          _editedSinceGenerated(path, existing)) {
         handMaintained.add(path);
         return;
       }
     }
     file.parent.createSync(recursive: true);
     file.writeAsStringSync(content);
+    if (manifest != null && projectRoot != null) {
+      manifest!.record(projectRoot!, path, content);
+    }
     written.add(path);
+  }
+
+  /// Whether [existing] differs from what a run last recorded for [path].
+  ///
+  /// The marker alone cannot tell: it is the first line, and a developer who
+  /// edits the body leaves it in place. A file with no record (written
+  /// before runs recorded them) falls back to the marker.
+  bool _editedSinceGenerated(String path, String existing) {
+    final recorded = (manifest == null || projectRoot == null)
+        ? null
+        : manifest!.recordedHash(projectRoot!, path);
+    return recorded != null &&
+        recorded != ProjectManifest.hashContent(existing);
   }
 }

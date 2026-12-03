@@ -493,7 +493,7 @@ API client, built from the API spec in `api/` by
 
 ```bash
 moarch api generate                      # from the spec already in api/
-moarch api generate --from <url-or-path> # fetch the spec first
+moarch api generate --from <path>        # copy a downloaded spec in first
 ```
 
 which runs swagger_parser (configured in `swagger_parser.yaml`) and then

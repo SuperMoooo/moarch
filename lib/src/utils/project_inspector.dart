@@ -187,8 +187,10 @@ abstract final class ProjectInspector {
         fix: () async {
           final written = <String>[];
           if (!hasManifest) {
+            // Read again: an earlier fix of this same run may have written
+            // to Info.plist since `inspect` read it.
             await plist.writeAsString(
-              PlistUtils.ensureSceneManifest(plistSource),
+              PlistUtils.ensureSceneManifest(await plist.readAsString()),
             );
             written.add('Info.plist');
           }
@@ -582,22 +584,27 @@ abstract final class ProjectInspector {
             'usage descriptions to Info.plist with `moarch doctor --fix`.',
         fix: () async {
           final patched = <String>[];
+          // Both files are read again: another fix of the same run may have
+          // written to them since `inspect` read them, and writing the old
+          // text back would undo it.
           if (manifestSource != null) {
-            var out = manifestSource;
+            final current = await manifest.readAsString();
+            var out = current;
             for (final requirement in missing) {
               out = requirement.patchManifest(out);
             }
-            if (out != manifestSource) {
+            if (out != current) {
               await manifest.writeAsString(out);
               patched.add('AndroidManifest.xml');
             }
           }
           if (plistSource != null) {
-            var out = plistSource;
+            final current = await plist.readAsString();
+            var out = current;
             for (final requirement in missing) {
               out = requirement.patchPlist(out);
             }
-            if (out != plistSource) {
+            if (out != current) {
               await plist.writeAsString(out);
               patched.add('Info.plist');
             }
@@ -1527,7 +1534,8 @@ abstract final class ProjectInspector {
             'Copy CLIENT_ID into GIDClientID and REVERSED_CLIENT_ID into '
             'CFBundleURLSchemes.',
         fix: () async {
-          var patched = content
+          // Read again, for the same reason as the other Info.plist fixes.
+          var patched = (await infoPlist.readAsString())
               .replaceAll(PlistUtils.googleClientIdPlaceholder, clientId)
               .replaceAll(
                 PlistUtils.googleReversedClientIdPlaceholder,

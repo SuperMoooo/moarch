@@ -53,6 +53,14 @@ class CreateEmptyFactoriesCommand extends Command<int> {
     // Collect target feature dirs
     final List<Directory> featureDirs;
     if (rest.isNotEmpty) {
+      final nameProblem = StringUtils.nameProblem(
+        rest[0],
+        what: 'feature name',
+      );
+      if (nameProblem != null) {
+        _logger.err(nameProblem);
+        return 1;
+      }
       final name = StringUtils.toSnakeCase(rest[0]);
       final dir = Directory(p.join(featuresDir.path, name));
       if (!dir.existsSync()) {

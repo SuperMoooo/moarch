@@ -63,8 +63,6 @@ class AppDialogs implements IAppDialogs {
     );
   }
 }
-
-}
 ''';
   }
 

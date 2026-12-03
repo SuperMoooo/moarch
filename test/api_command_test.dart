@@ -43,12 +43,20 @@ void registerData() {
 }
 ''';
 
+/// Makes [path] read-only, or writable again, the way the platform does it:
+/// `dart:io` has no call for either.
+Future<void> _setReadOnly(String path, {required bool readOnly}) async {
+  final result = Platform.isWindows
+      ? await Process.run('attrib', [readOnly ? '+R' : '-R', path])
+      : await Process.run('chmod', [readOnly ? '444' : '644', path]);
+  expect(result.exitCode, 0, reason: '${result.stderr}');
+}
+
 void main() {
   late Directory tempDir;
   late String root;
   late _RecordingLogger logger;
   late List<String> ran;
-  String? fetchedUrl;
 
   String read(String relative) =>
       File(p.joinAll([root, ...relative.split('/')])).readAsStringSync();
@@ -76,16 +84,7 @@ void main() {
 
   Future<int?> generate(List<String> arguments) {
     final runner = CommandRunner<int>('moarch', 'test')
-      ..addCommand(
-        ApiCommand(
-          logger: logger,
-          runner: fakeRunner,
-          fetchSpec: (url) async {
-            fetchedUrl = '$url';
-            return File(fixtureSpecPath).readAsStringSync();
-          },
-        ),
-      );
+      ..addCommand(ApiCommand(logger: logger, runner: fakeRunner));
     return runner.run(['api', 'generate', '--path', root, ...arguments]);
   }
 
@@ -94,7 +93,6 @@ void main() {
     root = tempDir.path;
     logger = _RecordingLogger();
     ran = [];
-    fetchedUrl = null;
     write('pubspec.yaml', '''
 name: demo
 dependencies:
@@ -168,13 +166,6 @@ dev_dependencies:
       );
     });
 
-    test('fetches a spec from a URL', () async {
-      const url = 'http://localhost:8000/openapi.json';
-      expect(await generate(['--from', url]), 0);
-      expect(fetchedUrl, url);
-      expect(exists('api/openapi.json'), isTrue);
-    });
-
     test('adds swagger_parser and registers Api over the Dio client', () async {
       expect(await generate(['--from', fixtureSpecPath]), 0);
       expect(read('pubspec.yaml'), contains('swagger_parser: ^2.4.0'));
@@ -240,6 +231,103 @@ dev_dependencies:
       ]);
       expect(code, 3);
       expect(ran.last, 'fvm dart run swagger_parser');
+    });
+  });
+
+  group('switching the spec from YAML to JSON', () {
+    /// The `schema_path` swagger_parser reads: the key itself, not a comment.
+    String? configuredSchemaPath() => RegExp(
+      r'^\s*schema_path:\s*(\S+)',
+      multiLine: true,
+    ).firstMatch(read(ApiClientTemplates.configPath))?[1];
+
+    /// A project set up from a YAML spec, whose config then gets [header].
+    Future<void> setUpFromYaml({String header = ''}) async {
+      write(
+        'api/openapi.yaml',
+        File(fixtureSpecPath).readAsStringSync().replaceAll('{', '{ '),
+      );
+      expect(await generate([]), 0, reason: logger.output);
+      expect(configuredSchemaPath(), 'api/openapi.yaml');
+      write(
+        ApiClientTemplates.configPath,
+        '$header${read(ApiClientTemplates.configPath)}',
+      );
+    }
+
+    test('repoints the schema_path key, not a commented-out line above '
+        'it', () async {
+      await setUpFromYaml(header: '# schema_path: api/old_spec.yaml\n');
+
+      expect(
+        await generate(['--from', fixtureSpecPath]),
+        0,
+        reason: logger.output,
+      );
+
+      expect(configuredSchemaPath(), 'api/openapi.json');
+      expect(exists('api/openapi.yaml'), isFalse);
+    });
+
+    test('an old spec that cannot be deleted is reported as such, and the '
+        'config still points at the new one', () async {
+      await setUpFromYaml();
+      final stale = p.join(root, 'api', 'openapi.yaml');
+      // Read-only stops a delete on Windows. Elsewhere the delete succeeds,
+      // and the run has nothing to report.
+      await _setReadOnly(stale, readOnly: true);
+      addTearDown(() async {
+        if (File(stale).existsSync()) {
+          await _setReadOnly(stale, readOnly: false);
+        }
+      });
+
+      expect(
+        await generate(['--from', fixtureSpecPath]),
+        0,
+        reason: logger.output,
+      );
+
+      expect(configuredSchemaPath(), 'api/openapi.json');
+      expect(logger.output, isNot(contains('Could not read')));
+      if (File(stale).existsSync()) {
+        expect(logger.output, contains('api/openapi.yaml'));
+      }
+    });
+
+    test('an old spec that cannot be deleted is named in a warning of this '
+        "run's own, which says the client is built from the new one", () async {
+      await setUpFromYaml();
+      // The setup run already printed `api/openapi.yaml`; only what the
+      // switching run says may count.
+      logger.lines.clear();
+      final stale = p.join(root, 'api', 'openapi.yaml');
+      await _setReadOnly(stale, readOnly: true);
+      addTearDown(() async {
+        if (File(stale).existsSync()) {
+          await _setReadOnly(stale, readOnly: false);
+        }
+      });
+
+      expect(
+        await generate(['--from', fixtureSpecPath]),
+        0,
+        reason: logger.output,
+      );
+
+      if (Platform.isWindows) {
+        // Read-only stops the delete here, so the warning must be there.
+        expect(File(stale).existsSync(), isTrue);
+      }
+      final warning = logger.lines.where(
+        (line) => line.contains('Could not delete the old api/openapi.yaml'),
+      );
+      if (File(stale).existsSync()) {
+        expect(warning, hasLength(1), reason: logger.output);
+        expect(warning.single, contains('built from api/openapi.json'));
+      } else {
+        expect(warning, isEmpty, reason: logger.output);
+      }
     });
   });
 

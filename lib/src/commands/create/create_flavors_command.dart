@@ -125,7 +125,9 @@ class CreateFlavorsCommand extends Command<int> {
           icons.add(p.basename(path));
         }
       }
-      await manifest.save(root);
+      if (!await manifest.save(root)) {
+        _logger.warn(ProjectManifest.unrecordedWarning);
+      }
       await PubspecUtils.ensureDependencies(
         root,
         dependencies: const [],

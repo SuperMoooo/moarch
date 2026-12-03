@@ -101,6 +101,7 @@ class ExtractCommand extends Command<int> {
     }
 
     final existing = _read(setup.sourceFile);
+    final groups = _groupNames(setup.sourceFile);
     final added = <String, String>{};
     final skipped = <String>[];
     final rewrites = <File, Map<int, String>>{};
@@ -122,7 +123,13 @@ class ExtractCommand extends Command<int> {
           );
           continue;
         }
-        final key = L10nKeys.assign(found.text, {...existing, ...added});
+        final key = L10nKeys.assign(found.text, {
+          // Groups are top-level keys too: a screen that read one would get
+          // the whole group, and adding a string under it would be dropped.
+          for (final group in groups) group: '',
+          ...existing,
+          ...added,
+        });
         if (!existing.containsKey(key)) added[key] = found.text;
         (rewrites[file] ??= {})[found.offset] = key;
         _logger.info('  $where  "${found.text}" → $key');
@@ -303,6 +310,17 @@ class ExtractCommand extends Command<int> {
       for (final entry in decoded.entries)
         if (entry.value is String && !'${entry.key}'.startsWith('@'))
           '${entry.key}': entry.value as String,
+    };
+  }
+
+  /// The nested groups of an easy_localization file (`"login": {...}`), which
+  /// [_read] leaves out but which still occupy their name.
+  Set<String> _groupNames(File file) {
+    final decoded = jsonDecode(file.readAsStringSync());
+    if (decoded is! Map) return {};
+    return {
+      for (final entry in decoded.entries)
+        if (entry.value is Map) '${entry.key}',
     };
   }
 

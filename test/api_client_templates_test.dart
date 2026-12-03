@@ -288,7 +288,8 @@ void main() {
       ),
     );
     expect(skill.apiClientOnly, isTrue);
-    expect(body, contains('moarch api generate --from <url-or-path>'));
+    expect(body, contains('moarch api generate --from openapi.json'));
+    expect(body, contains('curl -o openapi.json'));
     expect(body, contains('moarch create feature <name>'));
     expect(body, contains('--tag <tag>'));
     expect(

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:moarch/src/testgen/integration/generators/test_orchestrator.dart';
 import 'package:moarch/src/testgen/testgen_conventions.dart';
 import 'package:moarch/src/testgen/unit/generators/test_orchestrator.dart';
+import 'package:moarch/src/utils/project_manifest.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -429,6 +430,30 @@ class OrdersRemoteDataSource {
         force: true,
       ).run();
       expect(read(path), startsWith(TestGenConventions.header));
+    });
+
+    test('a generated file edited below the marker is left alone', () {
+      final manifest = ProjectManifest(
+        version: '1.0.0',
+        generatedAt: DateTime(2026, 1, 1),
+      );
+      IntegrationTestOrchestrator(
+        projectRoot: root,
+        packageName: 'shop',
+        manifest: manifest,
+      ).run();
+      // The developer keeps the header line and edits the test under it.
+      final edited = '${read(path)}\n// team: asserts the retry header\n';
+      write(path, edited);
+
+      final result = IntegrationTestOrchestrator(
+        projectRoot: root,
+        packageName: 'shop',
+        manifest: manifest,
+      ).run();
+
+      expect(read(path), edited);
+      expect(result.handMaintained, hasLength(1));
     });
 
     test('a file the mogen packages wrote is still refreshed', () {

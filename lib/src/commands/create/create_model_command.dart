@@ -70,6 +70,14 @@ class CreateModelCommand extends Command<int> {
       return 1;
     }
 
+    final nameProblem =
+        StringUtils.nameProblem(rest[0], what: 'feature name') ??
+        StringUtils.nameProblem(rest[1], what: 'model name');
+    if (nameProblem != null) {
+      _logger.err(nameProblem);
+      return 1;
+    }
+
     final featureName = StringUtils.toSnakeCase(rest[0]);
     final modelName = StringUtils.toSnakeCase(rest[1]);
     final modelClass = StringUtils.toPascalCase(rest[1]);

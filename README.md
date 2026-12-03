@@ -79,7 +79,7 @@ moarch create scope <feature> <name> [--blocs A,B] [--parent XScope]  # carry a 
 moarch create table <feature>      # a drift table read from the feature's model, for offline queries (offline-first)
 moarch create feature <name> --tag <tag>  # on the API client: the feature over another tag of the API spec
 
-moarch api generate --from <url-or-path>  # the API client in lib/core/api/, from the backend's OpenAPI spec
+moarch api generate --from <path>         # the API client in lib/core/api/, from the backend's OpenAPI spec file
 moarch api generate                       # ...regenerate it from the spec already in api/
 
 moarch update        # refresh every generated file against the current templates
@@ -536,13 +536,14 @@ across once `flutterfire configure` has run.
 
 A backend that publishes an OpenAPI spec — a [moarch-py](https://pypi.org/project/moarch-py/)
 or any FastAPI app serves one at `/openapi.json` — does not need its calls
-written by hand. In a Dio project:
+written by hand. In a Dio project, download the spec and pass the file:
 
 ```bash
-moarch api generate --from http://localhost:8000/openapi.json
+curl -o openapi.json http://localhost:8000/openapi.json
+moarch api generate --from openapi.json
 ```
 
-saves the spec to `api/openapi.json` and builds the **API client** in
+copies the spec to `api/openapi.json` and builds the **API client** in
 `lib/core/api/` with [swagger_parser](https://pub.dev/packages/swagger_parser):
 one client class per tag of the spec, one method per endpoint, and every
 payload as a freezed **API model** with the spec's own JSON keys. `Api` holds
@@ -570,7 +571,7 @@ with the spec, and CI's `dart run swagger_parser --check` fails when the two
 differ. Offline-first features, the REST auth feature and integration tests
 from `create tests` stay on hand-written Dio calls for now. Why the client is
 one shared folder rather than split into features is
-[ADR 0002](doc/adr/0002-api-client-in-one-shared-folder.md).
+[ADR 0002](docs/adr/0002-api-client-in-one-shared-folder.md).
 
 ### Input validation
 

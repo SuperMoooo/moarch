@@ -56,6 +56,13 @@ void main() {
         isEmpty,
         reason: 'run `dart format` on the template behind each of these',
       );
+      // A file that does not parse is never "Changed": the formatter skips it,
+      // reports it on stderr and exits 65, so the list above stays empty.
+      expect(
+        result.exitCode,
+        0,
+        reason: 'dart format could not read every file:\n${result.stderr}',
+      );
     });
   }
 }

@@ -1154,6 +1154,54 @@ abstract final class AppRoutes {
       expect(await ProjectInspector.inspect(root), isEmpty);
     });
 
+    test(
+      'applying every fix to Info.plist keeps what each one wrote',
+      () async {
+        // A project that needs two edits to the same Info.plist: the UIScene
+        // migration and the media service's usage descriptions. Each fix read
+        // the file when `inspect` ran, so the second overwrote the first.
+        await File(
+          p.join(libPath, 'core', 'services', 'media_service.dart'),
+        ).create(recursive: true);
+        final plist = File(p.join(root, 'ios', 'Runner', 'Info.plist'));
+        await plist
+            .create(recursive: true)
+            .then(
+              (file) =>
+                  file.writeAsString('<plist>\n<dict>\n</dict>\n</plist>\n'),
+            );
+        await File(
+          p.join(root, 'ios', 'Runner', 'AppDelegate.swift'),
+        ).writeAsString('''
+import Flutter
+import UIKit
+
+@main
+@objc class AppDelegate: FlutterAppDelegate {
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    GeneratedPluginRegistrant.register(with: self)
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+}
+''');
+
+        final fixable = (await ProjectInspector.inspect(
+          root,
+        )).where((finding) => finding.isFixable).toList();
+        expect(fixable.length, greaterThanOrEqualTo(2));
+        for (final finding in fixable) {
+          await finding.fix!();
+        }
+
+        final written = plist.readAsStringSync();
+        expect(written, contains('UIApplicationSceneManifest'));
+        expect(written, contains('NSCameraUsageDescription'));
+      },
+    );
+
     test('says nothing without the platform folders', () async {
       await File(
         p.join(libPath, 'core', 'services', 'media_service.dart'),

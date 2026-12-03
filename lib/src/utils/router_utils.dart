@@ -109,6 +109,51 @@ abstract final class RouterUtils {
     return RoutePatchResult.added;
   }
 
+  /// Whether `AppRoutes` already declares [varName] for something other than
+  /// [screen] imported from [screenImport]: a route `init` wrote (`home` is
+  /// its placeholder, `splash` its splash screen, `login` the auth feature's
+  /// own `LoginView`), another feature's, or a constant that is no route.
+  ///
+  /// [register] would then report the route as already there while nothing
+  /// navigates to [screen], so `create feature` refuses the name instead.
+  /// False when the constant is free, or when the router already builds
+  /// [screen] from [screenImport] at it (a feature whose folder was deleted
+  /// and is re-created). Also true when `AppRoutes` has a member of that
+  /// name that is not a `static const` (`featureDetailOf`).
+  static bool isTakenByAnotherScreen(
+    String libPath, {
+    required String varName,
+    required String screen,
+    required String screenImport,
+  }) {
+    final routesFile = File(routesFileFor(libPath));
+    if (!routesFile.existsSync()) return false;
+    final members = DartSource.membersNamed(
+      routesFile.readAsStringSync(),
+      varName,
+    );
+    if (members.isEmpty) return false;
+    // A method or getter of that name (the template's `featureDetailOf`)
+    // cannot sit beside a `static const` of the same name.
+    if (members.any((member) => !member.isStaticConst)) return true;
+
+    final routerFile = File(routerFileFor(libPath));
+    final router = routerFile.existsSync() ? routerFile.readAsStringSync() : '';
+    final routeStart = router.indexOf('path: AppRoutes.$varName,');
+    if (routeStart < 0) return true;
+    // The route's entry runs to the next GoRoute (or the end of the file).
+    final nextRoute = router.indexOf('GoRoute(', routeStart);
+    final route = router.substring(
+      routeStart,
+      nextRoute < 0 ? router.length : nextRoute,
+    );
+    final buildsScreen = RegExp('\\b$screen\\(').hasMatch(route);
+    // The class name alone is not enough: init's auth feature has its own
+    // `LoginView`, which a feature called `login` would not be.
+    final importsScreen = router.contains("import '$screenImport';");
+    return !(buildsScreen && importsScreen);
+  }
+
   /// The whitespace in front of [marker] on its line.
   static String _indentOf(String source, String marker) {
     final index = source.indexOf(marker);

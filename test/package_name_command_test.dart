@@ -369,4 +369,22 @@ android {
       expect(notes(await ProjectInspector.inspect(dir.path)), isFalse);
     });
   });
+
+  test('a rollback never removes the file it is putting back', () {
+    // A case-only rename makes the old path and the new one the same file on
+    // a case-insensitive disk, so the "new" file to remove is the one saved.
+    final dir = Directory.systemTemp.createTempSync('moarch_restore');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final original = File(p.join(dir.path, 'MainActivity.kt'))
+      ..writeAsStringSync('package com.example.myApp');
+    final renamed = p.join(dir.path, 'mainactivity.kt');
+
+    AppIdUtils.restore({
+      original.path: original.readAsBytesSync(),
+      renamed: null,
+    });
+
+    expect(original.existsSync(), isTrue);
+    expect(original.readAsStringSync(), 'package com.example.myApp');
+  });
 }

@@ -483,6 +483,32 @@ abstract final class AppIdUtils {
     );
   }
 
+  /// Puts files back as they were: a path mapped to its bytes is written
+  /// again, one mapped to `null` did not exist before and is removed.
+  ///
+  /// The removals go first. On a case-insensitive disk a rename that only
+  /// changes case (`my_app` → `My_app`) makes the new path and the old one
+  /// the same file, and removing it after restoring would delete the file
+  /// being saved.
+  static void restore(Map<String, List<int>?> before) {
+    final entries = before.entries.toList()
+      ..sort((a, b) => (a.value == null ? 0 : 1) - (b.value == null ? 0 : 1));
+    for (final MapEntry(key: path, value: bytes) in entries) {
+      try {
+        final file = File(path);
+        if (bytes == null) {
+          if (file.existsSync()) file.deleteSync();
+        } else {
+          file
+            ..parent.createSync(recursive: true)
+            ..writeAsBytesSync(bytes);
+        }
+      } catch (_) {
+        // Best-effort: what cannot be restored is left for git to show.
+      }
+    }
+  }
+
   /// Applies [plan] to the project at [root]: rewrites, then moves the
   /// sources, then prunes the emptied package folders. A failure part-way
   /// puts every file back as it was.
@@ -520,20 +546,7 @@ abstract final class AppIdUtils {
         ).writeAsBytesSync(edited == null ? bytes : utf8.encode(edited));
       }
     } catch (_) {
-      for (final MapEntry(key: path, value: bytes) in before.entries) {
-        try {
-          final file = File(path);
-          if (bytes == null) {
-            if (file.existsSync()) file.deleteSync();
-          } else {
-            file
-              ..parent.createSync(recursive: true)
-              ..writeAsBytesSync(bytes);
-          }
-        } catch (_) {
-          // Best-effort: what cannot be restored is left for git to show.
-        }
-      }
+      restore(before);
       rethrow;
     }
 

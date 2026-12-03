@@ -21,7 +21,10 @@ class GradleUtils {
     String content, {
     int minimum = requiredCompileSdk,
   }) {
-    final line = RegExp(r'^(\s*)compileSdk\s*=\s*(.+?)\s*$', multiLine: true);
+    final line = RegExp(
+      r'^(\s*)compileSdk\s*=\s*(.+?)\s*(//.*?)?\s*$',
+      multiLine: true,
+    );
     final match = line.firstMatch(content);
     if (match == null) return content;
     final value = match.group(2)!;
@@ -37,8 +40,17 @@ class GradleUtils {
       match.end,
       '${match.group(1)}// At least $minimum: what permission_handler and\n'
       '${match.group(1)}// flutter_local_notifications compile against.\n'
-      '${match.group(1)}compileSdk = maxOf($base, $minimum)',
+      '${match.group(1)}compileSdk = maxOf($base, $minimum)'
+      '${_trailingComment(match)}',
     );
+  }
+
+  /// The `// comment` that followed the value on its line, with the space
+  /// before it, or nothing. The value is wrapped in `maxOf(...)`; a comment
+  /// left inside would swallow the closing parenthesis.
+  static String _trailingComment(RegExpMatch line) {
+    final comment = line.group(3);
+    return comment == null ? '' : ' $comment';
   }
 
   /// The `minSdk` LiteRT-LM runs on: flutter_edge_ai_litertlm's native
@@ -51,7 +63,10 @@ class GradleUtils {
   /// `maxOf(flutter.minSdkVersion, 30)`, a literal below the minimum is
   /// raised, and anything at or above it is left alone.
   static String ensureMinSdk(String content, {int minimum = localAiMinSdk}) {
-    final line = RegExp(r'^(\s*)minSdk\s*=\s*(.+?)\s*$', multiLine: true);
+    final line = RegExp(
+      r'^(\s*)minSdk\s*=\s*(.+?)\s*(//.*?)?\s*$',
+      multiLine: true,
+    );
     final match = line.firstMatch(content);
     if (match == null) return content;
     final value = match.group(2)!;
@@ -65,7 +80,8 @@ class GradleUtils {
       match.start,
       match.end,
       '${match.group(1)}// At least $minimum: what LiteRT-LM (on-device AI) runs on.\n'
-      '${match.group(1)}minSdk = maxOf($base, $minimum)',
+      '${match.group(1)}minSdk = maxOf($base, $minimum)'
+      '${_trailingComment(match)}',
     );
   }
 

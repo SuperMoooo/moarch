@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,20 +17,12 @@ import '../utils/project_manifest.dart';
 import '../utils/pubspec_utils.dart';
 import '../utils/scaffold_catalog.dart';
 
-/// Reads the API spec at [url] and returns its text.
-typedef SpecFetcher = Future<String> Function(Uri url);
-
 /// `moarch api` — the API client generated from the backend's API spec.
 class ApiCommand extends Command<int> {
   /// Creates the api command and its subcommands.
-  ApiCommand({
-    required Logger logger,
-    ProcessRunner runner = runInTerminal,
-    SpecFetcher fetchSpec = fetchOverHttp,
-  }) : _logger = logger {
-    addSubcommand(
-      ApiGenerateCommand(logger: logger, runner: runner, fetchSpec: fetchSpec),
-    );
+  ApiCommand({required Logger logger, ProcessRunner runner = runInTerminal})
+    : _logger = logger {
+    addSubcommand(ApiGenerateCommand(logger: logger, runner: runner));
   }
 
   final Logger _logger;
@@ -48,26 +41,6 @@ class ApiCommand extends Command<int> {
   }
 }
 
-/// Fetches the API spec over HTTP(S), as the [SpecFetcher] the CLI uses.
-Future<String> fetchOverHttp(Uri url) async {
-  final client = HttpClient();
-  try {
-    final request = await client.getUrl(url);
-    request.headers.set(
-      HttpHeaders.acceptHeader,
-      'application/json, application/yaml',
-    );
-    final response = await request.close();
-    final body = await response.transform(utf8.decoder).join();
-    if (response.statusCode != HttpStatus.ok) {
-      throw HttpException('HTTP ${response.statusCode}', uri: url);
-    }
-    return body;
-  } finally {
-    client.close();
-  }
-}
-
 /// `moarch api generate` — (re)builds `lib/core/api/` from the API spec.
 ///
 /// The first run sets the project up: the swagger_parser config, its dev
@@ -78,22 +51,18 @@ Future<String> fetchOverHttp(Uri url) async {
 /// never touched: they are the developer's once written.
 class ApiGenerateCommand extends Command<int> {
   /// Creates the generate command.
-  ApiGenerateCommand({
-    required Logger logger,
-    required ProcessRunner runner,
-    required SpecFetcher fetchSpec,
-  }) : _logger = logger,
-       _runner = runner,
-       _fetchSpec = fetchSpec {
+  ApiGenerateCommand({required Logger logger, required ProcessRunner runner})
+    : _logger = logger,
+      _runner = runner {
     argParser
       ..addOption(
         'from',
         abbr: 'f',
-        valueHelp: 'url-or-path',
+        valueHelp: 'path',
         help:
-            "Where to read the API spec: the backend's URL (FastAPI serves "
-            'it at /openapi.json) or a file. Saved to api/ first. Without '
-            'it, the spec already in api/ is used.',
+            'The API spec file to build from (download it from the backend '
+            'first: FastAPI serves it at /openapi.json). Copied to api/ '
+            'first. Without it, the spec already in api/ is used.',
       )
       ..addOption(
         'path',
@@ -105,7 +74,6 @@ class ApiGenerateCommand extends Command<int> {
 
   final Logger _logger;
   final ProcessRunner _runner;
-  final SpecFetcher _fetchSpec;
 
   /// The oldest Flutter swagger_parser 2 runs on (it needs Dart 3.13).
   static const List<int> minimumFlutter = [3, 47];
@@ -130,7 +98,7 @@ class ApiGenerateCommand extends Command<int> {
       '(swagger_parser, then build_runner).';
 
   @override
-  String get invocation => 'moarch api generate [--from <url-or-path>]';
+  String get invocation => 'moarch api generate [--from <path>]';
 
   @override
   Future<int> run() async {
@@ -160,20 +128,38 @@ class ApiGenerateCommand extends Command<int> {
       return 1;
     }
 
-    // 1. The API spec: fetched or copied into api/, or the one already there.
+    // 1. The API spec: copied into api/, or the one already there.
     final String specPath;
     try {
       specPath = from != null
-          ? await _saveSpec(root, from)
+          ? _saveSpec(root, from)
           : _existingSpec(root) ?? (throw const _SpecMissing());
+    } on _AddressNotAccepted {
+      _logger.err(
+        '--from takes a file, not an address. Download the spec from the '
+        'backend first (for example: curl -o openapi.json '
+        '<backend>/openapi.json), then pass that file.',
+      );
+      return 1;
     } on _SpecMissing {
       _logger.err('No API spec in api/. Pass where to read it: $invocation');
       return 1;
-    } on Exception catch (e) {
+    } on _InvalidSpec catch (e) {
+      _logger.err('${e.source} is not an API spec: ${e.reason}');
+      return 1;
+    } on _SpecNotSaved catch (e) {
+      _logger.err('Could not save the API spec to ${e.path}: ${e.cause}');
+      return 1;
+    } on FileSystemException catch (e) {
       _logger.err('Could not read the API spec from $from: $e');
       return 1;
     }
-    final specError = _validateSpec(File(p.join(root, specPath)));
+    // A spec copied with `--from` was checked before it was saved; this
+    // covers the one already in api/, which may have been edited since.
+    final specError = _validateSpec(
+      _readSpec(File(p.join(root, specPath))),
+      format: p.extension(specPath) == '.json' ? 'json' : 'yaml',
+    );
     if (specError != null) {
       _logger.err('$specPath is not an API spec: $specError');
       return 1;
@@ -251,27 +237,59 @@ class ApiGenerateCommand extends Command<int> {
     }
   }
 
-  /// Saves the spec at [from] (a URL or a file) to `api/`, under the
-  /// extension of the format it is in, and returns its project-relative
-  /// path. A spec saved earlier in the other format is removed, so the
+  /// Copies the spec file at [from] to `api/`, under the
+  /// extension of the format swagger_parser can read it in ([_formatOf]),
+  /// and returns its project-relative path. A spec saved earlier in the other format is removed, so the
   /// config never reads a stale one.
-  Future<String> _saveSpec(String root, String from) async {
-    final uri = Uri.tryParse(from);
-    final isUrl =
-        uri != null && (uri.isScheme('http') || uri.isScheme('https'));
-    final content = isUrl
-        ? await _fetchSpec(uri)
-        : File(p.absolute(from)).readAsStringSync();
-    final isJson = content.trimLeft().startsWith('{');
-    final relative =
-        '${ApiClientTemplates.specStem}.${isJson ? 'json' : 'yaml'}';
-    final other = '${ApiClientTemplates.specStem}.${isJson ? 'yaml' : 'json'}';
+  ///
+  /// Only a file: moarch makes no network requests, so an address with a
+  /// scheme (`http://`, `https://`) is refused before anything is read.
+  String _saveSpec(String root, String from) {
+    if (_hasScheme.hasMatch(from)) throw const _AddressNotAccepted();
+    final content = File(p.absolute(from)).readAsStringSync();
+    // Checked before anything is written: a file that is not a spec (the
+    // Swagger UI page saved by mistake, a login page) must not replace the
+    // spec the project builds from, nor delete the other format's copy.
+    final format = _formatOf(content);
+    final problem = _validateSpec(content, format: format);
+    if (problem != null) throw _InvalidSpec(from, problem);
+    final relative = '${ApiClientTemplates.specStem}.$format';
+    final other =
+        '${ApiClientTemplates.specStem}.${format == 'json' ? 'yaml' : 'json'}';
     final target = File(p.joinAll([root, ...relative.split('/')]));
     target.parent.createSync(recursive: true);
-    target.writeAsStringSync(content);
-    final stale = File(p.joinAll([root, ...other.split('/')]));
-    if (stale.existsSync()) stale.deleteSync();
+    // Through a temporary file, so a failure part-way never leaves half a
+    // spec where a good one was.
+    final partial = File('${target.path}.part');
+    try {
+      partial
+        ..writeAsStringSync(content)
+        ..renameSync(target.path);
+    } on FileSystemException catch (e) {
+      // The spec in place is untouched; the half-step must not stay beside it.
+      if (partial.existsSync()) partial.deleteSync();
+      throw _SpecNotSaved(relative, e);
+    }
+    _deleteStaleSpec(root, other, saved: relative);
     return relative;
+  }
+
+  /// Deletes [stale], the spec saved earlier in the other format, so nobody
+  /// reads it by mistake.
+  ///
+  /// The new spec is already saved, so a file that cannot be deleted (read
+  /// only, open in an editor) only earns a warning: the run goes on, and the
+  /// config is pointed at [saved].
+  void _deleteStaleSpec(String root, String stale, {required String saved}) {
+    final file = File(p.joinAll([root, ...stale.split('/')]));
+    try {
+      if (file.existsSync()) file.deleteSync();
+    } on FileSystemException catch (e) {
+      _logger.warn(
+        'Could not delete the old $stale (${e.osError?.message ?? e.message}). '
+        'The API client is built from $saved; delete $stale yourself.',
+      );
+    }
   }
 
   /// The project-relative path of the spec already in `api/`, or `null`.
@@ -285,10 +303,43 @@ class ApiGenerateCommand extends Command<int> {
     return null;
   }
 
-  /// Why [file] is not an OpenAPI or Swagger document, or `null` when it is.
-  String? _validateSpec(File file) {
+  /// The text of the spec at [file], or `null` when it cannot be read as
+  /// UTF-8 (a UTF-16 file saved by a Windows editor, say).
+  String? _readSpec(File file) {
     try {
-      final document = loadYaml(file.readAsStringSync());
+      return file.readAsStringSync();
+    } on FileSystemException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The format swagger_parser will read [content] in: `json` when it is
+  /// strict JSON, `yaml` otherwise.
+  ///
+  /// swagger_parser picks its parser by the file's extension: `jsonDecode`
+  /// for `.json`, a YAML parser for `.yaml`. YAML also accepts what JSON
+  /// refuses (a trailing comma, flow-style YAML that starts with `{`), so a
+  /// spec only YAML reads is saved as `.yaml`, where it still builds.
+  static String _formatOf(String content) {
+    try {
+      jsonDecode(content);
+      return 'json';
+    } on FormatException {
+      return 'yaml';
+    }
+  }
+
+  /// Why [content] is not an OpenAPI or Swagger document swagger_parser can
+  /// read in [format] (`json` or `yaml`), or `null` when it is. A `null`
+  /// [content] is a file that could not be read.
+  String? _validateSpec(String? content, {required String format}) {
+    if (content == null) return 'it cannot be read as UTF-8 text';
+    try {
+      final Object? document = format == 'json'
+          ? jsonDecode(content)
+          : loadYaml(content);
       if (document is! Map) return 'it is not a JSON or YAML object';
       if (!document.containsKey('openapi') &&
           !document.containsKey('swagger')) {
@@ -297,6 +348,14 @@ class ApiGenerateCommand extends Command<int> {
       return null;
     } on YamlException catch (e) {
       return e.message;
+    } on FormatException catch (e) {
+      return 'it is not valid JSON: ${e.message}';
+    } on StackOverflowError {
+      // The YAML parser recurses once per level of nesting, so a spec
+      // thousands of levels deep runs out of stack. Nothing has been written
+      // yet; say why instead of crashing. (swagger_parser itself stops at
+      // 128 levels.)
+      return 'it is nested too deeply to read';
     }
   }
 
@@ -313,9 +372,11 @@ class ApiGenerateCommand extends Command<int> {
       manifest.record(root, config.path, content);
     } else {
       final current = config.readAsStringSync();
-      final repointed = current.replaceFirst(
-        RegExp(r'schema_path:.*'),
-        'schema_path: $specPath',
+      // Anchored to the start of a line, so a commented-out
+      // `# schema_path:` above the real key is left alone.
+      final repointed = current.replaceFirstMapped(
+        RegExp(r'^(\s*)schema_path:.*$', multiLine: true),
+        (match) => '${match[1]}schema_path: $specPath',
       );
       if (repointed != current) config.writeAsStringSync(repointed);
     }
@@ -377,7 +438,9 @@ class ApiGenerateCommand extends Command<int> {
     if (context.hasAgentSkills) {
       _writeApiSkill(root, context, manifest);
     }
-    await manifest.save(root);
+    if (!await manifest.save(root)) {
+      _logger.warn(ProjectManifest.unrecordedWarning);
+    }
   }
 
   /// Rewrites [spec]'s file with what the template gives now, if nobody has
@@ -483,7 +546,39 @@ class ApiGenerateCommand extends Command<int> {
   static String _normalize(String source) => source.replaceAll('\r\n', '\n');
 }
 
+/// An address (`https://…`) given to `--from`, which takes only a file.
+class _AddressNotAccepted implements Exception {
+  const _AddressNotAccepted();
+}
+
+/// An address with a scheme, `http://…`: what `--from` refuses. A Windows
+/// path (`C:\api\openapi.json`) has no `//` after its drive letter.
+final _hasScheme = RegExp(r'^[A-Za-z][A-Za-z0-9+.\-]*://');
+
 /// No `--from`, and no spec in `api/` to fall back on.
 class _SpecMissing implements Exception {
   const _SpecMissing();
+}
+
+/// Thrown when a spec that was read and checked cannot be written to `api/`
+/// (a read-only file, a folder in the way).
+class _SpecNotSaved implements Exception {
+  const _SpecNotSaved(this.path, this.cause);
+
+  /// The project-relative path it was being saved to.
+  final String path;
+
+  /// What the file system said.
+  final FileSystemException cause;
+}
+
+/// A spec that was read but is not an OpenAPI or Swagger document.
+class _InvalidSpec implements Exception {
+  const _InvalidSpec(this.source, this.reason);
+
+  /// Where it came from: the path given to `--from`.
+  final String source;
+
+  /// What is wrong with it.
+  final String reason;
 }

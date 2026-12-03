@@ -239,6 +239,33 @@ void main() {
       },
     );
 
+    test(
+      'easy_localization: a key never reuses the name of a nested group',
+      () async {
+        // `thanksForShopping` is already a group, so reading it with .tr()
+        // would print the group, and adding it as a string would be dropped.
+        write(
+          'assets/translations/en.json',
+          '{"thanksForShopping": {"title": "Thanks"}}\n',
+        );
+
+        expect(await runner.run(['l10n', 'extract', '--path', root.path]), 0);
+
+        final en =
+            jsonDecode(file('assets/translations/en.json').readAsStringSync())
+                as Map<String, dynamic>;
+        expect(en['thanksForShopping'], {'title': 'Thanks'});
+        final view = file(
+          'lib/features/orders/presentation/views/orders_view.dart',
+        ).readAsStringSync();
+        final key = en.entries
+            .firstWhere((entry) => entry.value == 'Thanks for shopping')
+            .key;
+        expect(key, isNot('thanksForShopping'));
+        expect(view, contains("Text('$key'.tr())"));
+      },
+    );
+
     test('refuses a project without localization', () async {
       expect(await runner.run(['l10n', 'extract', '--path', root.path]), 1);
     });

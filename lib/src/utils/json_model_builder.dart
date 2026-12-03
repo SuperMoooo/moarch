@@ -45,13 +45,23 @@ abstract final class JsonModelBuilder {
     final taken = <String>{};
     sample.forEach((key, value) {
       final jsonKey = '$key';
-      var name = StringUtils.toCamelCase(jsonKey);
+      // `@odata.etag`, `$type` and `o'reilly` are keys real APIs send; the
+      // field name keeps only what an identifier can hold.
+      var name = StringUtils.toCamelCase(
+        jsonKey.replaceAll(RegExp(r'[^A-Za-z0-9_\-\s]+'), '_'),
+      );
       if (name.isEmpty || RegExp(r'^[0-9]').hasMatch(name)) {
         name = 'field$name';
       }
-      // Two keys that collapse to the same Dart name (`a_b` and `aB`) would
-      // otherwise generate a duplicate field.
-      if (!taken.add(name)) return;
+      // `default`, `class`, `new`: a field cannot be named a reserved word.
+      if (StringUtils.dartReservedWords.contains(name)) name = '${name}Value';
+      // Two keys can collapse to the same Dart name (`_id` and `id`, `a_b`
+      // and `aB`, keys with no ASCII letters): the later one is numbered,
+      // keeping its own `@JsonKey`, rather than dropped.
+      final base = name;
+      for (var n = 2; !taken.add(name); n++) {
+        name = '$base$n';
+      }
       fields.add(JsonField(jsonKey: jsonKey, name: name, type: _typeOf(value)));
     });
     return fields.isEmpty ? null : fields;
@@ -230,8 +240,19 @@ $fromDoc
     type: f.type,
     annotations: f.jsonKey == _snakeRenamed(f.name)
         ? const []
-        : ["@JsonKey(name: '${f.jsonKey}')"],
+        : ["@JsonKey(name: '${_escaped(f.jsonKey)}')"],
   );
+
+  /// [key] as the inside of a single-quoted Dart string: a backslash, a
+  /// quote, a `$` (an interpolation) or a line break in a key must not end
+  /// the literal or run code. The backslash goes first, so the ones the
+  /// later replacements add are not doubled.
+  static String _escaped(String key) => key
+      .replaceAll(r'\', r'\\')
+      .replaceAll("'", r"\'")
+      .replaceAll(r'$', r'\$')
+      .replaceAll('\n', r'\n')
+      .replaceAll('\r', r'\r');
 
   /// The key json_serializable's `FieldRename.snake` derives from [name]:
   /// every capital becomes `_` plus its lowercase. Its rule rather than
