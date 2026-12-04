@@ -25,40 +25,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/app_constants.dart';
 
 /// A list that asks for its next page as the user nears the end.
-///
-/// It holds no pages itself: pass the fields of the state's `PagedList` and a
-/// way to ask the notifier or bloc for more. Draw it inside `AppAsyncView` /
-/// `AppStatusView`, which own the first load's skeleton, error and empty
-/// screens.
-///
-/// ```dart
-/// // Riverpod — the notifier mixes in PagedNotifierMixin.
-/// AppPagedList<OrderModel>(
-///   items: state.orders.items,
-///   hasMore: state.orders.hasMore,
-///   isLoadingMore: state.orders.isLoadingMore,
-///   error: state.orders.error,
-///   onLoadMore: ref.read(ordersNotifierProvider.notifier).loadMore,
-///   onRefresh: () => ref.refresh(ordersNotifierProvider.future),
-///   itemBuilder: (context, order) => OrderTile(order: order),
-/// )
-///
-/// // Bloc — the bloc mixes in PagedBlocMixin.
-/// AppPagedList<OrderModel>(
-///   items: state.orders.items,
-///   hasMore: state.orders.hasMore,
-///   isLoadingMore: state.orders.isLoadingMore,
-///   error: state.orders.error,
-///   onLoadMore: () => bloc.add(const OrdersMoreRequested()),
-///   onRefresh: () {
-///     bloc.add(const OrdersStarted());
-///     return bloc.stream.first;
-///   },
-///   itemBuilder: (context, order) => OrderTile(order: order),
-/// )
-/// ```
-///
-/// Pull-to-refresh is on when [onRefresh] is set and the list is vertical.
 class AppPagedList<T> extends StatelessWidget {
   const AppPagedList({
     super.key,
@@ -89,17 +55,16 @@ class AppPagedList<T> extends StatelessWidget {
   /// Whether a page exists after the last one loaded.
   final bool hasMore;
 
-  /// Asks for the next page — also the retry after a failed one. Called
-  /// freely; the paging mixins ignore it while a page is already loading.
+  /// Asks for the next page — also the retry after a failed one.
   final VoidCallback onLoadMore;
 
-  /// Whether the next page is loading. Draws the spinner row.
+  /// Whether the next page is loading.
   final bool isLoadingMore;
 
-  /// Why the next page failed. Draws the retry row and stops pre-fetching.
+  /// Why the next page failed.
   final String? error;
 
-  /// Reloads from the first page. Null turns pull-to-refresh off.
+  /// Reloads from the first page.
   final RefreshCallback? onRefresh;
 
   /// Drawn between items, as in [ListView.separated].
@@ -144,24 +109,6 @@ class AppPagedList<T> extends StatelessWidget {
 }
 
 /// [AppPagedList] laid out as a grid.
-///
-/// ```dart
-/// AppPagedGrid<ProductModel>(
-///   items: state.products.items,
-///   hasMore: state.products.hasMore,
-///   isLoadingMore: state.products.isLoadingMore,
-///   error: state.products.error,
-///   onLoadMore: notifier.loadMore,
-///   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-///     maxCrossAxisExtent: 200,
-///     mainAxisSpacing: AppConstants.space12,
-///     crossAxisSpacing: AppConstants.space12,
-///   ),
-///   itemBuilder: (context, product) => ProductCard(product: product),
-/// )
-/// ```
-///
-/// The loading and retry rows span the full width below the grid.
 class AppPagedGrid<T> extends StatelessWidget {
   const AppPagedGrid({
     super.key,
@@ -207,8 +154,8 @@ class AppPagedGrid<T> extends StatelessWidget {
   /// See [AppPagedList.onRefresh].
   final RefreshCallback? onRefresh;
 
-  /// How many cells before the end to ask for the next page — a row or two,
-  /// so higher than a list's.
+  /// How many cells before the end to ask for the next page — a row or two, so
+  /// higher than a list's.
   final int prefetchOffset;
 
   /// Replaces the spinner row.
@@ -246,30 +193,8 @@ class AppPagedGrid<T> extends StatelessWidget {
   }
 }
 
-/// The paged list as a sliver, for a [CustomScrollView] with other slivers —
-/// a collapsing app bar, a header above the list.
-///
-/// ```dart
-/// RefreshIndicator.adaptive(
-///   onRefresh: () => ref.refresh(ordersNotifierProvider.future),
-///   child: CustomScrollView(
-///     physics: const AlwaysScrollableScrollPhysics(),
-///     slivers: [
-///       const SliverAppBar.medium(title: Text('Orders')),
-///       AppPagedSliver<OrderModel>(
-///         items: state.orders.items,
-///         hasMore: state.orders.hasMore,
-///         isLoadingMore: state.orders.isLoadingMore,
-///         error: state.orders.error,
-///         onLoadMore: ref.read(ordersNotifierProvider.notifier).loadMore,
-///         itemBuilder: (context, order) => OrderTile(order: order),
-///       ),
-///     ],
-///   ),
-/// )
-/// ```
-///
-/// Refreshing is the parent's, since the scroll view is.
+/// The paged list as a sliver, for a [CustomScrollView] with other slivers — a
+/// collapsing app bar, a header above the list.
 class AppPagedSliver<T> extends StatefulWidget {
   /// The items one after another.
   const AppPagedSliver({
@@ -317,10 +242,10 @@ class AppPagedSliver<T> extends StatefulWidget {
   /// See [AppPagedList.error].
   final String? error;
 
-  /// Drawn between items. Lists only.
+  /// Drawn between items.
   final IndexedWidgetBuilder? separatorBuilder;
 
-  /// Lays the items out as a grid. Null is a list.
+  /// Lays the items out as a grid.
   final SliverGridDelegate? gridDelegate;
 
   /// How many items before the end to ask for the next page.
@@ -334,13 +259,8 @@ class AppPagedSliver<T> extends StatefulWidget {
 }
 
 class _AppPagedSliverState<T> extends State<AppPagedSliver<T>> {
-  /// One request per frame, however many items near the end were built in it.
   bool _requested = false;
 
-  /// Asks for the next page once [index] is within the pre-fetch distance.
-  ///
-  /// After the frame, because the notifier or bloc updates state at once and
-  /// state must not change while this list is building.
   void _maybeLoadMore(int index) {
     if (index < widget.items.length - widget.prefetchOffset) return;
     if (!widget.hasMore || widget.isLoadingMore || widget.error != null) {
@@ -396,8 +316,6 @@ class _AppPagedSliverState<T> extends State<AppPagedSliver<T>> {
   }
 }
 
-/// Wraps a paged sliver in a scroll view, with pull-to-refresh when it can
-/// have it — a [RefreshIndicator] only answers a vertical drag.
 class _PagedScrollView extends StatelessWidget {
   const _PagedScrollView({
     required this.sliver,
@@ -430,7 +348,6 @@ class _PagedScrollView extends StatelessWidget {
       reverse: reverse,
       shrinkWrap: shrinkWrap,
       controller: controller,
-      // A list shorter than the screen still has to be pullable.
       physics:
           physics ??
           (refreshable ? const AlwaysScrollableScrollPhysics() : null),
@@ -447,7 +364,6 @@ class _PagedScrollView extends StatelessWidget {
   }
 }
 
-/// The row at the end of the list while the next page loads.
 class _LoadingMore extends StatelessWidget {
   const _LoadingMore();
 
@@ -460,8 +376,6 @@ class _LoadingMore extends StatelessWidget {
   }
 }
 
-/// The row at the end of the list when the next page failed. The items above
-/// it stay; retrying asks for the same page again.
 class _LoadMoreError extends StatelessWidget {
   const _LoadMoreError({required this.message, required this.onRetry});
 

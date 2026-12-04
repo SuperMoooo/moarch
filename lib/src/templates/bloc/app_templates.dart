@@ -70,8 +70,6 @@ class AppTemplates {
 
     final notificationsBootstrap = withAnyNotifications
         ? '''
-/// Failures are logged and the app carries on without notifications.
-/// Permission is asked later, via `requestPermissions()` after onboarding.${withFirebaseNotifications ? '\n/// On iOS FCM has no token until that is accepted.' : ''}
 Future<void> _initNotifications() async {
 ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notifications'), if (withFirebaseNotifications) _guardedInit('FirebaseNotificationsService', 'FCM')].join('\n\n')}
 }
@@ -99,8 +97,7 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
     final firebaseInit = needsFirebaseInit
         ? '''
 
-  // Run `flutterfire configure`, then pass the generated options:
-  // Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)
+  // Run `flutterfire configure`, then pass DefaultFirebaseOptions.currentPlatform.
   await Firebase.initializeApp();${withCrashlytics ? '''
 
   // Only report crashes from release builds.
@@ -124,12 +121,10 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
     final sentryInit = withSentry
         ? '''
 
-  // Errors go to Sentry from release builds, when the DSN is given at build
-  // time: --dart-define=SENTRY_DSN=https://… An empty DSN turns Sentry off.
+  // Off unless the DSN is given at build time: --dart-define=SENTRY_DSN=https://…
   await SentryFlutter.init((options) {
     options
       ..dsn = kReleaseMode ? const String.fromEnvironment('SENTRY_DSN') : ''
-      // A share of the calls traced; their trace headers reach the backend.
       ..tracesSampleRate = 0.1
       // AppException reports every failed call once, with its request ID.
       ..captureFailedRequests = false;
@@ -147,9 +142,7 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
         ? '''
       locale: context.locale,
       supportedLocales: context.supportedLocales,
-      // The Material, Cupertino and Widgets delegates come from material_ui
-      // now; easy_localization still bundles the framework's, which the
-      // material_ui widgets cannot read.
+      // easy_localization still bundles the framework's delegates, which material_ui cannot read.
       localizationsDelegates: [
         EasyLocalization.of(context)!.delegate,
         ...GlobalMaterialLocalizations.delegates,
@@ -161,7 +154,6 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
       supportedLocales: L10n.all,
       localizationsDelegates: const [
         AppLocalizations.delegate,
-        // Material, Cupertino and Widgets, from material_ui.
         ...GlobalMaterialLocalizations.delegates,
       ],
 '''
@@ -205,7 +197,6 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
       darkTheme: AppTheme.dark,
       themeMode: ${withThemeMode ? 'context.watch<ThemeModeCubit>().state' : 'ThemeMode.system'},'''
         : '''
-      // One brand theme. `moarch create theme --dark` adds the dark half.
       theme: AppTheme.light,''';
 
     // Inside `builder`, so it wraps the Navigator rather than sitting in a
@@ -236,8 +227,6 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
     final syncStart = withSync
         ? '''
 
-  // Sends what was saved offline: now, on reconnect, on resume, and from the
-  // background task (docs/SYNC_SETUP.md).
   getIt<SyncService>().start();
   await registerBackgroundSync();
 '''
@@ -247,8 +236,6 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
     final reconnectHook = withOfflineGate
         ? '''
 
-  // Runs each time the device comes back online (not on start): sync what was
-  // saved offline, retry what failed.
   getIt<ConnectivityService>().onReconnect(() async {
     // TODO: sync what changed while offline.
   });
@@ -262,7 +249,6 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
       if (withAuthFeature)
         '''        BlocProvider<AuthBloc>(
           create: (_) => getIt<AuthBloc>()..add(const AuthStarted()),
-          // Eager, so session restore starts on launch.
           lazy: false,
         ),''',
       if (withLocalization)
@@ -276,7 +262,6 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
     final languageWatch = withLocalization
         ? '''
     final locale = context.watch<LanguageCubit>().state.locale;
-    //final l10n = AppLocalizations.of(context);
 '''
         : withEasyLocalization
         ? '''
@@ -293,8 +278,6 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
       runAppCall =
           '''runApp(
     MoAdapt(
-      // The design frame every dimension scales from. Tune with scaleMode /
-      // minScale / maxScale.
       designSize: const Size(412, 924),
       child: EasyLocalization(
         supportedLocales: const [Locale('en'), Locale('pt')],
@@ -317,8 +300,6 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
     } else if (withMoAdapt) {
       runAppCall = '''runApp(
     const MoAdapt(
-      // The design frame every dimension scales from. Tune with scaleMode /
-      // minScale / maxScale.
       designSize: Size(412, 924),
       child: App(),
     ),
@@ -349,8 +330,6 @@ class App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Above the router, so the redirect can read them. Feature blocs belong in
-    // their own route.
     return MultiBlocProvider(
       providers: [
 ${appBlocs.join('\n')}
@@ -383,7 +362,6 @@ ${_materialApp(withRouter: withRouter, themeConfig: themeConfig, localizationCon
     final blocObserverInit = withBlocObserver
         ? '''
 
-  // Errors a bloc hands to addError reach the logger.
   Bloc.observer = const AppBlocObserver();
 '''
         : '';
@@ -399,7 +377,6 @@ import 'shared/widgets/error_view.dart';$maintenanceImport$moAdaptImport$authImp
 import 'config/theme/app_theme.dart';$routerImport
 
 Future<void> main() async {
-  // Preserve the splash before anything else runs.
   WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 $easyLocalizationInit$firebaseInit$sentryInit
@@ -422,7 +399,6 @@ $easyLocalizationInit$firebaseInit$sentryInit
     return const Scaffold(body: ErrorView());
   };
 $blocObserverInit
-  // Registers every repository, datasource, service and bloc.
   await setupInjector();
 $notificationInit$reconnectHook$syncStart
   $runAppCall
@@ -448,7 +424,7 @@ import 'app_logger.dart';
 final _log = appLogger.scoped('Bloc');
 
 /// Logs what a bloc hands to `addError`, including errors thrown out of event
-/// handlers. Installed in `main.dart`.
+/// handlers.
 class AppBlocObserver extends BlocObserver {
   const AppBlocObserver();
 
@@ -497,8 +473,7 @@ $localizationConfig$routerConfig      debugShowCheckedModeBanner: false,
         final systemScaler = MediaQuery.textScalerOf(context);
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(
-            // Follows the system font size up to 2x, the bar WCAG sets for
-            // resizable text; the kit's controls grow with their labels.
+            // WCAG's bar for resizable text: up to 2x.
             textScaler: systemScaler.clamp(maxScaleFactor: 2),
             alwaysUse24HourFormat: true,
           ),
@@ -542,7 +517,6 @@ $localizationConfig$routerConfig      debugShowCheckedModeBanner: false,
 
     final options = withAuth
         ? '''  initialLocation: AppRoutes.splash,
-  // The same singleton main.dart provides to the tree.
   refreshListenable: GoRouterRefreshStream(getIt<AuthBloc>().stream),
   redirect: _redirect,'''
         : '  initialLocation: AppRoutes.home,';
@@ -603,8 +577,6 @@ $localizationConfig$routerConfig      debugShowCheckedModeBanner: false,
 
   static const String _blocVerify = r'''
 
-  // Signed in, but the address is not verified yet: held on the verify
-  // screen, which moves on by itself once it is.
   final verified = auth is AuthAuthenticated ? auth.emailVerified : true;
   final onVerify = state.matchedLocation == AppRoutes.verifyEmail;
   final signedInHome = verified
@@ -622,15 +594,12 @@ $localizationConfig$routerConfig      debugShowCheckedModeBanner: false,
 String? _redirect(BuildContext context, GoRouterState state) {
   final auth = getIt<AuthBloc>().state;
   final onSplash = state.matchedLocation == AppRoutes.splash;
-  // Where the user was headed (a deep link), carried through login as `?from=`.
   final from = _fromOf(state);
 
-  // Session restore still running: hold on splash.
   if (auth is AuthInitial) {
     return onSplash ? null : _withFrom(AppRoutes.splash, state.uri.toString());
   }
 
-  // A failure that kept the session keeps the user signed in.
   final isAuthenticated =
       auth is AuthAuthenticated || (auth is AuthFailure && auth.authenticated);{{verify}}
   if (onSplash) {
@@ -647,13 +616,11 @@ String? _redirect(BuildContext context, GoRouterState state) {
   return null;
 }
 
-/// [path], carrying [from] as the place to continue to once it is left.
 String _withFrom(String path, String? from) =>
     from == null || from == AppRoutes.home
     ? path
     : Uri(path: path, queryParameters: {'from': from}).toString();
 
-/// The `from` query, if it is a path inside the app.
 String? _fromOf(GoRouterState state) {
   final from = state.uri.queryParameters['from'];
   if (from == null || !from.startsWith('/') || from.startsWith('//')) {
@@ -663,7 +630,6 @@ String? _fromOf(GoRouterState state) {
 }
 
 /// Bridges a bloc's `Stream` to the `Listenable` GoRouter refreshes on.
-/// Notifies once up front, since the stream only emits changes.
 class GoRouterRefreshStream extends ChangeNotifier {
   GoRouterRefreshStream(Stream<Object?> stream) {
     notifyListeners();
@@ -694,11 +660,10 @@ $asyncImport$imports
 /// Navigate without a BuildContext: `appRouter.go(...)`.
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
-/// The app's router. Top-level, so `MaterialApp.router` keeps one instance.
+/// The app's router.
 final GoRouter appRouter = GoRouter(
   navigatorKey: rootNavigatorKey,
 $options
-  // Debug only: locations can carry path parameters.
   debugLogDiagnostics: kDebugMode,
   routes: [
 $authRoutes    GoRoute(
@@ -707,8 +672,7 @@ $authRoutes    GoRoute(
           const Scaffold(body: Center(child: Text('Home — replace me!'))),
     ),
 
-    // A bloc screen points at its page, which owns the bloc. `moarch create
-    // feature` adds each feature's route above the next line — keep it.
+    // `moarch create feature` adds each feature's route above the next line — keep it.
     // moarch:routes
 
     // Path parameter — build the location with AppRoutes.featureDetailOf(id).

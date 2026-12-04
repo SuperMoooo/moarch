@@ -16,15 +16,13 @@ abstract final class AppRoutes {
   /// Where the router holds a signed-in user whose email is not verified.
   static const verifyEmail = '/verify-email';
 
-  /// Routes reachable without a session. Everything else redirects to [login].
+  /// Routes reachable without a session.
   static const publicRoutes = {login, register, forgotPassword};
 
-  // `moarch create feature` adds each feature's path above the next line —
-  // keep it.
+  // `moarch create feature` adds each feature's path above the next line — keep it.
   // moarch:routes
 
-  // Dynamic routes: the pattern GoRouter matches, and an `Of` helper that
-  // builds the location. Rename these to your own.
+  // A pattern GoRouter matches, and an `Of` helper that builds the location.
   static const featureDetail = '/detail/:id';
 
   static String featureDetailOf(String id) => '/detail/$id';
@@ -35,8 +33,7 @@ abstract final class AppRoutes {
   static String appEnv() => r'''
 import 'package:envied/envied.dart';
 
-// Needs BASE_URL in .env, then generate app_env.g.dart with:
-//   fvm dart run build_runner build --delete-conflicting-outputs
+// Needs BASE_URL in .env, then: fvm dart run build_runner build --delete-conflicting-outputs
 
 part 'app_env.g.dart';
 
@@ -44,10 +41,6 @@ part 'app_env.g.dart';
 abstract final class AppEnv {
   @EnviedField(varName: 'BASE_URL', obfuscate: true)
   static final String baseUrl = _AppEnv.baseUrl;
-
-  // Copy this pattern for additional environment values.
-  // @EnviedField(varName: 'SOME_KEY', obfuscate: true)
-  // static const String someKey = _AppEnv.someKey;
 }
 ''';
 
@@ -89,7 +82,6 @@ import '../../core/constants/app_constants.dart';$statusImport
 abstract final class AppTheme {
   static const String? _fontFamily = AppConstants.fontFamily;
 
-  // Colors left null so each style inherits the on-surface color.
   static const TextTheme _textTheme = TextTheme(
     displayLarge: TextStyle(
       fontFamily: _fontFamily,
@@ -227,7 +219,6 @@ abstract final class AppTheme {
 
       surface: AppConstants.surface,
       onSurface: AppConstants.onSurface,
-      // Secondary text, hints, captions — the kit's quieter tone.
       onSurfaceVariant: AppConstants.onSurfaceMuted,
       surfaceContainer: AppConstants.surfaceContainerLow,
       surfaceContainerLow: AppConstants.surfaceContainerLow,
@@ -237,16 +228,13 @@ abstract final class AppTheme {
       error: AppConstants.error,
       onError: AppConstants.surface,
 
-      // Edges a control is recognised by (an outlined input, an unchecked
-      // box) need 3:1; the decorative variant (dividers) does not.
+      // A control's edge needs 3:1 contrast; dividers do not.
       outline: AppConstants.outline.withValues(alpha: 0.5),
       outlineVariant: AppConstants.outline.withValues(alpha: 0.3),
     ),
 
     scaffoldBackgroundColor: AppConstants.surface,
 
-    // Material's 24: what a bare Icon gets — list rows, badges, the calendar
-    // chevrons. Controls that want smaller set their own size.
     iconTheme: const IconThemeData(
       color: AppConstants.outline,
       size: AppConstants.iconMedium,
@@ -280,12 +268,6 @@ abstract final class AppTheme {
       ),
     ),
 
-    // Surface tiers, the same in both themes: the scaffold and the app bar are
-    // the 60% (`surface`); cards, dialogs and inputs are the 30% — the
-    // lightest container in light, one step above the scaffold in dark,
-    // which is how a dark theme shows elevation.
-    //
-    // AppAppBar passes no color of its own, so this is the bar the app wears.
     appBarTheme: const AppBarTheme(
       backgroundColor: AppConstants.surface,
       foregroundColor: AppConstants.onSurface,
@@ -293,13 +275,11 @@ abstract final class AppTheme {
       scrolledUnderElevation: 0,
     ),
 
-    // AppCard reads this.
     cardTheme: CardThemeData(
       color: AppConstants.surfaceContainerLow,
       shadowColor: Colors.black,
       shape: RoundedRectangleBorder(borderRadius: AppConstants.borderRadius16),
     ),
-    // AppBottomNav reads both. The indicator is a tint so the icon stays readable.
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppConstants.surface,
       indicatorColor: AppConstants.primary.withValues(alpha: 0.12),
@@ -318,8 +298,6 @@ abstract final class AppTheme {
 
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      // The highest layer, so a field at rest stands off the scaffold without
-      // a border: lowest is often the surface color itself.
       fillColor: AppConstants.surfaceContainerHighest,
       border: OutlineInputBorder(
         borderRadius: AppConstants.borderRadius12,
@@ -337,7 +315,6 @@ abstract final class AppTheme {
         borderRadius: AppConstants.borderRadius12,
         borderSide: const BorderSide(color: AppConstants.error, width: 1.5),
       ),
-      // Icons inside a field are structure, not a call to action.
       prefixIconColor: AppConstants.onSurfaceMuted,
       suffixIconColor: AppConstants.onSurfaceMuted,
       contentPadding: const EdgeInsets.symmetric(
@@ -384,8 +361,6 @@ abstract final class AppTheme {
       }),
       checkColor: const WidgetStatePropertyAll(AppConstants.onPrimary),
       shape: RoundedRectangleBorder(borderRadius: AppConstants.borderRadius4),
-      // Unchecked is a neutral edge; only the checked box carries the accent.
-      // Null when checked, which is what a plain BorderSide does on its own.
       side: WidgetStateBorderSide.resolveWith(
         (s) => s.contains(WidgetState.selected)
             ? null
@@ -413,8 +388,6 @@ abstract final class AppTheme {
       foregroundColor: AppConstants.onPrimary,
     ),
 
-    // Stock buttons wear AppButton's shape, so a FilledButton in app code (or
-    // in EmptyView / ErrorView) sits beside an AppButton as one family.
     filledButtonTheme: FilledButtonThemeData(style: _buttonStyle),
     elevatedButtonTheme: ElevatedButtonThemeData(style: _buttonStyle),
     outlinedButtonTheme: OutlinedButtonThemeData(style: _buttonStyle),
@@ -425,13 +398,10 @@ abstract final class AppTheme {
       shape: RoundedRectangleBorder(borderRadius: AppConstants.borderRadius12),
     ),
 
-    // AppChoiceChip and the multi-select's chips read this.
     chipTheme: ChipThemeData(
       backgroundColor: AppConstants.surfaceContainerLow,
       selectedColor: AppConstants.primary.withValues(alpha: 0.25),
-      // Set, or a picked chip's label falls back to onSecondary — the surface
-      // color, unreadable on that tint. It replaces the chip's whole default
-      // style, so it starts from labelLarge.
+      // Unset, a picked chip's label falls back to onSecondary, unreadable on that tint.
       labelStyle: _textTheme.labelLarge?.copyWith(
         color: WidgetStateColor.resolveWith(
           (s) => s.contains(WidgetState.disabled)
@@ -489,7 +459,6 @@ abstract final class AppTheme {
       linearMinHeight: 6,
     ),
 
-    // AppListTile reads this too, so both kinds of row share the inset.
     listTileTheme: const ListTileThemeData(
       iconColor: AppConstants.onSurface,
       contentPadding: EdgeInsets.symmetric(
@@ -567,18 +536,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
 
 /// The status colors — success, warning, info — as part of the theme.
-///
-/// `colorScheme` already carries `error`; these are the three Material has no
-/// slot for. Registered on each `ThemeData` in `app_theme.dart`, so a widget
-/// reads `context.statusColors.success` and gets the right value for the
-/// current brightness without asking which one it is:
-///
-/// ```dart
-/// final color = context.statusColors.warning;
-/// ```
-///
-/// The values themselves live in `AppConstants` with the rest of the palette —
-/// change them there.
 @immutable
 class AppStatusColors extends ThemeExtension<AppStatusColors> {
   const AppStatusColors({
@@ -653,7 +610,6 @@ extension StatusColorsX on BuildContext {
 
       surface: AppConstants.surfaceDark,
       onSurface: AppConstants.onSurfaceDark,
-      // Secondary text, hints, captions — the kit's quieter tone.
       onSurfaceVariant: AppConstants.onSurfaceMutedDark,
       surfaceContainer: AppConstants.surfaceContainerLowDark,
       surfaceContainerLow: AppConstants.surfaceContainerLowDark,
@@ -663,16 +619,13 @@ extension StatusColorsX on BuildContext {
       error: AppConstants.errorDark,
       onError: AppConstants.surfaceDark,
 
-      // Edges a control is recognised by (an outlined input, an unchecked
-      // box) need 3:1; the decorative variant (dividers) does not.
+      // A control's edge needs 3:1 contrast; dividers do not.
       outline: AppConstants.outlineDark.withValues(alpha: 0.5),
       outlineVariant: AppConstants.outlineDark.withValues(alpha: 0.3),
     ),
 
     scaffoldBackgroundColor: AppConstants.surfaceDark,
 
-    // Material's 24: what a bare Icon gets — list rows, badges, the calendar
-    // chevrons. Controls that want smaller set their own size.
     iconTheme: const IconThemeData(
       color: AppConstants.outlineDark,
       size: AppConstants.iconMedium,
@@ -713,13 +666,11 @@ extension StatusColorsX on BuildContext {
       scrolledUnderElevation: 0,
     ),
 
-    // AppCard reads this.
     cardTheme: CardThemeData(
       color: AppConstants.surfaceContainerLowDark,
       shadowColor: Colors.black,
       shape: RoundedRectangleBorder(borderRadius: AppConstants.borderRadius16),
     ),
-    // AppBottomNav reads both. The indicator is a tint so the icon stays readable.
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppConstants.surfaceDark,
       indicatorColor: AppConstants.primaryDark.withValues(alpha: 0.12),
@@ -738,8 +689,6 @@ extension StatusColorsX on BuildContext {
 
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      // The highest layer, so a field at rest stands off the scaffold without
-      // a border: lowest is often the surface color itself.
       fillColor: AppConstants.surfaceContainerHighestDark,
       border: OutlineInputBorder(
         borderRadius: AppConstants.borderRadius12,
@@ -760,7 +709,6 @@ extension StatusColorsX on BuildContext {
         borderRadius: AppConstants.borderRadius12,
         borderSide: const BorderSide(color: AppConstants.errorDark, width: 1.5),
       ),
-      // Icons inside a field are structure, not a call to action.
       prefixIconColor: AppConstants.onSurfaceMutedDark,
       suffixIconColor: AppConstants.onSurfaceMutedDark,
       contentPadding: const EdgeInsets.symmetric(
@@ -807,8 +755,6 @@ extension StatusColorsX on BuildContext {
       }),
       checkColor: const WidgetStatePropertyAll(AppConstants.onPrimaryDark),
       shape: RoundedRectangleBorder(borderRadius: AppConstants.borderRadius4),
-      // Unchecked is a neutral edge; only the checked box carries the accent.
-      // Null when checked, which is what a plain BorderSide does on its own.
       side: WidgetStateBorderSide.resolveWith(
         (s) => s.contains(WidgetState.selected)
             ? null
@@ -836,8 +782,6 @@ extension StatusColorsX on BuildContext {
       foregroundColor: AppConstants.onPrimaryDark,
     ),
 
-    // Stock buttons wear AppButton's shape, so a FilledButton in app code (or
-    // in EmptyView / ErrorView) sits beside an AppButton as one family.
     filledButtonTheme: FilledButtonThemeData(style: _buttonStyle),
     elevatedButtonTheme: ElevatedButtonThemeData(style: _buttonStyle),
     outlinedButtonTheme: OutlinedButtonThemeData(style: _buttonStyle),
@@ -848,13 +792,10 @@ extension StatusColorsX on BuildContext {
       shape: RoundedRectangleBorder(borderRadius: AppConstants.borderRadius12),
     ),
 
-    // AppChoiceChip and the multi-select's chips read this.
     chipTheme: ChipThemeData(
       backgroundColor: AppConstants.surfaceContainerLowDark,
       selectedColor: AppConstants.primaryDark.withValues(alpha: 0.25),
-      // Set, or a picked chip's label falls back to onSecondary — the surface
-      // color, unreadable on that tint. It replaces the chip's whole default
-      // style, so it starts from labelLarge.
+      // Unset, a picked chip's label falls back to onSecondary, unreadable on that tint.
       labelStyle: _textTheme.labelLarge?.copyWith(
         color: WidgetStateColor.resolveWith(
           (s) => s.contains(WidgetState.disabled)
@@ -912,7 +853,6 @@ extension StatusColorsX on BuildContext {
       linearMinHeight: 6,
     ),
 
-    // AppListTile reads this too, so both kinds of row share the inset.
     listTileTheme: const ListTileThemeData(
       iconColor: AppConstants.onSurfaceDark,
       contentPadding: EdgeInsets.symmetric(

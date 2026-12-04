@@ -36,16 +36,13 @@ class AppTableColumn {
 
   final String label;
 
-  /// A fixed width. Takes priority over [flex] — use it for a column whose
-  /// content never varies (a quantity, a status chip).
+  /// A fixed width.
   final double? width;
 
   /// This column's share of what is left once the fixed columns are placed.
   final int flex;
 
-  /// The width a flexible column will not go below. Past the point where
-  /// every column is at its minimum, the table scrolls sideways instead of
-  /// squeezing further.
+  /// The width a flexible column will not go below.
   final double minWidth;
 
   final TextAlign align;
@@ -54,16 +51,12 @@ class AppTableColumn {
   /// column-wise instead of jittering by glyph width.
   final bool numeric;
 
-  /// Shown on a long-press of the heading — room for the full name of a
-  /// column abbreviated to fit.
+  /// Shown on a long-press of the heading — room for the full name of a column
+  /// abbreviated to fit.
   final String? tooltip;
 }
 
 /// One row of cells.
-///
-/// Cells are `String`s by default, which covers most of a table. Pass
-/// [widgets] instead when a cell is a chip, an avatar or a button — the two
-/// are exclusive, and [widgets] wins if both are given.
 class AppTableRow {
   const AppTableRow({
     this.cells = const [],
@@ -75,44 +68,19 @@ class AppTableRow {
 
   final List<String> cells;
 
-  /// Arbitrary cell content. Must be the same length as the column list, as
-  /// [cells] must.
+  /// Arbitrary cell content.
   final List<Widget>? widgets;
 
   final VoidCallback? onTap;
 
-  /// Tints the row with the accent — a current selection, a highlighted
-  /// result.
+  /// Tints the row with the accent — a current selection, a highlighted result.
   final bool selected;
 
-  /// Tints the row with something of your own. Overrides striping.
+  /// Tints the row with something of your own.
   final Color? color;
 }
 
 /// Rows and columns, sized for a screen narrower than the data.
-///
-/// ```dart
-/// AppTable(
-///   columns: const [
-///     AppTableColumn(label: 'Item', flex: 2),
-///     AppTableColumn.numeric(label: 'Qty', width: 56),
-///     AppTableColumn.numeric(label: 'Total'),
-///   ],
-///   rows: const [
-///     AppTableRow(cells: ['Coffee', '2', '€7.00']),
-///     AppTableRow(cells: ['Pastry', '1', '€2.40']),
-///   ],
-///   footer: AppTableRow(cells: ['Total', '3', '€9.40']),
-/// )
-/// ```
-///
-/// **It does not scroll vertically.** A table that owns a vertical scroll
-/// cannot sit in a page that also scrolls without one of them being wrong, so
-/// this one lays out at its full height and lets the page it is in do the
-/// scrolling — drop it into `AppSingleScrollView` or a `ListView`. It *does*
-/// scroll sideways, on its own, once the columns no longer fit: every
-/// flexible column drops to its [AppTableColumn.minWidth] and the whole table
-/// pans.
 class AppTable extends StatelessWidget {
   const AppTable({
     super.key,
@@ -135,21 +103,18 @@ class AppTable extends StatelessWidget {
   final List<AppTableRow> rows;
 
   /// A row pinned under the body, drawn in the heading's weight — a total, a
-  /// count. Not striped and not tappable.
+  /// count.
   final AppTableRow? footer;
 
   final bool showHeader;
   final AppTableDensity density;
 
-  /// Tints every other row. Prefer it over [showRowDividers] on a wide table,
-  /// where a stripe tracks the eye across better than a line does.
+  /// Tints every other row.
   final bool striped;
 
   final bool showRowDividers;
 
-  /// Vertical rules between columns. Off by default: alignment usually
-  /// separates columns better than lines, and lines make a small table look
-  /// like a spreadsheet.
+  /// Vertical rules between columns.
   final bool showColumnDividers;
 
   /// The outline and rounded corners around the whole table.
@@ -157,21 +122,17 @@ class AppTable extends StatelessWidget {
 
   final String emptyLabel;
 
-  /// Replaces the whole empty state. [emptyLabel] is ignored when given.
+  /// Replaces the whole empty state.
   final WidgetBuilder? emptyBuilder;
 
   final double horizontalPadding;
 
-  /// Colors the selected-row tint and the header text. Null follows
-  /// [AppInputConfig.defaults].
+  /// Colors the selected-row tint and the header text.
   final AppInputVariant? variant;
 
   static const double _stripeOpacity = 0.04;
   static const double _selectedOpacity = 0.10;
 
-  /// What sits between two columns — a plain gap, or a rule with a gap
-  /// either side of it. Counted in the width maths: a row whose gaps are not
-  /// budgeted for overflows by exactly this much per column.
   double get _columnGap => showColumnDividers
       ? AppConstants.space8 * 2 + 1
       : AppConstants.space8;
@@ -182,12 +143,6 @@ class AppTable extends StatelessWidget {
         AppTableDensity.comfortable => AppConstants.space16,
       };
 
-  /// The width each column gets, given [available].
-  ///
-  /// Fixed columns take theirs first; the rest share what is left by [flex],
-  /// but never below their own minimum. When the minimums alone overflow, the
-  /// caller scrolls — so this returns widths that may total more than
-  /// [available], deliberately.
   List<double> _resolveWidths(double available) {
     final widths = List<double>.filled(columns.length, 0);
     var fixedTotal = 0.0;
@@ -227,8 +182,7 @@ class AppTable extends StatelessWidget {
 
     final table = LayoutBuilder(
       builder: (context, constraints) {
-        // Unbounded width means an unconstrained parent (a Row, a horizontal
-        // list). Fall back to the minimums rather than dividing infinity.
+        // Unbounded under a Row or a horizontal list: fall back to the minimums.
         final gaps = _columnGap * (columns.length - 1);
         final available = constraints.hasBoundedWidth
             ? constraints.maxWidth - horizontalPadding * 2 - gaps
@@ -398,8 +352,7 @@ class AppTable extends StatelessWidget {
     }
 
     return Material(
-      // Its own Material so the ripple paints over the row tint rather than
-      // under it.
+      // Its own Material, so the ripple paints over the row tint rather than under it.
       color: background ?? Colors.transparent,
       child: InkWell(
         onTap: () {
@@ -411,9 +364,6 @@ class AppTable extends StatelessWidget {
     );
   }
 
-  /// A cell's content: the widget if one was given, otherwise the string —
-  /// and an empty box when the row is shorter than the column list, which is
-  /// a ragged row rather than a crash.
   Widget _cell(
     AppTableRow row,
     int index,

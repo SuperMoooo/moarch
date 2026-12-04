@@ -73,8 +73,6 @@ void main() {
     });
 
     test('points nested routes at a ShellRoute', () {
-      final source = ScopeTemplates.scope(name: 'Orders', blocs: [orders]);
-      expect(source, contains('prefer a GoRouter `ShellRoute`'));
       final snippet = ScopeTemplates.shellRouteSnippet(
         name: 'OrderHistory',
         blocs: [orders],

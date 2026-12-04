@@ -171,7 +171,7 @@ class ${cls}RemoteDataSource {
     );
   }
 
-  /// Live updates. Errors arrive as AppException, like every other call here.
+  /// Live updates.
   Stream<List<${cls}Model>> watchAll() {
     return safeFirebaseStream(
       () => _collection.snapshots().map(

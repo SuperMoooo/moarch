@@ -54,20 +54,6 @@ final installedVersionProvider = FutureProvider<String>((ref) async {
 
   static const _firestoreProvider = r'''
 /// Watches the one `config/app_version` document.
-///
-/// Live, so raising the floor reaches apps that are already open — within a
-/// second, for one document read per change per device.
-///
-/// The rule for it has to allow **unauthenticated** reads, like the
-/// maintenance flag's: a user who is signed out still has to be told to
-/// update.
-///
-/// ```
-/// match /config/app_version {
-///   allow read: if true;
-///   allow write: if false;   // console or admin SDK only
-/// }
-/// ```
 final updatePolicyProvider = StreamProvider<UpdatePolicy>((ref) {
   return getIt<FirebaseFirestore>()
       .collection('config')
@@ -82,11 +68,7 @@ final updatePolicyProvider = StreamProvider<UpdatePolicy>((ref) {
 ''';
 
   static const _dioProvider = r'''
-/// Fetches the version policy at launch and on every return to the
-/// foreground.
-///
-/// The endpoint must work **without a token**: add
-/// `ApiConstants.configAppVersion` to `_kPublicEndpoints` in `dio_client.dart`.
+/// Fetches the version policy at launch and on every return to the foreground.
 final updatePolicyProvider = StreamProvider<UpdatePolicy>((ref) {
   final dio = getIt<Dio>();
   final controller = StreamController<UpdatePolicy>();
@@ -107,8 +89,6 @@ final updatePolicyProvider = StreamProvider<UpdatePolicy>((ref) {
   return controller.stream;
 });
 
-/// Never throws. A policy that cannot be read is "no minimum" — see
-/// [UpdateGate] on why this fails open.
 Future<UpdatePolicy> _fetchPolicy(Dio dio) async {
   try {
     final response = await dio.get<Map<String, dynamic>>(
@@ -124,13 +104,7 @@ Future<UpdatePolicy> _fetchPolicy(Dio dio) async {
 ''';
 
   static const _stubProvider = r'''
-/// Where the policy comes from. Point this at whatever your backend already
-/// has — a config endpoint, a document, Remote Config — and the rest of the
-/// file needs no changes.
-///
-/// A `Stream` so a floor raised while the app is open still closes the gate:
-/// re-read at least on `AppLifecycleListener(onResume:)`. Make the source
-/// readable **without a token** — a signed-out user still has to be told.
+/// Where the policy comes from.
 final updatePolicyProvider = StreamProvider<UpdatePolicy>((ref) {
   return Stream.value(const UpdatePolicy.none());
 });
@@ -139,23 +113,6 @@ final updatePolicyProvider = StreamProvider<UpdatePolicy>((ref) {
   static const _gate = r'''
 /// Replaces the whole app while the installed version is below the backend's
 /// minimum.
-///
-/// Mount it in `MaterialApp.builder`, beside the maintenance gate if the
-/// project has one — `builder` wraps the Navigator, so nothing the router can
-/// push lands on top of it:
-///
-/// ```dart
-/// MaterialApp.router(
-///   builder: (context, child) => UpdateGate(child: child!),
-///   routerConfig: router,
-/// )
-/// ```
-///
-/// **It fails open.** Until both the installed version and the policy are
-/// known, and whenever either cannot be read — offline, endpoint down, a
-/// version string that does not parse — the app runs normally. A fault in the
-/// check must not lock out every user at once; the cost is that an
-/// unreachable backend lets an old version through until it can be read.
 class UpdateGate extends ConsumerWidget {
   /// Wraps [child], which is the app.
   const UpdateGate({required this.child, super.key});
@@ -165,8 +122,7 @@ class UpdateGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // `.value` rather than `when`: loading and error both read as null, and
-    // null lets the app through. Those two nulls are the fail-open rule.
+    // Loading and error both read as null, which lets the app through (fail open).
     final installed = ref.watch(installedVersionProvider).value;
     final policy = ref.watch(updatePolicyProvider).value;
 

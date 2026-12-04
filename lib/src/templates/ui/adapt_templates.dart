@@ -4,10 +4,6 @@ abstract final class AdaptTemplates {
   /// Returns the `shared/widgets/mo_adapt.dart` source.
   static String moAdapt() => r'''
 /// Proportional UI scaling for a whole app from one wrapper widget.
-///
-/// Wrap the root widget in a [MoAdapt] and every logical dimension in the
-/// subtree scales to the screen, relative to a reference design size. No
-/// `.w`/`.h`/`.sp` accessors needed.
 library;
 
 import 'dart:math' as math;
@@ -18,24 +14,23 @@ import 'package:flutter/widgets.dart';
 /// How [MoAdapt] derives its scale factor from the screen size and
 /// [MoAdapt.designSize].
 enum MoAdaptScaleMode {
-  /// `screenWidth / designWidth`. The default; suits portrait phone apps.
+  /// `screenWidth / designWidth`.
   width,
 
   /// `screenHeight / designHeight`.
   height,
 
   /// The smaller of the width and height ratios, so the whole design fits.
-  /// Suits landscape and tablets.
   min,
 
   /// The larger of the width and height ratios.
   max,
 }
 
-/// The scaling applied by a [MoAdapt] ancestor. See [MoAdapt.of].
+/// The scaling applied by a [MoAdapt] ancestor.
 @immutable
 class MoAdaptData {
-  /// Creates scaling information. Used internally by [MoAdapt].
+  /// Creates scaling information.
   const MoAdaptData({
     required this.scale,
     required this.designSize,
@@ -54,7 +49,7 @@ class MoAdaptData {
   final Size screenSize;
 
   /// The logical size the subtree is laid out at ([screenSize] divided by
-  /// [scale]). This is what `MediaQuery.sizeOf` reports inside [MoAdapt].
+  /// [scale]).
   final Size adaptedSize;
 
   /// Converts [value] so it occupies `value` real logical pixels despite the
@@ -79,38 +74,8 @@ class MoAdaptData {
       'screenSize: $screenSize, adaptedSize: $adaptedSize)';
 }
 
-/// Scales an entire widget subtree proportionally to the screen size, based
-/// on a reference [designSize].
-///
-/// Place it once, as the parent of your app:
-///
-/// ```dart
-/// void main() {
-///   runApp(
-///     const MoAdapt(
-///       designSize: Size(412, 924),
-///       child: MyApp(), // your existing MaterialApp, unchanged
-///     ),
-///   );
-/// }
-/// ```
-///
-/// Everything below is laid out in design-space coordinates and rendered
-/// through a single uniform transform, so all fixed logical dimensions —
-/// `fontSize: 16`, `EdgeInsets.all(12)`, `SizedBox(height: 24)`, icon sizes,
-/// border radii — grow and shrink together with the screen. The transform is
-/// applied at paint time as a vector operation, so text and shapes stay
-/// pixel-crisp at any scale.
-///
-/// [MoAdapt] also rewrites the ambient [MediaQuery] (size, device pixel
-/// ratio, safe-area padding, view insets) into design-space units, so
-/// `SafeArea`, dialogs, bottom sheets, and keyboard avoidance keep working
-/// consistently, and pointer events are mapped through the transform for
-/// correct hit testing.
-///
-/// The system text scale factor (accessibility setting) still applies on top
-/// of the proportional scaling. To opt out of that, clamp the text scaler in
-/// your app's `builder` as usual.
+/// Scales an entire widget subtree proportionally to the screen size, based on
+/// a reference [designSize].
 class MoAdapt extends StatelessWidget {
   /// Creates a proportional scaling wrapper around [child].
   const MoAdapt({
@@ -130,7 +95,7 @@ class MoAdapt extends StatelessWidget {
   /// The widget subtree to scale — typically your `MaterialApp`.
   final Widget child;
 
-  /// How the scale factor is computed. Defaults to [MoAdaptScaleMode.width].
+  /// How the scale factor is computed.
   final MoAdaptScaleMode scaleMode;
 
   /// If non-null, the scale factor never goes below this value.
@@ -139,10 +104,10 @@ class MoAdapt extends StatelessWidget {
   /// Caps the scale factor, e.g. `maxScale: 1.3` for tablets.
   final double? maxScale;
 
-  /// Whether scaling is applied. Toggling it keeps the subtree's state.
+  /// Whether scaling is applied.
   final bool enabled;
 
-  /// The [MoAdaptData] of the closest [MoAdapt]. See [maybeOf].
+  /// The [MoAdaptData] of the closest [MoAdapt].
   static MoAdaptData of(BuildContext context) {
     final MoAdaptData? data = maybeOf(context);
     assert(
@@ -152,8 +117,8 @@ class MoAdapt extends StatelessWidget {
     return data!;
   }
 
-  /// The [MoAdaptData] from the closest [MoAdapt] ancestor, or null if there
-  /// is none.
+  /// The [MoAdaptData] from the closest [MoAdapt] ancestor, or null if there is
+  /// none.
   static MoAdaptData? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<_MoAdaptScope>()?.data;
   }
@@ -197,8 +162,7 @@ class MoAdapt extends StatelessWidget {
       minScale == null || maxScale == null || minScale! <= maxScale!,
       'minScale must not exceed maxScale.',
     );
-    // Metrics from the FlutterView, so this works without a MediaQuery and
-    // rebuilds on resize, rotation and keyboard.
+    // From the FlutterView, so this works without a MediaQuery and rebuilds on resize.
     return MediaQuery.fromView(
       view: View.of(context),
       child: Builder(builder: _buildScaled),
@@ -215,8 +179,6 @@ class MoAdapt extends StatelessWidget {
     );
 
     return MediaQuery(
-      // Metrics in design-space units, so SafeArea, dialogs and keyboard avoidance
-      // agree with the scaled coordinates.
       data: mediaQuery.copyWith(
         size: adaptedSize,
         devicePixelRatio: mediaQuery.devicePixelRatio * scale,
@@ -245,7 +207,6 @@ class MoAdapt extends StatelessWidget {
           screenSize: screenSize,
           adaptedSize: adaptedSize,
         ),
-        // Lay out at the design size, then scale uniformly to fill the screen.
         // FittedBox also maps pointer events.
         child: FittedBox(
           fit: BoxFit.fill,

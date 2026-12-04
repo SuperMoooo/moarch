@@ -30,13 +30,9 @@ class DevTemplates {
     final blocRules = stateManagement.isBloc
         ? '''
 
-# Read by the bloc analysis server (`bloc lint .`), not by `dart analyze`.
-# Install the CLI once with: dart pub global activate bloc_tools
+# Read by `bloc lint .` (dart pub global activate bloc_tools), not by `dart analyze`.
 #
-# The recommended set. `prefer_bloc` and `prefer_cubit` are deliberately left
-# out: moarch scaffolds features as event-driven Blocs, but a holder with one
-# value and no vocabulary of events — the locale, the maintenance flag — is a
-# Cubit on purpose, and neither rule can tell the two cases apart.
+# prefer_bloc and prefer_cubit are left out: features are Blocs, one-value holders Cubits.
 bloc:
     rules:
         - avoid_flutter_imports
@@ -70,23 +66,16 @@ analyzer:
         - ios/Flutter/**
         - "**/*.g.dart"
         - "**/*.freezed.dart"
-        # The platform folders, in the order Flutter 3.47's `pub get` appends
-        # them when they are missing — written here so that rewrite never
-        # happens and `moarch update` does not see the file as edited.
+        # Flutter's `pub get` order, so it never rewrites this file and `moarch update` sees no edit.
         - android/**
         - ios/**
         - web/**
         - windows/**
         - macos/**
         - linux/**
-    # Every value has a type a reader can see: these turn the places Dart
-    # would quietly fall back to `dynamic` into errors.
     language:
-        # No implicit downcast from dynamic (`String s = json['name'];`).
         strict-casts: true
-        # No type silently inferred as dynamic (`showDialog(...)`, `[]`).
         strict-inference: true
-        # No List / Map / Future without its type arguments.
         strict-raw-types: true
 
 linter:
@@ -100,10 +89,7 @@ linter:
         void_checks: true
         use_super_parameters: true
         avoid_print: true
-        # No method calls on a dynamic value: parse JSON into a model first.
         avoid_dynamic_calls: true
-        # Every function says what it returns; public APIs and fields whose
-        # type cannot be inferred declare it.
         always_declare_return_types: true
         type_annotate_public_apis: true
         strict_top_level_inference: true
@@ -152,16 +138,13 @@ linter:
   static const String _apiClientExclusion = r'''
         sources:
             exclude:
-                # The API client, built by the `api` target below.
                 - lib/core/api/**
         dependencies:
             - :api
 ''';
 
   static const String _apiClientTarget = r'''
-    # The API client `moarch api generate` writes from the API spec. Its
-    # models carry the spec's own JSON keys, so the `field_rename` above must
-    # not reach them.
+    # The API client's models carry the spec's own JSON keys: keep `field_rename` off them.
     api:
         sources:
             - lib/core/api/**
@@ -174,10 +157,7 @@ linter:
   static const String _driftBuildYaml = r'''
             drift_dev:
                 options:
-                    # `fvm dart run drift_dev make-migrations` saves the schema
-                    # of each schemaVersion here and writes a test per step,
-                    # so a migration that would lose data fails a test rather
-                    # than an update. Run it after every schemaVersion bump.
+                    # `fvm dart run drift_dev make-migrations` saves each schemaVersion here: run it after every bump.
                     databases:
                         app_database: lib/core/database/app_database.dart
                     schema_dir: drift_schemas/
@@ -190,21 +170,9 @@ targets:
         builders:
             json_serializable:
                 options:
-                    # Makes `toJson()` call `toJson()` on a nested model,
-                    # rather than leaving the model object in the map. Off by
-                    # default in json_serializable, and the failure only shows
-                    # up once something other than `jsonEncode` reads the map.
+                    # Off by default: without it a nested model stays an object in the map.
                     explicit_to_json: true
-                    # The case every JSON key is written in. A field without
-                    # an explicit `@JsonKey(name:)` is read and written in
-                    # it. Set it to whatever your API uses:
-                    #   none            createdAt   (the field name as is)
-                    #   snake           created_at
-                    #   kebab           created-at
-                    #   pascal          CreatedAt
-                    #   screamingSnake  CREATED_AT
-                    # Changing it changes the key of every field, so run
-                    # build_runner afterwards and check your models.
+                    # The JSON key case: none, snake, kebab, pascal or screamingSnake; rerun build_runner after a change.
                     field_rename: snake
 ''';
 
@@ -231,9 +199,7 @@ targets:
   /// delegates and never reads that list. `doctor --fix` appends this to the
   /// `l10n.yaml` of a project from before it.
   static const l10nHeaderEntry = '''
-# gen-l10n still lists flutter_localizations' delegates, deprecated since
-# Flutter 3.50; main.dart registers material_ui's instead. Drop this once
-# gen-l10n stops writing them.
+# Drop once gen-l10n stops listing flutter_localizations' delegates (deprecated in Flutter 3.50).
 header: "// ignore_for_file: deprecated_member_use"
 ''';
 
@@ -253,22 +219,10 @@ $l10nHeaderEntry
   /// Dart/Flutter extension at the SDK [fvmrc] pins.
   static String vscodeSettings() => '''
 {
-    // The symlink `fvm use` creates. `.fvm/` is gitignored, so every fresh
-    // clone must run `fvm use` once before this path exists.
-    //
-    // Nothing errors when it does not: the Dart extension falls back to the
-    // first Flutter on PATH, silently, so F5 / hot reload / the analyzer all
-    // run the SDK the pin exists to avoid. If a deprecation or an analyzer
-    // error shows up that `fvm flutter analyze` does not report, this is why —
-    // run `fvm use` and reload the window.
-    //
-    // Kept version-agnostic on purpose: `flutter_sdk` follows .fvmrc, so
-    // switching SDKs never touches this file. Re-running `fvm use` rewrites
-    // this file with a versioned path and strips these comments — put them
-    // back, or run `moarch doctor`, which flags the versioned form.
+    // The symlink `fvm use` creates. Missing, the Dart extension silently falls back to the first Flutter on PATH.
+    // Re-running `fvm use` rewrites this with a versioned path; `moarch doctor` flags it.
     "dart.flutterSdkPath": ".fvm/flutter_sdk",
 
-    // Without these, search and the file watcher index the whole SDK.
     "search.exclude": {
         "**/.fvm": true
     },
@@ -284,11 +238,7 @@ $l10nHeaderEntry
   /// debug/release pair per flavor for once the native side declares them.
   static String vscodeLaunch() => '''
 {
-    // The flavored entries are ready for flavors, not proof the project has
-    // them: until the native side declares a matching flavor they fail with
-    // "The Xcode project does not define custom schemes" / "Could not find
-    // product flavor". Declare them in android/app/build.gradle.kts
-    // (productFlavors) and as an Xcode scheme + build configuration.
+    // A flavored entry fails until the native side declares that flavor (Gradle productFlavors, an Xcode scheme).
     "version": "0.2.0",
     "configurations": [
         {
@@ -298,7 +248,6 @@ $l10nHeaderEntry
             "flutterMode": "debug"
         },
         {
-            // Where you measure jank — never in debug.
             "name": "profile",
             "request": "launch",
             "type": "dart",
@@ -366,7 +315,6 @@ $l10nHeaderEntry
   /// The splash configuration `flutter_native_splash` reads.
   static String nativeSplash() => '''
         # dart run flutter_native_splash:create --path=flutter_native_splash.yaml
-        # No icon set — it falls back to the app icon in each platform folder.
         flutter_native_splash:
           color: '#FFFFFF' # BG COLOR (light mode)
           color_dark: '#000000' # BG COLOR (dark mode)
@@ -382,21 +330,14 @@ $l10nHeaderEntry
   /// One 1024×1024 PNG makes every size both platforms need. The adaptive
   /// icon (Android 8+) is left commented: it needs a second, padded image.
   static String launcherIcons() => '''
-# The app icon on Android and iOS, every size made from one image.
-#
-#   1. Put a 1024x1024 PNG at assets/icon/icon.png (no transparency for iOS).
-#   2. fvm dart run flutter_launcher_icons
-#
-# With flavors (`moarch create flavors`), each flavor has its own
-# flutter_launcher_icons-<flavor>.yaml and this file is not read.
+# Put a 1024x1024 PNG at assets/icon/icon.png (no alpha for iOS), then run `fvm dart run flutter_launcher_icons`.
+# With flavors, each flavor's flutter_launcher_icons-<flavor>.yaml is read instead.
 flutter_launcher_icons:
   image_path: assets/icon/icon.png
   android: true
   ios: true
-  # The App Store refuses an icon with an alpha channel.
   remove_alpha_ios: true
-  # Android 8+ masks icons to the launcher's shape. For a clean result, give
-  # it the logo on a transparent, padded canvas and a background color:
+  # Android 8+ masks icons to the launcher's shape; give it a padded foreground and a background:
   # adaptive_icon_foreground: assets/icon/icon_foreground.png
   # adaptive_icon_background: '#FFFFFF'
 ''';
@@ -405,14 +346,8 @@ flutter_launcher_icons:
   /// flavor so dev and prod builds are told apart on the home screen.
   static String launcherIconsFlavor(String flavor) =>
       '''
-# The $flavor build's app icon. `fvm dart run flutter_launcher_icons` makes
-# every flavor's icons at once, from its own image:
-#
-#   assets/icon/$flavor.png    1024x1024, no transparency for iOS
-#
-# Android uses it from the flavor's source set (android/app/src/$flavor/res).
-# iOS gets an AppIcon-$flavor set: point the $flavor build configurations'
-# ASSETCATALOG_COMPILER_APPICON_NAME at it in Xcode (docs/FLAVORS.md).
+# Put a 1024x1024 PNG at assets/icon/$flavor.png (no alpha for iOS).
+# iOS: set ASSETCATALOG_COMPILER_APPICON_NAME to AppIcon-$flavor in the $flavor build configurations (docs/FLAVORS.md).
 flutter_launcher_icons:
   image_path: assets/icon/$flavor.png
   android: true
@@ -423,8 +358,6 @@ flutter_launcher_icons:
   /// Replaces the counter test `flutter create` writes, which pumps the demo
   /// app the scaffold removes and would fail on a fresh project.
   static String widgetTest() => '''
-// Put your widget tests here; `test/unit/` and `test/integration/` are
-// scaffolded for the rest.
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -24,8 +24,6 @@ abstract final class SyncTemplates {
   static const String syncStatusListener = r'''
 /// Shows a toast for every write the server refused, on whatever screen the
 /// user is on: the change they made has been undone, and this says why.
-///
-/// Mounted once, around the app, in `MaterialApp.builder` (`main.dart`).
 class SyncStatusListener extends StatefulWidget {
   const SyncStatusListener({required this.child, super.key});
 
@@ -37,8 +35,7 @@ class SyncStatusListener extends StatefulWidget {
 }
 
 class _SyncStatusListenerState extends State<SyncStatusListener> {
-  // Above the Navigator there is no overlay for a toast to show in, so the
-  // app is put inside one. A toast from any screen shows in it too.
+  // Above the Navigator there is no overlay for a toast to show in.
   final _inside = GlobalKey();
   late final OverlayEntry _app = OverlayEntry(
     maintainState: true,
@@ -55,7 +52,6 @@ class _SyncStatusListenerState extends State<SyncStatusListener> {
   @override
   void didUpdateWidget(SyncStatusListener oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // The entry builds on its own: tell it the app changed.
     if (oldWidget.child != widget.child) _app.markNeedsBuild();
   }
 
@@ -90,8 +86,7 @@ import 'package:drift/drift.dart';
 
 import '../database/app_database.dart';
 
-/// A write as the API takes it. A feature's remote datasource describes its
-/// writes with these; the queue stores them and SyncService sends them.
+/// A write as the API takes it.
 class SyncRequest {
   const SyncRequest(this.method, this.path, [this.body]);
 
@@ -106,8 +101,7 @@ class SyncRequest {
   final Object? body;
 }
 
-/// Writes waiting for the server, oldest first. SyncService is the only
-/// reader; repositories add through `SyncService.enqueue`.
+/// Writes waiting for the server, oldest first.
 class SyncQueue {
   SyncQueue(this._db);
 
@@ -115,8 +109,7 @@ class SyncQueue {
 
   static final _random = Random.secure();
 
-  /// Queues [request]. [recordId] is the record it changes, as the app knows
-  /// it — a negative id for one created offline (see SyncService).
+  /// Queues [request].
   Future<void> add(String collection, SyncRequest request, {Object? recordId}) {
     return _db.into(_db.pendingWrites).insert(
           PendingWritesCompanion.insert(
@@ -143,8 +136,8 @@ class SyncQueue {
   }
 
   /// The server created the record [temporaryId] stood for, as [id]: every
-  /// write still queued for it names [id] from now on, in its path and in
-  /// its body's `id`.
+  /// write still queued for it names [id] from now on, in its path and in its
+  /// body's `id`.
   Future<void> resolve(String collection, String temporaryId, Object id) {
     return _db.transaction(() async {
       for (final write in await _forRecord(collection, temporaryId).get()) {
@@ -223,7 +216,6 @@ class SyncQueue {
     return jsonEncode({...json, 'id': to});
   }
 
-  /// A random (v4) UUID: one per write, kept across its retries.
   static String _newKey() {
     final bytes = List<int>.generate(16, (_) => _random.nextInt(256));
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -272,8 +264,7 @@ $_syncServiceBody''';
 
   static const String _pendingProvider = '''
 
-/// How many writes are waiting to be sent. Show it where the user should know
-/// their changes have not reached the server yet (an `AppBanner`, a badge).
+/// How many writes are waiting to be sent.
 final pendingSyncCountProvider = StreamProvider<int>((ref) {
   return getIt<SyncService>().pendingCount;
 });
@@ -281,9 +272,7 @@ final pendingSyncCountProvider = StreamProvider<int>((ref) {
 
   static const String _pendingCubit = '''
 
-/// How many writes are waiting to be sent, as bloc state. Provide it where the
-/// user should know their changes have not reached the server yet:
-/// `BlocProvider(create: (_) => PendingSyncCubit(getIt<SyncService>()))`.
+/// How many writes are waiting to be sent, as bloc state.
 // ignore: prefer_file_naming_conventions
 class PendingSyncCubit extends Cubit<int> {
   PendingSyncCubit(SyncService service) : super(0) {
@@ -301,8 +290,7 @@ class PendingSyncCubit extends Cubit<int> {
 ''';
 
   static const String _syncServiceBody = r'''
-/// A write the server refused. It has left the queue, and the refetch after
-/// the sync puts the screen back to what the server has.
+/// A write the server refused.
 class RejectedWrite {
   const RejectedWrite(this.write, this.error);
 
@@ -311,26 +299,6 @@ class RejectedWrite {
 }
 
 /// Sends the queue, oldest first:
-///
-/// - 2xx: done, the write leaves the queue.
-/// - offline, or 401 (the session could not be refreshed): stop; the rest
-///   waits for the next try.
-/// - any other 4xx: the server refused it — dropped, and reported on
-///   [rejected].
-/// - anything else (5xx): retried later with a growing wait, and dropped like a
-///   refusal after [maxAttempts].
-///
-/// After a sync, every collection it touched is refetched ([refreshOnSync]):
-/// the server's version replaces what was written offline, temporary ids
-/// included.
-///
-/// A record created offline has a temporary negative id until its POST is
-/// answered. Edits and deletes queued for it in the meantime name that id, so
-/// once the server answers with its own ([createdIdOf]) they are pointed at
-/// it before they are sent. A create the server refuses takes them with it.
-///
-/// Every write carries an `Idempotency-Key` header, the same on each retry:
-/// an API that honours it applies a write once even when its answer was lost.
 class SyncService {
   SyncService(this._queue, this._dio, this._connectivity);
 
@@ -343,8 +311,6 @@ class SyncService {
   final _rejected = StreamController<RejectedWrite>.broadcast();
   final _refreshers = <String, Future<void> Function()>{};
 
-  /// Temporary ids the server has answered for, until the refetch replaces
-  /// them in the cache: a write made in between still finds its record.
   final _created = <String, Object>{};
   StreamSubscription<bool>? _reconnect;
   AppLifecycleListener? _lifecycle;
@@ -354,12 +320,11 @@ class SyncService {
   /// How many writes are waiting: now, and after every change.
   Stream<int> get pendingCount => _queue.watchCount();
 
-  /// Writes the server refused. Show them (a toast) — the change the user
-  /// made has been undone.
+  /// Writes the server refused.
   Stream<RejectedWrite> get rejected => _rejected.stream;
 
   /// Drains now, and again on every reconnect and every return to the
-  /// foreground. Called once, from `main.dart`.
+  /// foreground.
   void start() {
     _reconnect ??= _connectivity.onReconnect(drain);
     _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(drain()));
@@ -367,10 +332,6 @@ class SyncService {
   }
 
   /// Queues [request] for [collection] and tries to send it straight away.
-  /// Apply the change to the cache first, so the screen shows it now.
-  ///
-  /// [recordId] is the id of the record the write changes (for a create, the
-  /// temporary one it was cached under).
   Future<void> enqueue(
     String collection,
     SyncRequest request, {
@@ -384,13 +345,10 @@ class SyncService {
     unawaited(drain());
   }
 
-  /// Whether [collection] has writes the server has not seen yet. While it
-  /// does, the cache is the only place they show, so a refetch must not
-  /// replace it.
+  /// Whether [collection] has writes the server has not seen yet.
   Future<bool> hasPending(String collection) => _queue.hasPending(collection);
 
   /// The id of the record a POST created, read from the response body.
-  /// TODO: if your API wraps the record (`{"data": {"id": …}}`), read it there.
   static Object? createdIdOf(Object? response) {
     return response is Map ? response['id'] : null;
   }
@@ -401,7 +359,7 @@ class SyncService {
     _refreshers[collection] = refresh;
   }
 
-  /// Sends what is queued. Calls that overlap share one run.
+  /// Sends what is queued.
   Future<void> drain() {
     return _draining ??= _drain().whenComplete(() => _draining = null);
   }
@@ -409,16 +367,12 @@ class SyncService {
   Future<void> _drain() async {
     final touched = <String>{};
     try {
-      // Read again after each pass: a write queued while this run was
-      // sending joined it rather than starting its own.
       while (true) {
         final writes = await _queue.all();
         if (writes.isEmpty) return;
         for (final write in writes) {
           final wait = _waitBefore(write);
           if (wait > Duration.zero) {
-            // Backing off. The queue keeps its order, so everything behind it
-            // waits too.
             _retryIn(wait);
             return;
           }
@@ -426,7 +380,6 @@ class SyncService {
             final response = await _send(write);
             await _queue.remove(write.id);
             touched.add(write.collection);
-            // The writes behind it now name the server's id: read them again.
             if (await _resolveCreate(write, response)) break;
           } on NetworkException {
             return;
@@ -441,8 +394,6 @@ class SyncService {
               _log.w('${write.method} ${write.path} dropped', error: error);
               _rejected.add(RejectedWrite(write, error));
               if (_createsRecord(write)) {
-                // Nothing was created, so what was queued for it has nothing
-                // to change.
                 await _queue.removeRecord(write.collection, write.recordId!);
                 break;
               }
@@ -459,7 +410,6 @@ class SyncService {
     }
   }
 
-  /// Sends [write] and returns the response body.
   Future<Object?> _send(PendingWrite write) {
     final body = write.body;
     final key = write.idempotencyKey;
@@ -483,8 +433,6 @@ class SyncService {
     return write.method == 'POST' && id != null && id < 0;
   }
 
-  /// Points what was queued for a record created offline at the id the
-  /// server gave it. Returns whether anything may have changed.
   Future<bool> _resolveCreate(PendingWrite write, Object? response) async {
     if (!_createsRecord(write)) return false;
     final id = createdIdOf(response);
@@ -512,7 +460,6 @@ class SyncService {
     }
   }
 
-  /// 10s, 20s, 40s, 80s after the last failed try.
   static Duration _backoff(int attempts) =>
       Duration(seconds: 5 * (1 << attempts));
 
@@ -549,8 +496,6 @@ class SyncService {
   late final Dio dio;
   dio = buildDioClient(
     tokens,
-    // What AuthRepository.refresh does in the app. Offline, the interceptor
-    // keeps the session and the write waits for the app.
     refreshSession: () async {
       final refreshToken = await tokens.refreshToken;
       if (refreshToken == null) throw AppException.sessionExpired();
@@ -567,7 +512,6 @@ class SyncService {
     final sessionCheck = withRestAuth
         ? r'''
 
-      // Signed out: nothing to send on anyone's behalf.
       if (await tokens.refreshToken == null) return true;
 '''
         : '';
@@ -594,13 +538,11 @@ import 'sync_service.dart';
 
 final _log = appLogger.scoped('BackgroundSync');
 
-/// The task's id. iOS only runs it because `Info.plist` lists it under
-/// `BGTaskSchedulerPermittedIdentifiers` — see docs/SYNC_SETUP.md.
+/// The task's id.
 const backgroundSyncTask = '$taskId';
 
 /// Schedules the queue to be sent every ~15 minutes while the app is not
-/// running, when there is a network. Android runs it close to that; iOS
-/// decides for itself when, or whether. Called from `main.dart`.
+/// running, when there is a network.
 Future<void> registerBackgroundSync() async {
   if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
   try {
@@ -615,7 +557,6 @@ Future<void> registerBackgroundSync() async {
       existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
     );
   } catch (error, stackTrace) {
-    // The app syncs in the foreground either way.
     _log.w('Not scheduled', error: error, stackTrace: stackTrace);
   }
 }

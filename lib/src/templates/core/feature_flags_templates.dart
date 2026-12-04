@@ -47,13 +47,7 @@ ${isBloc ? _cubit : _provider}''';
       '        dispose: (service) => service.dispose())';
 
   static const String _flags = r'''
-/// The backend's switches, typed. Each flag is a getter with the value it
-/// takes when the backend has not answered (yet, or at all), so an unreachable
-/// backend leaves the app as it shipped.
-///
-/// ```json
-/// { "new_checkout": true, "max_upload_mb": 20, "support_email": "help@…" }
-/// ```
+/// The backend's switches, typed.
 @immutable
 class FeatureFlags {
   const FeatureFlags([this._values = const {}]);
@@ -87,10 +81,6 @@ class FeatureFlags {
   static const String _dioService = r'''
 /// Reads the flags from `GET /config/flags`: when first used, every
 /// [pollInterval], and each time the app returns to the foreground.
-///
-/// The endpoint is read signed in or not: add `ApiConstants.configFlags` to
-/// `_kPublicEndpoints` in `dio_client.dart`. A read that fails keeps the
-/// flags already there.
 class FeatureFlagsService {
   FeatureFlagsService(this._dio);
 
@@ -112,14 +102,14 @@ class FeatureFlagsService {
     yield* _changes.stream;
   }
 
-  /// Reads now, then on the timer and on resume. Called by the locator.
+  /// Reads now, then on the timer and on resume.
   void start() {
     _timer ??= Timer.periodic(pollInterval, (_) => unawaited(refresh()));
     _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(refresh()));
     unawaited(refresh());
   }
 
-  /// Reads the flags again. Never throws.
+  /// Reads the flags again.
   Future<void> refresh() async {
     try {
       final response = await _dio.get<Map<String, dynamic>>(
@@ -143,20 +133,8 @@ class FeatureFlagsService {
 ''';
 
   static const String _firestoreService = r'''
-/// Watches the one `config/flags` document: a flag flipped in the console
-/// reaches every open app within a second.
-///
-/// The rule for it has to allow **unauthenticated** reads, so a signed-out
-/// user gets the flags too:
-///
-/// ```
-/// match /config/flags {
-///   allow read: if true;
-///   allow write: if false;   // console or admin SDK only
-/// }
-/// ```
-///
-/// A document that cannot be read keeps the flags already there.
+/// Watches the one `config/flags` document, which the Firestore rules must
+/// let anyone read (`allow read: if true;`).
 class FeatureFlagsService {
   FeatureFlagsService(this._firestore);
 
@@ -175,7 +153,7 @@ class FeatureFlagsService {
     yield* _changes.stream;
   }
 
-  /// Starts watching the document. Called by the locator.
+  /// Starts watching the document.
   void start() {
     _document ??= _firestore
         .collection('config')
@@ -200,16 +178,14 @@ class FeatureFlagsService {
 ''';
 
   static const String _provider = r'''
-/// The flags as state, for a screen to follow:
-/// `final flags = ref.watch(featureFlagsProvider).value ?? const FeatureFlags();`
+/// The flags as state, for a screen to follow.
 final featureFlagsProvider = StreamProvider<FeatureFlags>((ref) {
   return getIt<FeatureFlagsService>().changes;
 });
 ''';
 
   static const String _cubit = r'''
-/// The flags as bloc state. Provide it where screens read flags:
-/// `BlocProvider(create: (_) => FeatureFlagsCubit(getIt<FeatureFlagsService>()))`.
+/// The flags as bloc state.
 // ignore: prefer_file_naming_conventions
 class FeatureFlagsCubit extends Cubit<FeatureFlags> {
   FeatureFlagsCubit(FeatureFlagsService service) : super(service.current) {

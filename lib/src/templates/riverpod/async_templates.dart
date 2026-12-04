@@ -17,20 +17,6 @@ import './error_view.dart';
 import '../../core/errors/app_exception.dart';
 
 /// Renders one asynchronous source as loading, failed, empty or loaded.
-///
-/// ```dart
-/// AppAsyncView<HomeState>(
-///   value: ref.watch(homeNotifierProvider),
-///   onRetry: () => ref.invalidate(homeNotifierProvider),
-///   isEmpty: (state) => state.items.isEmpty,
-///   onRefresh: () => ref.refresh(homeNotifierProvider.future),
-///   skeleton: (context) => const HomeSkeleton(),
-///   builder: _body,
-/// )
-/// ```
-///
-/// [AppAsyncView.stream] and [AppAsyncView.future] take a raw source instead.
-/// A reload keeps what is already on screen.
 class AppAsyncView<T> extends StatelessWidget {
   /// Renders the [AsyncValue] a provider handed back.
   const AppAsyncView({
@@ -92,7 +78,6 @@ class AppAsyncView<T> extends StatelessWidget {
        _value = null,
        _stream = null;
 
-  // Exactly one of these is set.
   final AsyncValue<T>? _value;
   final Stream<T>? _stream;
   final Future<T>? _future;
@@ -100,31 +85,30 @@ class AppAsyncView<T> extends StatelessWidget {
   /// Builds the loaded state.
   final Widget Function(BuildContext context, T data) builder;
 
-  /// Shimmered while the first load runs. Null shows a spinner.
+  /// Shimmered while the first load runs.
   final WidgetBuilder? skeleton;
 
-  /// Whether loaded data counts as nothing to show. Null means it never does.
+  /// Whether loaded data counts as nothing to show.
   final bool Function(T data)? isEmpty;
 
-  /// Copy for the empty state. Null keeps [EmptyView]'s own wording.
+  /// Copy for the empty state.
   final String? emptyTitle;
   final String? emptyMessage;
   final IconData? emptyIcon;
   final String? emptyActionLabel;
   final VoidCallback? onEmptyAction;
 
-  /// Lets the empty state be pulled to reload, e.g.
-  /// `() => ref.refresh(homeNotifierProvider.future)`.
+  /// Lets the empty state be pulled to reload, e.g. `() =>
+  /// ref.refresh(homeNotifierProvider.future)`.
   final RefreshCallback? onRefresh;
 
-  /// Copy for the failed state. [errorMessage] overrides the exception's own.
+  /// Copy for the failed state.
   final String? errorTitle;
   final String? errorMessage;
 
-  /// Shows a retry button on failure. Usually `ref.invalidate(provider)`.
+  /// Shows a retry button on failure.
   final VoidCallback? onRetry;
 
-  /// Only an [AppException]'s message is shown; anything else leaks internals.
   String? _messageFor(Object error) =>
       errorMessage ??
       switch (error) {
@@ -186,8 +170,6 @@ class AppAsyncView<T> extends StatelessWidget {
   }
 }
 
-/// What [AppAsyncView] draws. [hasValue] is its own field because null can be
-/// a loaded value.
 class _AsyncState<T> {
   const _AsyncState({
     required this.hasValue,
@@ -202,7 +184,6 @@ class _AsyncState<T> {
   final Object? error;
 }
 
-/// Follows a [Stream] or a [Future], keeping the last data on screen.
 class _AsyncSource<T> extends StatefulWidget {
   const _AsyncSource({required this.builder, this.stream, this.future});
 
@@ -222,7 +203,6 @@ class _AsyncSourceState<T> extends State<_AsyncSource<T>> {
 
   StreamSubscription<T>? _subscription;
 
-  /// The future being awaited; a superseded one's result is ignored.
   Future<T>? _pending;
 
   @override
@@ -254,7 +234,6 @@ class _AsyncSourceState<T> extends State<_AsyncSource<T>> {
   }
 
   void _subscribe() {
-    // The last value stays on screen until the new source answers.
     _isLoading = true;
     _error = null;
 
@@ -290,7 +269,6 @@ class _AsyncSourceState<T> extends State<_AsyncSource<T>> {
     });
   }
 
-  /// Keeps the last data: a failed refresh does not wipe the screen.
   void _emitError(Object error, {Future<T>? from}) {
     if (!mounted) return;
     if (from != null && !identical(from, _pending)) return;
@@ -322,18 +300,7 @@ import 'package:flutter_riverpod/misc.dart';
 
 import '../overlays/app_toast.dart';
 
-/// Reacts to a notifier's one-shot results. Call from `build`.
-///
-/// ```dart
-/// ref.listenAction<HomeState>(
-///   context,
-///   homeNotifierProvider,
-///   errorOf: (state) => state.error,
-///   successOf: (state) => state.success,
-/// );
-/// ```
-///
-/// [onError] / [onSuccess] replace the toast for that outcome.
+/// Reacts to a notifier's one-shot results.
 extension ActionListener on WidgetRef {
   /// Toasts whichever message the new state carries.
   void listenAction<S>(
@@ -345,7 +312,6 @@ extension ActionListener on WidgetRef {
     void Function(String message)? onSuccess,
   }) {
     listen<AsyncValue<S>>(provider, (previous, next) {
-      // A failed load is the view's error screen, not a toast.
       if (next.isLoading) return;
       final state = next.value;
       if (state == null) return;
@@ -374,19 +340,6 @@ extension ActionListener on WidgetRef {
 
   /// Calls [onChange] once for each new non-null value [select] reads — for
   /// one-shot results that are not a message (a created id, a done flag).
-  ///
-  /// ```dart
-  /// ref.listenChange<CreateOrderState, String>(
-  ///   context,
-  ///   createOrderNotifierProvider,
-  ///   select: (state) => state.createdOrderId,
-  ///   onChange: (id) =>
-  ///       ref.read(routerProvider).push(AppRoutes.featureDetailOf(id)),
-  /// );
-  /// ```
-  ///
-  /// Register it after [listenAction] so the toast shows before navigating.
-  /// For a flag, select `(state) => state.isDone ? true : null`.
   void listenChange<S, T extends Object>(
     BuildContext context,
     ProviderListenable<AsyncValue<S>> provider, {
@@ -401,7 +354,6 @@ extension ActionListener on WidgetRef {
       final value = select(state);
       if (value == null) return;
 
-      // Fire only when the value appears or changes.
       final before = previous?.value;
       if (before != null && select(before) == value) return;
 

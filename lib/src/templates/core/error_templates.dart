@@ -84,7 +84,6 @@ class ErrorTemplates {
     final serverErrorParser = hasDio
         ? r'''
 
-/// The `message` and `code` an error response carries, where it has them.
 final class _ServerError {
   const _ServerError({this.message, this.code});
 
@@ -117,8 +116,6 @@ final class _ServerError {
       appLogger.e('[AppException] — \$message (\${code ?? 'no code'}$requestIdLog)', error: dioError, stackTrace: dioError.stackTrace);$crashlyticsDio$sentryDio
       return switch (statusCode) {
         404 => NotFoundException(message: message, statusCode: statusCode, code: code$requestIdArgument),
-        // Not signed in, not allowed, or the account is locked (423):
-        // all cases the auth flow handles, told apart by [code].
         401 || 403 || 423 => AuthException(message: message, statusCode: statusCode, code: code$requestIdArgument),
         _ => ServerException(message: message, statusCode: statusCode, code: code$requestIdArgument),
       };
@@ -172,8 +169,7 @@ final class _ServerError {
 
     final firebaseAuthFactory =
         '''
-  /// FirebaseAuth failures as user-facing messages. Catch these before
-  /// [AppException.fromFirebaseError].
+  /// FirebaseAuth failures as user-facing messages.
   factory AppException.fromFirebaseAuthError(FirebaseAuthException error) {
     appLogger.e(
       '[AppException] — auth/\${error.code}',
@@ -237,16 +233,10 @@ final class _ServerError {
 $imports
 import '../../core/utils/app_logger.dart';$requestIdImport
 
-/// The kind of a failure as a value. Prefer switching on the exception itself;
-/// delete this and [AppException.type] if nothing reads `.type`.
+/// The kind of a failure as a value.
 enum AppExceptionType { network, server, notFound, auth, cancelled, unknown }
 
-/// Every failure worth showing a user. `safeApiCall` / `safeFirebaseCall`
-/// build these at the datasource boundary, so the layers above see nothing
-/// else.
-///
-/// Catch the base class to show [message]; catch a subclass where one failure
-/// needs its own path (`on NetworkException { ... }`).
+/// Every failure worth showing a user.
 sealed class AppException implements Exception {
   const AppException({
     required this.message,
@@ -262,13 +252,11 @@ sealed class AppException implements Exception {
   final int? statusCode;
 
   /// The API's own name for the failure (`account_locked`,
-  /// `invalid_credentials`, `weak_password`…), where it sent one. Branch on
-  /// this rather than on [message], which is worded for people.
+  /// `invalid_credentials`, `weak_password`…), where it sent one.
   final String? code;
 
   /// The `X-Request-ID` of the call that failed, where there was one: the key
-  /// to the backend's log lines for it. Show it in an error, or attach it to
-  /// a bug report, when support needs to find the call.
+  /// to the backend's log lines for it.
   final String? requestId;
 
   /// Which kind this is, as a value.
@@ -291,7 +279,7 @@ sealed class AppException implements Exception {
   factory AppException.sessionExpired() =>
       const ServerException(message: 'Session expired', statusCode: 401);
 
-  /// The user dismissed the flow. Nothing failed, so usually show nothing.
+  /// The user dismissed the flow.
   factory AppException.cancelled() =>
       const CancelledException(message: 'Cancelled');
 
@@ -344,7 +332,7 @@ final class CancelledException extends AppException {
   const CancelledException({required super.message});
 }
 
-/// Anything else. [message] is the raw error, so prefer your own wording.
+/// Anything else.
 final class UnknownException extends AppException {
   const UnknownException({required super.message});
 }

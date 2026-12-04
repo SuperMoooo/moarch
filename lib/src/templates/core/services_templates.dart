@@ -23,8 +23,7 @@ class ServicesTemplates {
   static String notificationsService() {
     const constructor = '''  NotificationService();
 
-  // Reach other services from here with `getIt<Thing>()`, e.g. to navigate
-  // on tap.
+  // Reach other services from here with `getIt<Thing>()`.
 ''';
 
     const ensureInitHint = 'Call getIt<NotificationService>().init() first.';
@@ -45,9 +44,7 @@ $_notificationsPreamble${_notificationsBody(constructor, ensureInitHint)}''');
   /// top-level background handler.
   static const String _notificationsPreamble = r'''
 
-// Platform setup is done by `moarch init` (older projects: `moarch doctor
-// --fix`). On iOS, never override userNotificationCenter(_:didReceive:)
-// without calling super, or taps stop reaching the plugins.
+// On iOS, never override userNotificationCenter(_:didReceive:) without calling super, or taps stop reaching the plugins.
 
 final _log = appLogger.scoped('Notifications');
 
@@ -220,8 +217,7 @@ $_notificationsMethods
     _log.i('Shown (id: $id)');
   }
 
-  /// Schedule at an exact [scheduledDate]. [timeZoneName] is an IANA name like
-  /// 'Europe/Lisbon'; defaults to local.
+  /// Schedule at an exact [scheduledDate].
   Future<void> scheduleAt({
     int id = scheduledId,
     required String title,
@@ -290,8 +286,8 @@ $_notificationsMethods
     _log.i('Daily scheduled at $hour:$minute (id: $id)');
   }
 
-  /// Schedule a weekly notification on [day]
-  /// (DateTime.monday..DateTime.sunday) at [hour]:[minute].
+  /// Schedule a weekly notification on [day] (DateTime.monday..DateTime.sunday)
+  /// at [hour]:[minute].
   Future<void> scheduleWeeklyAt({
     int id = scheduledId,
     required String title,
@@ -435,8 +431,7 @@ $_notificationsMethods
   }) {
     const constructor = '''  FirebaseNotificationsService();
 
-  // Reach other services from here with `getIt<Thing>()`, e.g. to navigate
-  // on tap.
+  // Reach other services from here with `getIt<Thing>()`.
 ''';
 
     final imports = withLocalNotifications
@@ -490,10 +485,7 @@ final _log = appLogger.scoped('FCM');
 // Must stay top-level.
 @pragma('vm:entry-point')
 Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {
-  // Runs in its own isolate: nothing main() set up exists here — no Firebase
-  // app, no locator. A message with a `notification` block is displayed by
-  // the OS already; a data-only one shows nothing unless you show it, which
-  // needs a local notifications plugin initialized in this isolate.
+  // Runs in its own isolate: nothing main() set up exists here.
   if (Firebase.apps.isEmpty) await Firebase.initializeApp();
   _log.i('Background message | id: ${message.messageId}');
 }
@@ -509,19 +501,10 @@ Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {
   await _setUpBackgroundIsolate();
   _log.i('Background message | id: ${message.messageId}');
 
-  // A message with a `notification` block is displayed by the OS already.
-  // A data-only one is not — without this it arrives, and nothing shows.
+  // The OS displays only a message with a `notification` block.
   if (message.notification == null) await _showLocally(message);
 }
 
-/// A background message runs in an isolate of its own, with its own memory:
-/// nothing `main()` set up exists here — no Firebase app, none of the
-/// locator's registrations, no initialized notifications plugin (every `show`
-/// on an uninitialized one is silently dropped).
-///
-/// So this sets up exactly what a push needs and no more — the isolate starts
-/// cold for the messages the OS wakes it for. Idempotent: the isolate is
-/// reused across messages while it lives.
 Future<void> _setUpBackgroundIsolate() async {
   if (Firebase.apps.isEmpty) await Firebase.initializeApp();
   if (!getIt.isRegistered<NotificationService>()) {
@@ -530,10 +513,6 @@ Future<void> _setUpBackgroundIsolate() async {
   await getIt<NotificationService>().init();
 }
 
-/// Shows [message] through the local notifications plugin. The title and
-/// body come from its `notification` block, or from `title` / `body` in its
-/// data; a message with neither is a silent push and shows nothing. The data
-/// goes along as the payload, for the tap handler.
 Future<void> _showLocally(RemoteMessage message) async {
   final title = message.notification?.title ?? message.data['title'] as String?;
   final body = message.notification?.body ?? message.data['body'] as String?;
@@ -554,8 +533,7 @@ Future<void> _showLocally(RemoteMessage message) async {
     _log.i(
       'Foreground message | title: ${message.notification?.title}',
     );
-    // Android shows no system notification for foreground messages — show one
-    // yourself with the local NotificationService if you generated it.
+    // Android shows no system notification for foreground messages.
   }''';
 
   static const String _foregroundShowsLocally = r'''
@@ -563,9 +541,7 @@ Future<void> _showLocally(RemoteMessage message) async {
     _log.i(
       'Foreground message | title: ${message.notification?.title}',
     );
-    // With the app open, Android shows no system notification at all, and iOS
-    // shows one only for a message with a `notification` block (see the
-    // presentation options in init) — the rest is shown here.
+    // With the app open, Android shows no system notification, and iOS only for a `notification` block.
     if (!_isApplePlatform || message.notification == null) {
       _showLocally(message);
     }
@@ -588,10 +564,6 @@ Future<void> _showLocally(RemoteMessage message) async {
   Future<String?> get token => getDeviceToken();
 
   /// The FCM registration token for this device — send it to your backend.
-  ///
-  /// On Apple platforms FCM cannot mint a token until APNs has handed the app
-  /// its own — which only happens once [requestPermissions] has been accepted
-  /// — so that one is awaited first. Returns null after [retries].
   Future<String?> getDeviceToken({
     int retries = _tokenRetries,
     Duration retryDelay = _tokenRetryDelay,
@@ -633,9 +605,6 @@ Future<void> _showLocally(RemoteMessage message) async {
   }
 
   /// The raw APNs token — iOS and macOS only, null everywhere else.
-  ///
-  /// Polled, because registration is still in flight for a moment after the
-  /// permission prompt. [getDeviceToken] already waits for it.
   Future<String?> getApnsToken({
     int retries = _tokenRetries,
     Duration retryDelay = _tokenRetryDelay,
@@ -673,7 +642,6 @@ Future<void> _showLocally(RemoteMessage message) async {
   Future<void> init() async {
     if (_initialized) return;
 
-    // Safe if Firebase was already initialized elsewhere (e.g. Crashlytics).
     // Pass DefaultFirebaseOptions.currentPlatform after `flutterfire configure`.
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp();
@@ -681,14 +649,12 @@ Future<void> _showLocally(RemoteMessage message) async {
 
     FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundHandler);
 
-    // iOS: show the system banner while the app is in the foreground.
     await _messaging.setForegroundNotificationPresentationOptions(
       alert: true,
       badge: true,
       sound: true,
     );
 
-    // Set when a notification opened the app from a terminated state.
     final initialMessage = await _messaging.getInitialMessage();
     if (initialMessage != null) _onMessageOpened(initialMessage);
 
@@ -705,10 +671,6 @@ Future<void> _showLocally(RemoteMessage message) async {
   }
 
   /// Ask for push permission — call it after onboarding, not on boot.
-  ///
-  /// True when granted, or provisionally granted on iOS. On Apple platforms
-  /// APNs hands out no token until this has been accepted, so ask before
-  /// reading [getDeviceToken].
   Future<bool> requestPermissions() async {
     final settings = await _messaging.requestPermission(
       alert: true,
@@ -730,8 +692,7 @@ Future<void> _showLocally(RemoteMessage message) async {
     _log.i(
       'Foreground message | title: ${message.notification?.title}',
     );
-    // Android shows no system notification for foreground messages — show one
-    // yourself with the local NotificationService if you generated it.
+    // Android shows no system notification for foreground messages.
   }
 
   void _onMessageOpened(RemoteMessage message) {
@@ -754,11 +715,8 @@ import 'permission_service.dart';
 $_mediaServiceBody''';
 
   static const String _mediaServiceBody =
-      r'''/// Picks images, videos and files, asking for the permission each one needs.
-///
-/// A pick the user was not allowed to make returns null, the same as a
-/// cancel. To tell them apart, and to offer the settings for a blocked
-/// permission, read `PermissionService.status` after a null.
+      r'''/// Picks images, videos and files; a refused permission returns null, like a
+/// cancel.
 class MediaService {
   MediaService(this._permissionService);
 
@@ -854,7 +812,6 @@ class MediaService {
       }
     }
 
-    // A cancelled dialog is an empty list.
     final List<PlatformFile> files;
     if (allowMultiple) {
       files = await FilePicker.pickFiles(
@@ -869,8 +826,7 @@ class MediaService {
       files = file == null ? const [] : [file];
     }
 
-    // `path` is null for a file not on local disk (web, cloud documents); read
-    // those with `readAsBytes` or `xFile`.
+    // `path` is null for a file not on local disk (web, cloud documents).
     return files
         .where((file) => file.path != null)
         .map((file) => File(file.path!))
@@ -892,7 +848,6 @@ $_launchUrlServiceBody''';
 
   /// Launch a URL string.
   Future<void> launch(String url, {LaunchMode? mode}) async {
-    // InputType.url allows only http/https.
     final ValidationResult res = ValidationService.validate(
       url,
       inputType: InputType.url,
@@ -908,7 +863,7 @@ $_launchUrlServiceBody''';
         await launchUrl(uri, mode: LaunchMode.inAppWebView);
       }
     } catch (e) {
-      // error feedback
+      // Nothing left to open the link with.
     }
   }
 }
@@ -919,10 +874,7 @@ $_launchUrlServiceBody''';
   static String preferencesService() => '''
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Small, non-secret settings (theme mode, onboarding flags). Tokens belong in
-/// `core/security/secure_storage.dart`.
-///
-/// Loaded before `runApp`, so every read is synchronous.
+/// Small, non-secret settings (theme mode, onboarding flags).
 class PreferencesService {
   PreferencesService._(this._prefs);
 
@@ -1003,8 +955,7 @@ final hasInternetProvider = StreamProvider<bool>((ref) {
 
   static const String _connectivityCubit = '''
 
-/// The connection as bloc state: `true` while online. `OfflineGate` provides
-/// it above the navigator. Starts online (fails open).
+/// The connection as bloc state: `true` while online.
 // ignore: prefer_file_naming_conventions
 class ConnectivityCubit extends Cubit<bool> {
   ConnectivityCubit(this._service) : super(true) {
@@ -1027,24 +978,16 @@ class ConnectivityCubit extends Cubit<bool> {
 
   static const String _interfaceClassHead =
       r'''/// Whether the device has a network connection, and what to do when it comes
-/// back. An interface is not a working internet, so requests still handle
-/// `NetworkException`.
+/// back.
 class ConnectivityService {
   final Connectivity _connectivity = Connectivity();
 ''';
 
   static const String _probeClassHead =
-      r'''/// Whether the API can be reached, and what to do when it can again.
-///
-/// An interface coming up is only the first check: the API then has to answer
-/// a HEAD, so wifi behind a captive portal reads as offline. Requests still
-/// handle `NetworkException`, since the connection can drop between the check
-/// and the call.
+      r'''/// Whether the API answers a HEAD, and what to do when it can again.
 class ConnectivityService {
   final Connectivity _connectivity = Connectivity();
 
-  /// Any response counts, even a 404 or a 500: the server answered. Only a
-  /// request that gets no response at all means offline.
   final Dio _probe = Dio(
     BaseOptions(
       connectTimeout: _probeTimeout,
@@ -1058,7 +1001,8 @@ class ConnectivityService {
 
   static const String _interfaceChecks = r'''
 
-  /// `true` while online: the current state, then each change (repeats dropped).
+  /// `true` while online: the current state, then each change (repeats
+  /// dropped).
   Stream<bool> get hasInternetStream => _states().distinct();
 
   Stream<bool> _states() async* {
@@ -1075,7 +1019,8 @@ class ConnectivityService {
 
   static const String _probeChecks = r'''
 
-  /// `true` while online: the current state, then each change (repeats dropped).
+  /// `true` while online: the current state, then each change (repeats
+  /// dropped).
   Stream<bool> get hasInternetStream => _states().distinct();
 
   Stream<bool> _states() async* {
@@ -1103,24 +1048,13 @@ class ConnectivityService {
   static const String _connectivityServiceTail = r'''
 
   /// Runs [action] each time the device comes back online — only on the way
-  /// back from offline, never on start. Sync what was saved while offline,
-  /// retry what failed.
-  ///
-  /// `main.dart` has the app-wide hook. A feature that owns its own sync can
-  /// subscribe too, and cancels the subscription when it goes away:
-  ///
-  /// ```dart
-  /// _reconnect = getIt<ConnectivityService>().onReconnect(_repo.flushQueue);
-  /// // in close() / dispose():
-  /// _reconnect.cancel();
-  /// ```
+  /// back from offline, never on start.
   StreamSubscription<bool> onReconnect(FutureOr<void> Function() action) {
     bool? previous;
     return hasInternetStream.listen((online) {
       final cameBack = previous == false && online;
       previous = online;
       if (!cameBack) return;
-      // The action's errors are its own, but a failed sync must not vanish.
       unawaited(
         Future.sync(action).catchError((Object error, StackTrace stackTrace) {
           _log.e('Reconnect task failed', error: error, stackTrace: stackTrace);
@@ -1142,30 +1076,8 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-/// The app moving between foreground and background, as streams any layer
-/// can listen to.
-///
-/// The case it exists for is revalidating on return. While the app is in the
-/// background, its state goes stale in ways it cannot see. A push is handled
-/// in an isolate of its own that cannot reach the app's blocs or notifiers,
-/// so a badge count or a list it should have refreshed is simply out of date.
-/// On Android the process usually survives, so there is no cold start to
-/// reload it either. Re-read when the app comes back:
-///
-/// ```dart
-/// // In a notifier's build():
-/// final sub = getIt<AppLifecycleService>()
-///     .resumed
-///     .where((away) => away > const Duration(seconds: 30))
-///     .listen((_) => ref.invalidateSelf());
-/// ref.onDispose(sub.cancel);
-///
-/// // In a bloc's constructor — cancel it in close():
-/// _resumed = lifecycle.resumed.listen((_) => add(const UnreadStarted()));
-/// ```
-///
-/// Registered as a lazy singleton in `config/di/core_module.dart`, so it
-/// starts observing the first time something reads it.
+/// The app moving between foreground and background, as streams any layer can
+/// listen to.
 class AppLifecycleService {
   AppLifecycleService() {
     _listener = AppLifecycleListener(onStateChange: _onStateChange);
@@ -1175,7 +1087,6 @@ class AppLifecycleService {
   final _changes = StreamController<AppLifecycleState>.broadcast();
   final _resumed = StreamController<Duration>.broadcast();
 
-  /// When the app last left the foreground, or null while it is in it.
   DateTime? _backgroundedAt;
 
   /// The state the binding last reported.
@@ -1202,7 +1113,7 @@ class AppLifecycleService {
     }
   }
 
-  /// Stops observing and closes both streams. The locator calls it.
+  /// Stops observing and closes both streams.
   void dispose() {
     _listener.dispose();
     _changes.close();
@@ -1223,23 +1134,12 @@ import 'package:flutter_edge_ai_litertlm/flutter_edge_ai_litertlm.dart';
 import 'edge_ai.dart';
 
 /// The on-device language model: Gemma 4 E2B in the LiteRT-LM format, run by
-/// flutter_edge_ai. Prompts and replies never leave the device.
-///
-/// The model is not in the app bundle: [install] downloads it (~2.6 GB) the
-/// first time, and it stays on the device across launches. Check
-/// [isInstalled] first to decide whether to show that download.
-///
-/// Android runs it from API 30 on arm64 devices only. On iOS a model this
-/// size needs the increased-memory-limit entitlement, and the Simulator runs
-/// it on the CPU.
+/// flutter_edge_ai.
 class LlmService {
-  /// The model to run. A catalog build is pinned to a Hugging Face commit and
-  /// checked against its size, so a changed upload never reaches users. For
-  /// more quality on newer phones, use `LiteRtLmModels.gemma4E4bIt.generic`.
+  /// The model to run.
   static final LiteRtLmVariant model = LiteRtLmModels.gemma4E2bIt.generic;
 
-  /// The context window, prompt and reply together. Gemma 4's half-precision
-  /// GPU path loses track of positions past 2048 tokens.
+  /// The context window, prompt and reply together.
   static const int maxTokens = 2048;
 
   InferenceModel? _model;
@@ -1250,11 +1150,7 @@ class LlmService {
     return FlutterEdgeAi.isModelInstalled(model.file.installFilename);
   }
 
-  /// Downloads the model, reporting 0–100 to [onProgress]. Returns at once
-  /// when it is already installed.
-  ///
-  /// Runs as an Android foreground service with a notification: a download
-  /// this size outlives the 9 minutes Android gives a background one.
+  /// Downloads the model, reporting 0–100 to [onProgress].
   Future<void> install({void Function(int percent)? onProgress}) async {
     await ensureEdgeAi();
     await FlutterEdgeAi.installModelFromCatalog(model, foreground: true)
@@ -1262,14 +1158,13 @@ class LlmService {
         .install();
   }
 
-  /// Starts a conversation. A chat keeps its own history, so open one per
-  /// conversation and close it when the screen goes away.
+  /// Starts a conversation.
   Future<InferenceChat> openChat() async {
     await ensureEdgeAi();
     final loaded = _model ??= await FlutterEdgeAi.getActiveModel(
       defaults: model.runtimeDefaults,
       maxTokens: maxTokens,
-      // Text only: the vision and audio encoders cost memory nothing uses.
+      // Text only: the vision and audio encoders cost memory.
       supportImage: false,
       supportAudio: false,
     );
@@ -1284,7 +1179,7 @@ class LlmService {
     }
   }
 
-  /// Frees the model's memory. The next [openChat] loads it again.
+  /// Frees the model's memory.
   Future<void> dispose() async {
     await _model?.close();
     _model = null;
@@ -1332,7 +1227,7 @@ enum DevicePermissionStatus {
   denied,
 
   /// Refused for good, or restricted by the device's owner: only the system
-  /// settings can grant it now. Offer [PermissionService.openSettings].
+  /// settings can grant it now.
   blocked;
 
   /// Whether the app may use the permission now.
@@ -1340,24 +1235,18 @@ enum DevicePermissionStatus {
 }
 
 /// Reads and requests runtime permissions.
-///
-/// It never opens the system settings on its own: a
-/// [DevicePermissionStatus.blocked] result goes back to the screen, which
-/// decides whether to explain and offer [openSettings].
 class PermissionService {
   /// Where [permission] stands, without asking.
   Future<DevicePermissionStatus> status(Permission permission) async =>
       _statusOf(await permission.status);
 
   /// Shows the system prompt for [permission] when it can still be asked, and
-  /// returns where it stands afterwards. A permission already granted or
-  /// blocked comes back as it is, with no prompt.
+  /// returns where it stands afterwards.
   Future<DevicePermissionStatus> request(Permission permission) async =>
       _statusOf(await permission.request());
 
   /// Opens this app's page in the system settings, where a blocked permission
-  /// is granted. It returns once the page is open, not when the user comes
-  /// back — read [status] again on resume.
+  /// is granted.
   Future<bool> openSettings() => openAppSettings();
 
   static DevicePermissionStatus _statusOf(PermissionStatus status) =>

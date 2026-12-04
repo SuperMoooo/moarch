@@ -471,7 +471,6 @@ void main() {
     test('opts out of the keyboard inset by default — the Scaffold has it', () {
       expect(output, contains('this.avoidKeyboard = false'));
       expect(output, contains('MediaQuery.viewInsetsOf(context).bottom'));
-      expect(output, contains('resizeToAvoidBottomInset'));
     });
 
     test('fills the viewport with something an Expanded can divide', () {

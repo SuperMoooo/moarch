@@ -18,11 +18,7 @@ import '../../config/di/injector.dart';
 import '../../core/services/connectivity_service.dart';
 import 'error_view.dart';
 
-/// Covers the app with [OfflineView] while there is no connection. The app
-/// stays mounted underneath, so nothing is lost.
-///
-/// Also provides [ConnectivityCubit], so any screen can watch it. For screens
-/// that work offline, drop the overlay and keep the provider.
+/// Covers the app with [OfflineView] while there is no connection.
 class OfflineGate extends StatelessWidget {
   /// Wraps [child], which is the app.
   const OfflineGate({required this.child, super.key});
@@ -37,7 +33,6 @@ class OfflineGate extends StatelessWidget {
       child: BlocBuilder<ConnectivityCubit, bool>(
         builder: (context, online) => Stack(
           children: [
-            // First and always there, so it keeps its state underneath.
             child,
             if (!online) const Positioned.fill(child: OfflineView()),
           ],
@@ -47,7 +42,7 @@ class OfflineGate extends StatelessWidget {
   }
 }
 
-/// The screen shown over the app while offline. Restyle it here.
+/// The screen shown over the app while offline.
 class OfflineView extends StatelessWidget {
   const OfflineView({super.key});
 
@@ -61,8 +56,7 @@ class OfflineView extends StatelessWidget {
           message:
               'Check your connection. The app picks up where you left off '
               'as soon as it is back.',
-          // Reads the connection again, for a change the platform was slow
-          // to report.
+          // The platform can be slow to report a change.
           onRetry: () => context.read<ConnectivityCubit>().recheck(),
         ),
       ),
@@ -90,9 +84,8 @@ ${SyncTemplates.syncStatusListener}
 $_syncBanner''';
 
   static const String _syncBanner = r'''
-/// How many changes have not reached the server yet, with a button to send
-/// them now. Takes no space while there are none. Put it where the user should
-/// know: above a list, under an app bar.
+/// How many changes have not reached the server yet, with a button to send them
+/// now.
 class SyncStatusBanner extends StatelessWidget {
   const SyncStatusBanner({super.key});
 

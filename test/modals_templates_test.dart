@@ -36,8 +36,6 @@ void main() {
         output,
         contains(
           'if (picked == null) return null;\n'
-          '    // The sheet is gone by here, so a handler is free to push or open\n'
-          '    // whatever it likes.\n'
           '    picked.onTap?.call();',
         ),
       );
@@ -99,7 +97,7 @@ void main() {
 
       final materialBuilder = output.substring(
         output.indexOf('Widget _buildMaterial(BuildContext context) {'),
-        output.indexOf('// ── Cupertino'),
+        output.indexOf('Widget _buildCupertino(BuildContext context) {'),
       );
       expect(materialBuilder, isNot(contains('showCancel')));
       expect(materialBuilder, isNot(contains('cancelLabel')));

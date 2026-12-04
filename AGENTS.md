@@ -375,6 +375,13 @@ when the generated code contains `$` and nothing needs substituting; use plain
 dollars meant to survive into the generated file. Conditional chunks are
 inline ternaries inside the string.
 
+Generated code keeps comments near zero: names, types, tests and the
+generated `docs/` carry the meaning. A comment in a template is one line,
+kept only for a fact a reader would otherwise break (a workaround for an
+outside bug with its link, a platform quirk, a regex's format), plus the
+`moarch:` anchors and TODOs with a condition. Every public class and member
+gets a one-line `///` doc comment, and nothing more.
+
 Tests mirror this: one `test/<thing>_test.dart` per template group or util,
 asserting against the generated source text.
 

@@ -20,26 +20,16 @@ abstract final class ApiClientTemplates {
   /// Returns `swagger_parser.yaml`, reading the API spec at [specPath].
   static String swaggerParserYaml({required String specPath}) =>
       '''
-# How `moarch api generate` builds the API client in lib/core/api/ from the
-# API spec. It runs `dart run swagger_parser`, which reads this file, then
-# build_runner. Everything under lib/core/api/ is rewritten on every run:
-# change the spec and regenerate, never edit the generated code.
-#
-# Every option: https://pub.dev/packages/swagger_parser
+# Read by `moarch api generate`, which rewrites lib/core/api/ on every run: never edit it.
 swagger_parser:
   schema_path: $specPath
   output_directory: ${ApiClientReader.directory}
   generation:
     root_api_class_name: ${ApiClientReader.rootClass}
-    # Plain Dio methods over the app's own Dio, so every call goes through
-    # its interceptors: the auth header, retries, request IDs.
+    # The app's own Dio, so every call goes through its interceptors.
     http_client: dio
-    # freezed models: ==, copyWith and toJson, like the app's other models.
     serializer: freezed
-    # Name each method after its verb and path (`getOrders`,
-    # `getOrdersByOrderId`) instead of the endpoint's operationId, so the
-    # names read the same whatever ids the backend generates. Set it to
-    # false to use the operationIds as written.
+    # Method names from verb and path (`getOrdersByOrderId`), not the backend's operationIds.
     use_path_for_method_names: true
 ''';
 
@@ -69,10 +59,6 @@ import '../../../../core/network/safe_api_call.dart';
 
 /// The `${tag.getter}` endpoints of the API spec, through the generated
 /// [${tag.clientClass}] (`lib/core/api/`).
-///
-/// Written once by `moarch create feature`. When the API spec gains an
-/// endpoint, `moarch api generate` names it: add its method here, the same
-/// way, and expose it through the repository when a screen needs it.
 class ${cls}RemoteDataSource {
   const ${cls}RemoteDataSource(this._client);
 

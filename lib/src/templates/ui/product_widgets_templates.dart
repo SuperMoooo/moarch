@@ -13,8 +13,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
 
-/// Holds the strokes of an [AppSignaturePad]: read [isEmpty], [clear] it,
-/// and [toPng] the signature for upload.
+/// Holds the strokes of an [AppSignaturePad]: read [isEmpty], [clear] it, and
+/// [toPng] the signature for upload.
 class AppSignatureController extends ChangeNotifier {
   final List<List<Offset>> _strokes = [];
   Size _size = Size.zero;
@@ -39,8 +39,8 @@ class AppSignatureController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The signature as a PNG with a transparent background, in [color],
-  /// at [pixelRatio] times the pad's size. Null while [isEmpty].
+  /// The signature as a PNG with a transparent background, in [color], at
+  /// [pixelRatio] times the pad's size.
   Future<Uint8List?> toPng({
     Color color = const Color(0xFF000000),
     double pixelRatio = 3,
@@ -60,12 +60,6 @@ class AppSignatureController extends ChangeNotifier {
 }
 
 /// A field to sign with a finger.
-///
-/// ```dart
-/// final signature = AppSignatureController();
-/// AppSignaturePad(controller: signature);
-/// final png = await signature.toPng();   // null while empty
-/// ```
 class AppSignaturePad extends StatelessWidget {
   const AppSignaturePad({
     super.key,
@@ -97,7 +91,6 @@ class AppSignaturePad extends StatelessWidget {
           builder: (context, constraints) {
             controller._size = constraints.biggest;
             return GestureDetector(
-              // Claims the drag before an enclosing scroll view does.
               onPanStart: (details) => controller._start(details.localPosition),
               onPanUpdate: (details) =>
                   controller._extend(details.localPosition),
@@ -180,11 +173,8 @@ class OnboardingPage {
   final IconData? icon;
 }
 
-/// Shows the onboarding pages until the user finishes them, then the app —
-/// and only the app on every launch after. Mounted in `MaterialApp.builder`.
-///
-/// The pages are [pages]: write the app's own. Reset it with
-/// `OnboardingGate.reset()` (a "Show the intro again" setting).
+/// Shows the onboarding pages until the user finishes them, then the app — and
+/// only the app on every launch after.
 class OnboardingGate extends StatefulWidget {
   const OnboardingGate({super.key, required this.child});
 

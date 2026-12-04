@@ -31,10 +31,6 @@ class CoreTemplates {
 
     const crashlyticsSink = r'''
 
-/// Mirrors records into Crashlytics as breadcrumbs.
-///
-/// Breadcrumbs only — reporting a caught error stays an explicit
-/// `FirebaseCrashlytics.instance.recordError(...)` at the call site.
 class _CrashlyticsOutput extends LogOutput {
   @override
   void output(OutputEvent event) {
@@ -47,10 +43,6 @@ class _CrashlyticsOutput extends LogOutput {
 
     const sentrySink = r'''
 
-/// Mirrors records into Sentry as breadcrumbs, the trail before an error.
-///
-/// Breadcrumbs only — errors are reported by AppException and the handlers
-/// in main.dart. Before SentryFlutter.init (or with no DSN) this does nothing.
 class _SentryOutput extends LogOutput {
   @override
   void output(OutputEvent event) {
@@ -99,11 +91,6 @@ class AppLogger {
   final String? _tag;
 
   /// A logger that stamps every record with `[name]`, so logs stay filterable.
-  ///
-  /// ```dart
-  /// final _log = appLogger.scoped('FCM');
-  /// _log.i('Token refreshed'); // [FCM] Token refreshed
-  /// ```
   AppLogger scoped(String name) => AppLogger._(name);
 
   /// The noisiest level — debug builds only.
@@ -138,7 +125,6 @@ class AppLogger {
 }
 
 final _logger = Logger(
-  // One line per record in release, for breadcrumbs and device logs.
   printer: kReleaseMode
       ? SimplePrinter(printTime: true, colors: false)
       : PrettyPrinter(
@@ -149,11 +135,9 @@ final _logger = Logger(
           dateTimeFormat: DateTimeFormat.onlyTimeAndSinceStart,
         ),
   output: MultiOutput(_sinks),
-  // Warnings and errors survive into release; use Level.off to silence it.
   level: kReleaseMode ? Level.warning : Level.trace,
 );
 
-/// Writes through `dart:developer`, for DevTools' Logging view.
 class _DeveloperOutput extends LogOutput {
   @override
   void output(OutputEvent event) {
@@ -166,7 +150,6 @@ class _DeveloperOutput extends LogOutput {
   }
 }
 
-/// Maps [Level] to package:logging's severity scale.
 const _developerLevels = <Level, int>{
   Level.trace: 300,
   Level.debug: 500,
@@ -176,7 +159,6 @@ const _developerLevels = <Level, int>{
   Level.fatal: 1200,
 };
 
-/// Redacts credentials; every sink runs this.
 final _sensitiveKeyPattern = RegExp(
   r'("?(?:password|newPassword|token|authorization|refreshToken|accessToken)"?\s*:\s*)'
   r'("[^"]*"|[^,}\]\n]+)',
@@ -228,14 +210,12 @@ extension ContextX on BuildContext {
 
 extension FormX on GlobalKey<FormState> {
   /// Runs every validator under the form: `if (_formKey.isValid) submit();`.
-  /// False when the form is not mounted.
   bool get isValid => currentState?.validate() ?? false;
 }
 
 extension TextEditingControllerX on TextEditingController {
-  /// The text without surrounding whitespace:
-  /// `login(email: _email.trimmed, password: _password.text)`. Leave passwords
-  /// untrimmed.
+  /// The text without surrounding whitespace: `login(email: _email.trimmed,
+  /// password: _password.text)`.
   String get trimmed => text.trim();
 
   /// [trimmed], or null when blank.
@@ -349,9 +329,9 @@ extension StringX on String {
       final c = int.tryParse(parts[2]);
 
       if (a != null && b != null && c != null) {
-        // c is year if > 31, assume d/M/yyyy
+        // c is the year when > 31: d/M/yyyy.
         if (c > 31) return DateTime(c, b, a);
-        // a is year if > 31, assume yyyy/M/d
+        // a is the year when > 31: yyyy/M/d.
         if (a > 31) return DateTime(a, b, c);
       }
     }
@@ -379,7 +359,6 @@ extension DateTimeX on DateTime {
   /// yyyy-MM-ddTHH:mm:ss.mmmZ, converted to UTC.
   String get formatedDateTimeToDatabase => toUtc().toIso8601String();
 
-  // yyyy-MM-dd
   String get formattedDateToDatabase =>
       "${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}";
 
@@ -477,15 +456,15 @@ extension NumX on num {
     return NumberFormat.simpleCurrency(name: code).format(this);
   }
 
-  /// Fixed decimals with locale grouping: `1234.5.formatDecimal()` -> '1,234.50'.
+  /// Fixed decimals with locale grouping: `1234.5.formatDecimal()` ->
+  /// '1,234.50'.
   String formatDecimal({int decimals = 2}) =>
       NumberFormat.decimalPatternDigits(decimalDigits: decimals).format(this);
 
   /// Short form for counters and charts: 1200 -> '1.2K'.
   String get formatCompact => NumberFormat.compact().format(this);
 
-  /// Formats as a percentage. Give it a ratio, not a number out of 100:
-  /// `0.42.formatPercent()` -> '42%'.
+  /// Formats as a percentage.
   String formatPercent({int decimals = 0}) =>
       '${(this * 100).toStringAsFixed(decimals)}%';
 }
@@ -495,7 +474,6 @@ extension NullableListX<T> on List<T>? {
   bool get isNotNullOrEmpty => !isNullOrEmpty;
 }
 
-// Accented characters and their plain equivalents, index for index.
 const _accented = 'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖòóôõöÙÚÛÜùúûüÑñÇç';
 const _unaccented = 'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuNnCc';
 ''';
@@ -509,8 +487,6 @@ const _unaccented = 'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuNnCc';
     final darkPalette = withDark
         ? r'''
 
-  // ── Palette (dark) ────────────────────────────────────────────────────────
-  // Counterparts of the tokens above; AppTheme.dark reads these.
   static const Color primaryDark = Color(0xFFFFFFFF);
   static const Color secondaryDark = Color(0xFFFFFFFF);
   static const Color tertiaryDark = Color(0xFFFFFFFF);
@@ -550,17 +526,7 @@ enum AppCorners {
 }
 
 abstract final class AppConstants {
-  // ── Brand palette — 60-30-10 ──────────────────────────────────────────────
-  // 60  surface: the scaffold, the large calm background.
-  // 30  surfaceContainer*, onSurfaceMuted, outline: cards, bars, inputs,
-  //     secondary text — the structure around the content.
-  // 10  primary: primary actions, selected and focused states, progress.
-  //     The only accent; secondary and tertiary are for charts and
-  //     illustrations, not for competing buttons.
-  // Contrast to check when you fill these in (WCAG AA):
-  //   onPrimary on primary, onSurface and onSurfaceMuted on surface and on
-  //   every surfaceContainer — 4.5:1. primary on surface — 4.5:1 (text
-  //   buttons, links). outline on surface — 3:1 (input and checkbox edges).
+  // WCAG AA: onPrimary on primary, onSurface/onSurfaceMuted on every surface and primary on surface 4.5:1; outline 3:1.
   static const Color primary = Color(0xFF000000);
   static const Color secondary = Color(0xFF000000);
   static const Color tertiary = Color(0xFF000000);
@@ -572,29 +538,23 @@ abstract final class AppConstants {
   static const Color outline = Color(0xFF000000);
   static const Color error = Color(0xFFba1a1a);
 
-  // What reads on top of each accent. Point them at a dark color when the
-  // accent is light (yellow, lime, cyan).
+  // Point these at a dark color when the accent is light (yellow, lime, cyan).
   static const Color onPrimary = surface;
   static const Color onSecondary = surface;
   static const Color onTertiary = surface;
 
-  // ── Surface layers ────────────────────────────────────────────────────────
   static const Color surfaceContainerLowest = Color(0xFF000000);
   static const Color surfaceContainerLow = Color(0xFF000000);
   static const Color surfaceContainerHighest = Color(0xFF000000);
 
-  // ── Status colors ─────────────────────────────────────────────────────────
-  // Outside the palette, so they survive a rebrand. Deep enough to pass
-  // 4.5:1 as text on white and on their own 12% tint (AppTag, AppBanner).
+  // Outside the palette, so they survive a rebrand.
   static const Color success = Color(0xFF2A6B2E);
   static const Color warning = Color(0xFF9A4A00);
   static const Color info = Color(0xFF0265A8);
 $darkPalette
-  // ── Type ──────────────────────────────────────────────────────────────────
-  // Null uses the platform default. Name a font declared in pubspec.yaml here.
+  // Null uses the platform default; name a font declared in pubspec.yaml.
   static const String? fontFamily = null;
 
-  // ── Avatar background fallbacks ───────────────────────────────────────────
   static const List<Color> avatarPalette = [
     Color(0xFFEF5350),
     Color(0xFFAB47BC),
@@ -608,7 +568,6 @@ $darkPalette
     Color(0xFF78909C),
   ];
 
-  // ── Spacing — 4pt grid ────────────────────────────────────────────────────
   static const double space4 = 4;
   static const double space8 = 8;
   static const double space12 = 12;
@@ -617,7 +576,6 @@ $darkPalette
   static const double space32 = 32;
   static const double space48 = 48;
 
-  // ── Padding helpers ───────────────────────────────────────────────────────
   static const padding4 = EdgeInsets.all(space4);
   static const padding12 = EdgeInsets.all(space12);
   static const padding16 = EdgeInsets.all(space16);
@@ -630,14 +588,11 @@ $darkPalette
     vertical: space12,
   );
 
-  // ── Icon sizes ────────────────────────────────────────────────────────────
   static const double iconSmall = 16;
   static const double iconMedium = 24;
   static const double iconLarge = 32;
 
-  // ── Text sizes — the TextTheme's scale (app_theme.dart) ───────────────────
-  // Prefer the theme's roles (`textTheme.bodyMedium`) over these; they are
-  // for the few places a size is computed rather than picked.
+  // Prefer the theme's roles (`textTheme.bodyMedium`): these are for computed sizes.
   static const double fontSize11 = 11; // labelSmall
   static const double fontSize12 = 12; // labelMedium / bodySmall
   static const double fontSize13 = 13; // calendar cells
@@ -646,21 +601,12 @@ $darkPalette
   static const double fontSize22 = 22; // titleLarge
   static const double fontSize28 = 28; // headlineMedium
 
-  // ── Touch targets — iOS HIG 44pt minimum, Material 48dp ───────────────────
   static const double touchTarget = 48;
 
-  // ── Corners ───────────────────────────────────────────────────────────────
-  /// How round the whole app is. Every radius below follows it — the kit,
-  /// the theme, the pills — so a square app is this one line:
-  ///
-  ///   static const AppCorners corners = AppCorners.square;
-  ///
-  /// True circles (avatars, radios, an icon button asked for as `circle`)
-  /// stay round. A single widget still overrides it with its `shape:`.
+  /// How round the whole app is.
   static const AppCorners corners = AppCorners.rounded;
 
-  /// Whether [corners] is square. What a widget whose default shape is a
-  /// circle (an icon button) reads to square off with the rest.
+  /// Whether [corners] is square.
   static const bool squareCorners = corners == AppCorners.square;
 
   static const double _cornerScale = corners == AppCorners.square
@@ -669,7 +615,6 @@ $darkPalette
       ? 0.5
       : 1.0;
 
-  // ── Border radius — Material medium = 12, iOS cards ≈ 10–13 ──────────────
   static const double radius4 = 4 * _cornerScale;
   static const double radius8 = 8 * _cornerScale;
   static const double radius12 =
@@ -685,12 +630,10 @@ $darkPalette
   static final borderRadius16 = BorderRadius.circular(radius16);
   static final borderRadiusFull = BorderRadius.circular(radiusFull);
 
-  // ── Animation durations ───────────────────────────────────────────────────
   static const Duration duration200 = Duration(milliseconds: 200);
   static const Duration duration300 = Duration(milliseconds: 300);
   static const Duration duration500 = Duration(milliseconds: 500);
 
-  // ── Motion curves ─────────────────────────────────────────────────────────
   static const Curve curveStandard = Curves.easeInOut;
   static const Curve curveEnter = Curves.easeOutCubic;
   static const Curve curveExit = Curves.easeInCubic;
@@ -806,8 +749,6 @@ $darkPalette
         : '''
 
 
-  // ── Services ──────────────────────────────────────────────────────────────
-  // Read by the services in `core/` that talk to the backend.
 ${[for (final MapEntry(:key, :value) in serviceEndpoints.entries) "  static const $key = '$value';"].join('\n')}''';
     final deviceToken = withDeviceToken
         ? '''
@@ -821,8 +762,6 @@ ${[for (final MapEntry(:key, :value) in serviceEndpoints.entries) "  static cons
         ? '''
 
 
-  // ── Auth ──────────────────────────────────────────────────────────────────
-  // Also used by `dio_client.dart` for its public (no token) routes.
   static const authLogin = '/auth/login';
   static const authRegister = '/auth/register';
   static const authRefresh = '/auth/refresh';
@@ -867,13 +806,10 @@ ${[for (final MapEntry(:key, :value) in serviceEndpoints.entries) "  static cons
 
     return '''
 abstract final class ApiConstants {
-  // BASE_URL comes from envied
   static const Duration connectTimeout = Duration(seconds: 30);
   static const Duration receiveTimeout = Duration(seconds: 30);$authEndpoints$configEndpoints$services
 
-  // ── Features ──────────────────────────────────────────────────────────────
-  // Every endpoint lives here. `moarch create feature` adds each new feature's
-  // path above this anchor — keep it:
+  // `moarch create feature` adds each feature's path above this anchor — keep it:
   $endpointsAnchor
 }
 ''';
@@ -951,7 +887,6 @@ import 'package:dio/dio.dart';
 
 import '../../core/errors/app_exception.dart';
 
-/// Whether [error] means the request never reached the server.
 bool _isOffline(DioException error) =>
     error.type == DioExceptionType.connectionError ||
     error.type == DioExceptionType.connectionTimeout ||
@@ -996,28 +931,6 @@ Future<T> safeApiCall<T>({
   /// Written whenever Dio is, alongside `safeApiCall` and `PagedList`.
   static String paginated() => r'''
 /// A page of [T] as the API returned it, and the key of the page after it.
-///
-/// [next] is what the backend pages by — a page number, an offset or a cursor
-/// — and null on the last page. Only the datasource reads it; everything above
-/// passes it back unopened, so switching an endpoint from pages to cursors
-/// touches the datasource alone:
-///
-/// ```dart
-/// Future<Paginated<OrderModel>> fetchOrders({Object? next}) => safeApiCall(
-///   apiCall: () async {
-///     final response = await _dio.get(
-///       ApiConstants.orders,
-///       queryParameters: {'cursor': next, 'limit': 20},
-///     );
-///     return Paginated.fromCursorJson(
-///       response.data as Map<String, dynamic>,
-///       (e) => OrderModel.fromJson(e! as Map<String, dynamic>),
-///     );
-///   },
-/// );
-/// ```
-///
-/// Edit the factories' default keys to match your envelope.
 class Paginated<T> {
   const Paginated({required this.items, this.next, this.total});
 
@@ -1029,8 +942,6 @@ class Paginated<T> {
   const Paginated.empty() : items = const [], next = null, total = 0;
 
   /// `{page, limit, total, data}` — [next] is the following page number.
-  ///
-  /// Ask for the first page with `next ?? 1`.
   factory Paginated.fromPageJson(
     Map<String, dynamic> json,
     T Function(Object? json) fromJsonT, {
@@ -1053,8 +964,6 @@ class Paginated<T> {
   }
 
   /// `{offset, limit, total, data}` — [next] is the following offset.
-  ///
-  /// Ask for the first page with `next ?? 0`.
   factory Paginated.fromOffsetJson(
     Map<String, dynamic> json,
     T Function(Object? json) fromJsonT, {
@@ -1075,9 +984,6 @@ class Paginated<T> {
   }
 
   /// `{data, next_cursor}` — [next] is the cursor the server sent.
-  ///
-  /// A missing, null or empty cursor is the last page. Ask for the first page
-  /// by leaving the cursor out.
   factory Paginated.fromCursorJson(
     Map<String, dynamic> json,
     T Function(Object? json) fromJsonT, {
@@ -1114,20 +1020,15 @@ class Paginated<T> {
       Paginated<R>(items: items.map(toItem).toList(), next: next, total: total);
 }
 
-/// The item list under a page's data key. A null or absent list is an empty
-/// page, not a cast failure.
 List<T> _itemsOf<T>(Object? raw, T Function(Object? json) fromJsonT) =>
     raw is List ? raw.map(fromJsonT).toList() : <T>[];
 
-/// Whether a page-number or offset API has more after [seen] items: the
-/// [total] when the backend sends one, otherwise a full page.
 bool _hasMore<T>(List<T> items, int? limit, int? total, {required int seen}) {
   if (items.isEmpty) return false;
   if (total != null) return seen < total;
   return limit == null || items.length >= limit;
 }
 
-/// Reads a count sent as a number, a numeric string, or not at all.
 int? _asInt(Object? value) => switch (value) {
   final int v => v,
   final num v => v.toInt(),
@@ -1143,12 +1044,6 @@ int? _asInt(Object? value) => switch (value) {
   /// the two files cannot drift.
   static const String pagedListState = r'''
 /// A list that loads in pages, as a notifier's or a bloc's state holds it.
-///
-/// The first page is loaded like any other screen data — the skeleton, the
-/// error screen and the empty state are `AppAsyncView` / `AppStatusView`'s.
-/// This tracks what comes after: the key of the next page, whether one
-/// exists, and whether loading it is running or has failed. `AppPagedList`
-/// draws those last two as the row at the end of the list.
 class PagedList<T> {
   const PagedList({
     this.items = const [],
@@ -1165,7 +1060,7 @@ class PagedList<T> {
   /// Every item loaded so far.
   final List<T> items;
 
-  /// The key to ask for the next page with. Only the datasource opens it.
+  /// The key to ask for the next page with.
   final Object? next;
 
   /// Whether a page exists after the last one loaded.
@@ -1174,7 +1069,7 @@ class PagedList<T> {
   /// Whether the next page is loading.
   final bool isLoadingMore;
 
-  /// Why the next page failed to load, or null. Loading again clears it.
+  /// Why the next page failed to load, or null.
   final String? error;
 
   bool get isEmpty => items.isEmpty;
@@ -1247,11 +1142,6 @@ import '../errors/app_exception.dart';
 
 /// Anything that comes back wrong arrives as an [AppException], the same as
 /// `safeApiCall`.
-///
-/// Unlike it, this one still asks about connectivity before the call. Keep
-/// that in mind if you turn on Firestore's offline persistence: the cache can
-/// answer a read with no network at all, and the check below would refuse it
-/// first. Drop the check for those calls, or pass `onNoInternet`.
 Future<T> safeFirebaseCall<T>({
   required Future<T> Function() call,
   FutureOr<T>? Function()? onNoInternet, // optional cache fallback
@@ -1269,7 +1159,6 @@ Future<T> safeFirebaseCall<T>({
   try {
     return await call();
   } on AppException {
-    // Already mapped by an inner call — re-wrapping it would bury the message.
     rethrow;$authCatch
   } on FirebaseException catch (e) {
     throw AppException.fromFirebaseError(e);
@@ -1279,9 +1168,6 @@ Future<T> safeFirebaseCall<T>({
 }
 
 /// The same mapping for a Firestore stream.
-///
-/// Connectivity is not checked here — Firestore serves its local cache while
-/// offline and catches up when the connection returns.
 Stream<T> safeFirebaseStream<T>(Stream<T> Function() stream) {
   return stream().handleError((Object error, StackTrace stackTrace) {
     if (error is AppException) throw error;
@@ -1306,36 +1192,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:json_annotation/json_annotation.dart';
 
 /// Keeps a `DateTime` field stored as a Firestore `Timestamp`.
-///
-/// Annotate the field on the model:
-///
-///   const factory OrderModel({
-///     @TimestampConverter() required DateTime placedAt,
-///     @NullableTimestampConverter() DateTime? shippedAt,
-///   }) = _OrderModel;
-///
-/// Why it matters: without it json_serializable writes the date as an ISO
-/// string. Firestore then sorts and ranges it as text, so `where('placedAt',
-/// isGreaterThan: ...)` compares character by character and an index on the
-/// field is useless. A `Timestamp` is a real point in time to the server.
-///
-/// **Everything comes back in UTC**, so keep your dates in UTC too —
-/// `DateTime.now().toUtc()`. `Timestamp.toDate()` hands back the device's
-/// local time, which means the same document reads as a different `DateTime`
-/// on two phones. That is not cosmetic: a freezed model compares dates with
-/// `==`, and `DateTime` counts its UTC flag as part of equality — so a state
-/// rebuilt from a fresh read would differ from the one already on screen for
-/// no reason a user could see. Call `.toLocal()` where you *display* a date.
 class TimestampConverter implements JsonConverter<DateTime, Object?> {
-  /// Creates the converter. `const` so it can be used as an annotation.
+  /// Creates the converter.
   const TimestampConverter();
 
   @override
   DateTime fromJson(Object? json) {
     if (json is Timestamp) return json.toDate().toUtc();
-    // Documents written by a seed script, an export or another SDK often hold
-    // the date as a string or as epoch millis. Reading those costs nothing and
-    // saves a migration.
+    // Seed scripts, exports and other SDKs often write the date as a string or as epoch millis.
     if (json is String) return DateTime.parse(json).toUtc();
     if (json is int) {
       return DateTime.fromMillisecondsSinceEpoch(json, isUtc: true);
@@ -1348,11 +1212,8 @@ class TimestampConverter implements JsonConverter<DateTime, Object?> {
 }
 
 /// [TimestampConverter] for a field that may be absent.
-///
-/// A separate class because a `JsonConverter<DateTime, …>` cannot be applied
-/// to a `DateTime?` field — the types have to line up.
 class NullableTimestampConverter implements JsonConverter<DateTime?, Object?> {
-  /// Creates the converter. `const` so it can be used as an annotation.
+  /// Creates the converter.
   const NullableTimestampConverter();
 
   @override
@@ -1385,10 +1246,6 @@ String newRequestId() => List.generate(
 ).join();
 
 /// Gives every call an ID, once.
-///
-/// Set only when absent: a retry (dio_smart_retry, the refresh-and-retry)
-/// resends the same options, so all its attempts share one ID, and a caller
-/// that chose an ID keeps it.
 class RequestIdInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -1397,8 +1254,8 @@ class RequestIdInterceptor extends Interceptor {
   }
 }
 
-/// The ID a failed call is known by: the server's answer when it sent one
-/// back, otherwise the one the app sent.
+/// The ID a failed call is known by: the server's answer when it sent one back,
+/// otherwise the one the app sent.
 String? requestIdOf(DioException error) {
   final answered = error.response?.headers.value(requestIdHeader);
   if (answered != null) return answered;
@@ -1426,7 +1283,6 @@ String? requestIdOf(DioException error) {
     final requestIdImport = withRequestId ? "\nimport 'request_id.dart';" : '';
     final requestIdInterceptor = withRequestId
         ? '''
-    // First, so every call has its ID before anything logs or retries it.
     ..interceptors.add(RequestIdInterceptor())'''
         : '';
     final sentryImport = withSentry
@@ -1435,14 +1291,12 @@ String? requestIdOf(DioException error) {
     final sentrySetup = withSentry
         ? '''
 
-  // Last, as sentry_dio asks: it wraps the adapter set above, so each call
-  // is a span and carries the trace headers the backend continues.
+  // Last, as sentry_dio asks: it wraps the adapter set above.
   dio.addSentry();'''
         : '';
 
     final publicEndpoints = withAuthFeature
         ? '''
-  // Routes that never get the Authorization header or a refresh retry.
   ApiConstants.authLogin,
   ApiConstants.authRegister,
   ApiConstants.authRefresh,
@@ -1458,8 +1312,6 @@ String? requestIdOf(DioException error) {
         ? r'''
 Dio buildDioClient(
   TokenStorage storage, {
-  // Trades the refresh token for a new session; throws an AppException when it
-  // cannot. A callback, since the auth repository is built on this client.
   required Future<void> Function() refreshSession,
 }) {'''
         : 'Dio buildDioClient(TokenStorage storage) {';
@@ -1480,14 +1332,12 @@ Dio buildDioClient(
             return handler.next(error);
           }
 
-          // Session expired: refresh, then retry once.
           try {
             await refreshSession();
           } on NetworkException {
             // Offline says nothing about the session: keep the tokens.
             return handler.next(error);
           } catch (_) {
-            // Refresh token gone or rejected: clear the session (back to login).
             await storage.clearSession();
             return handler.next(error);
           }
@@ -1571,8 +1421,6 @@ $refreshOnError
       RetryInterceptor(dio: dio, logPrint: (msg) => _log.d(msg.toString())),
     );
 
-  // Debug only, so release builds never serialise bodies. Credentials are
-  // redacted by app_logger.dart.
   if (kDebugMode) {
     dio.interceptors.add(
       LogInterceptor(

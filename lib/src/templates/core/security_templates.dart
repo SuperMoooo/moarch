@@ -26,7 +26,6 @@ class TokenStorage {
   static const accessTokenKey = 'access_token';
   static const refreshTokenKey = 'refresh_token';
 
-  /// Written by moarch before 9.3.0; only deleted now.
   static const _legacyUserIdKey = 'user_id';
 
   Future<String?> get accessToken => _storage.read(key: accessTokenKey);
@@ -69,7 +68,6 @@ class BiometricService {
 
   static const String _biometricServiceBody = r'''
 
-  // True when the device has a lock screen, biometrics enrolled or not.
   Future<bool> canAuthenticate() => _auth.isDeviceSupported();
 
   Future<bool> authenticate() {
@@ -88,7 +86,7 @@ class BiometricService {
 
   /// Runs local authentication; failures show a snackbar instead of throwing.
   Future<bool> verifyUserLocalAuth(BuildContext context) async {
-    // Resolved before any await — the prompt can outlive the calling widget.
+    // Resolved before any await: the prompt can outlive the calling widget.
     final messenger = ScaffoldMessenger.of(context);
 
     try {
@@ -100,7 +98,6 @@ class BiometricService {
       return true;
     } on LocalAuthException catch (e) {
       appLogger.e('LocalAuthException: ${e.code.name} - ${e.description}');
-      // No biometrics and no device PIN to fall back to.
       final message = e.code == LocalAuthExceptionCode.noCredentialsSet
           ? 'Device has no lock method configured'
           : e.description ?? 'Authentication error';
@@ -114,7 +111,6 @@ class BiometricService {
   }
 
   void _showFeedback(ScaffoldMessengerState messenger, String message) {
-    // The screen may have been popped while the prompt was up.
     if (!messenger.mounted) return;
     messenger.showSnackBar(SnackBar(content: Text(message)));
   }
@@ -171,7 +167,7 @@ class ValidationResult {
 
   final bool isValid;
 
-  /// Trimmed and normalised for its type. Untouched on failure.
+  /// Trimmed and normalised for its type.
   final String sanitizedValue;
 
   /// A message to show under the field, or null when [isValid].
@@ -183,8 +179,7 @@ class ValidationResult {
       : 'ValidationResult.invalid($error)';
 }
 
-/// The rule [InputType.password] is checked against. Set
-/// [ValidationService.passwordPolicy] once at startup to change it app-wide.
+/// The rule [InputType.password] is checked against.
 class PasswordPolicy {
   const PasswordPolicy({
     this.minLength = 6,
@@ -205,12 +200,11 @@ class PasswordPolicy {
   );
 }
 
-/// Validates and cleans user input. No SQL-keyword blocklist or HTML escaping
-/// on the way in; use [escapeHtml] where you build HTML.
+/// Validates and cleans user input.
 class ValidationService {
   const ValidationService._();
 
-  /// The rule [InputType.password] is measured against. Assign once at startup.
+  /// The rule [InputType.password] is measured against.
   static PasswordPolicy passwordPolicy = const PasswordPolicy();
 
   static final _emailRegex = RegExp(
@@ -228,7 +222,6 @@ class ValidationService {
   static final _nonDigits = RegExp(r'\D');
   static final _whitespace = RegExp(r'\s');
 
-  /// Stripped rather than rejected: they arrive by accidental paste.
   static final _controlChars = RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]');
 
   static final _markupPatterns = [
@@ -240,8 +233,8 @@ class ValidationService {
 
   static final _pathTraversalPatterns = [RegExp(r'\.\./|\.\.\\|%2e%2e')];
 
-  /// Checks [value] against the rule for [inputType]; returns the first failure.
-  /// An empty value passes (required is the form's call).
+  /// Checks [value] against the rule for [inputType]; returns the first
+  /// failure.
   static ValidationResult validate(
     String value, {
     required InputType inputType,
@@ -278,11 +271,9 @@ class ValidationService {
     return ValidationResult.valid(cleaned);
   }
 
-  /// Tidying only: a bad value still fails instead of being repaired.
   static String _clean(String value, InputType type, {required bool trim}) {
     final withoutControls = value.replaceAll(_controlChars, '');
 
-    // A password is opaque — trimming would measure the wrong string.
     if (type == InputType.password) return withoutControls;
 
     final cleaned = trim ? withoutControls.trim() : withoutControls;
@@ -295,7 +286,6 @@ class ValidationService {
     };
   }
 
-  /// The safety checks, each scoped to the type it applies to.
   static String? _unsafeReason(String value, InputType type) {
     if (type == InputType.filePath) {
       for (final pattern in _pathTraversalPatterns) {
@@ -305,7 +295,6 @@ class ValidationService {
       }
     }
 
-    // Markup matters for values that end up in a WebView or HTML mail.
     if (type == InputType.text) {
       for (final pattern in _markupPatterns) {
         if (pattern.hasMatch(value)) return 'Contains scripts or markup';
@@ -315,7 +304,6 @@ class ValidationService {
     return null;
   }
 
-  /// Whether the value is shaped like its type: the message, or null.
   static String? _shapeError(String value, InputType type) => switch (type) {
     InputType.email =>
       value.length <= 254 && _emailRegex.hasMatch(value)
@@ -343,7 +331,6 @@ class ValidationService {
     final uri = Uri.tryParse(value);
     if (uri == null || !uri.hasScheme) return 'Invalid URL';
 
-    // Scheme before host, so `javascript:` / `file:` is reported as such.
     if (uri.scheme != 'http' && uri.scheme != 'https') {
       return 'Only http and https links are allowed';
     }
@@ -390,7 +377,6 @@ class ValidationService {
     return luhnCheck(digits) ? null : 'Invalid card number';
   }
 
-  /// Accepts whatever the field's mask produced — `MM/YY`, `MMYY` or `MM/YYYY`.
   static String? _expiryError(String value) {
     final digits = value.replaceAll(_nonDigits, '');
     if (digits.length != 4 && digits.length != 6) return 'Invalid expiry date';
@@ -428,8 +414,7 @@ class ValidationService {
     return sum % 10 == 0;
   }
 
-  /// Escapes the five HTML-significant characters. Use where you build HTML,
-  /// not on the way into storage.
+  /// Escapes the five HTML-significant characters.
   static String escapeHtml(String text) => text
       .replaceAll('&', '&amp;')
       .replaceAll('<', '&lt;')
@@ -437,8 +422,7 @@ class ValidationService {
       .replaceAll('"', '&quot;')
       .replaceAll("'", '&#39;');
 
-  /// Validates a whole form, keyed like [inputs]. A key missing from [types]
-  /// is invalid.
+  /// Validates a whole form, keyed like [inputs].
   static Map<String, ValidationResult> validateMultiple(
     Map<String, String> inputs,
     Map<String, InputType> types, {

@@ -21,8 +21,7 @@ import 'package:flutter_edge_ai_litertlm/flutter_edge_ai_litertlm.dart';
 ${withSpeech ? "import 'package:flutter_edge_ai_speech/flutter_edge_ai_speech.dart';\n" : ''}
 Future<void>? _ready;
 
-/// Registers every on-device engine this app uses, once. Each service calls
-/// it before its first model call; later calls return the same future.
+/// Registers every on-device engine this app uses, once.
 Future<void> ensureEdgeAi() => _ready ??= FlutterEdgeAi.initialize(
   inferenceEngines: const [LiteRtLmEngine()],${withSearch ? '\n  embeddingBackends: const [LiteRtEmbeddingBackend()],' : ''}${withSpeech ? '\n  sttBackends: const [LiteRtSttBackend()],\n  ttsBackends: const [LiteRtTtsBackend()],' : ''}
 );
@@ -41,14 +40,8 @@ import 'package:record/record.dart';
 import 'edge_ai.dart';
 
 /// Speech to text and text to speech, both on the device.
-///
-/// [install] downloads the two models once. Then [startListening] and
-/// [stopListening] turn the microphone into text, and [speak] turns text
-/// into 16-bit PCM at the voice's sample rate — play it with an audio
-/// player that takes raw PCM.
 class VoiceService {
-  /// The recognizer: Whisper tiny, which hears up to 30 s at a time. Longer
-  /// audio is cut off, so stop listening before that.
+  /// The recognizer: Whisper tiny, which hears up to 30 s at a time.
   static final LiteRtSttVariant recognizer = LiteRtSpeechModels.whisperTiny.f32;
 
   /// The voice [speak] uses.
@@ -58,8 +51,7 @@ class VoiceService {
   final BytesBuilder _heard = BytesBuilder(copy: false);
   StreamSubscription<Uint8List>? _mic;
 
-  /// Downloads both models, reporting the recognizer's 0–100 to
-  /// [onProgress]. Returns at once for a model already installed.
+  /// Downloads both models, reporting the recognizer's 0–100 to [onProgress].
   Future<void> install({void Function(int percent)? onProgress}) async {
     await ensureEdgeAi();
     await FlutterEdgeAi.installStt()
@@ -69,7 +61,7 @@ class VoiceService {
     await FlutterEdgeAi.installTts().fromCatalog(voice).install();
   }
 
-  /// Starts recording. False when the microphone permission is refused.
+  /// Starts recording.
   Future<bool> startListening() async {
     if (!await _recorder.hasPermission()) return false;
     // What the recognizer takes: 16 kHz mono 16-bit PCM.
@@ -125,11 +117,8 @@ import 'package:path_provider/path_provider.dart';
 import 'edge_ai.dart';
 
 /// Search by meaning over the app's own text, on the device: [add] what the
-/// model should know, then [search] for the passages that answer a
-/// question and put them in the prompt.
-///
-/// Keep each passage under ~500 tokens: a longer one is refused, never
-/// truncated.
+/// model should know, then [search] for the passages that answer a question and
+/// put them in the prompt.
 class KnowledgeIndex {
   /// The embedding model: EmbeddingGemma 2, text only (270M).
   static final LiteRtEmbedderVariant embedder =
@@ -197,11 +186,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// The system share sheet.
-///
-/// On iPad the sheet is a popover and needs something to point at: pass the
-/// tapped widget's context as `origin`.
 class ShareService {
-  /// Shares [text] and [link]. True when the user picked a target.
+  /// Shares [text] and [link].
   Future<bool> share({
     String? text,
     Uri? link,
@@ -246,11 +232,6 @@ class ShareService {
 import 'package:in_app_review/in_app_review.dart';
 
 /// The store's own rating prompt, without leaving the app.
-///
-/// Ask after a moment that went well (an order placed, a goal reached),
-/// never on launch or after an error. The stores decide whether the prompt
-/// actually shows — iOS at most three times a year — so a call is a request,
-/// and nothing here needs to count them.
 class ReviewService {
   final InAppReview _review = InAppReview.instance;
 
@@ -259,8 +240,7 @@ class ReviewService {
     if (await _review.isAvailable()) await _review.requestReview();
   }
 
-  /// Opens the app's store page, for a "Rate us" button. [appStoreId] is
-  /// the numeric App Store id, which iOS needs.
+  /// Opens the app's store page, for a "Rate us" button.
   Future<void> openStoreListing({String? appStoreId}) =>
       _review.openStoreListing(appStoreId: appStoreId);
 }
@@ -271,9 +251,6 @@ class ReviewService {
 import 'package:geolocator/geolocator.dart';
 
 /// The device's position, asking for permission when it is needed.
-///
-/// Ask from a screen that says why (a "Use my location" button), not on
-/// launch: a refused request on iOS is not asked again.
 class LocationService {
   /// Where the device is now, or null without permission or with location
   /// services off.
@@ -284,8 +261,7 @@ class LocationService {
     );
   }
 
-  /// The position every time it moves [distanceFilter] metres. Check
-  /// [current] first: the stream does not ask for permission.
+  /// The position every time it moves [distanceFilter] metres.
   Stream<Position> watch({int distanceFilter = 10}) =>
       Geolocator.getPositionStream(
         locationSettings: LocationSettings(
@@ -325,10 +301,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 /// Barcodes and QR codes through the camera.
-///
-/// `final code = await getIt<ScannerService>().scan(context);` opens a
-/// full-screen scanner and returns the first code it reads, or null when
-/// the user goes back. The camera permission is asked by the scanner itself.
 class ScannerService {
   /// Opens the scanner; [title] is its app bar.
   Future<String?> scan(BuildContext context, {String title = 'Scan'}) =>
@@ -347,7 +319,7 @@ class _ScannerPage extends StatefulWidget {
 }
 
 class _ScannerPageState extends State<_ScannerPage> {
-  // The camera reports the same code many times a second; pop once.
+  // The camera reports the same code many times a second.
   bool _done = false;
 
   @override
@@ -372,10 +344,6 @@ import 'dart:io';
 import 'package:health/health.dart';
 
 /// Apple Health on iOS, Health Connect on Android.
-///
-/// Starts with step counts. Add a type to [types], and on Android its
-/// `android.permission.health.READ_…` permission to `AndroidManifest.xml`:
-/// Health Connect never offers a type the manifest does not declare.
 class HealthService {
   /// What [requestAccess] asks to read.
   static const types = [HealthDataType.STEPS];
@@ -385,9 +353,7 @@ class HealthService {
 
   Future<void> _configure() => _configured ??= _health.configure();
 
-  /// Whether health data can be read here. On Android 13 and lower that
-  /// takes the Health Connect app from Google Play; hide the integration
-  /// when this is false.
+  /// Whether health data can be read here.
   Future<bool> isAvailable() async {
     await _configure();
     if (!Platform.isAndroid) return true;
@@ -395,7 +361,7 @@ class HealthService {
     return status == HealthConnectSdkStatus.sdkAvailable;
   }
 
-  /// Asks to read [types]. Explain why first: iOS asks only once.
+  /// Asks to read [types].
   Future<bool> requestAccess() async {
     await _configure();
     return _health.requestAuthorization(types);
@@ -432,8 +398,6 @@ class HealthService {
         : '';
     final verify = withDio
         ? r'''
-  // The store's receipt goes to the backend, which asks the store whether it
-  // is genuine and records the entitlement. The app never decides that.
   Future<bool> _verify(PurchaseDetails purchase) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
@@ -468,11 +432,6 @@ import '../utils/app_logger.dart';
 final _log = appLogger.scoped('Purchases');
 
 /// App Store and Google Play purchases.
-///
-/// The store reports purchases on a stream that also replays the ones not
-/// finished last time, so resolve this from the locator early (in `main`)
-/// and [delivered] is where the app grants what was bought — only after the
-/// backend has verified it.
 class PurchaseService {
 $constructor  final InAppPurchase _store = InAppPurchase.instance;
   final _delivered = StreamController<PurchaseDetails>.broadcast();
@@ -481,20 +440,20 @@ $constructor  final InAppPurchase _store = InAppPurchase.instance;
   /// Purchases that passed verification: grant them here.
   Stream<PurchaseDetails> get delivered => _delivered.stream;
 
-  /// Starts listening to the store. The locator calls it on first use.
+  /// Starts listening to the store.
   void start() {
     _subscription ??= _store.purchaseStream.listen(_onPurchases);
   }
 
   /// The store's listing of [ids] (the ids in App Store Connect and Play
-  /// Console). Empty when the store cannot be reached.
+  /// Console).
   Future<List<ProductDetails>> products(Set<String> ids) async {
     if (!await _store.isAvailable()) return const [];
     final response = await _store.queryProductDetails(ids);
     return response.productDetails;
   }
 
-  /// Opens the store's purchase sheet. The result arrives on [delivered].
+  /// Opens the store's purchase sheet.
   Future<bool> buy(ProductDetails product, {bool consumable = false}) {
     final param = PurchaseParam(productDetails: product);
     return consumable
@@ -502,8 +461,7 @@ $constructor  final InAppPurchase _store = InAppPurchase.instance;
         : _store.buyNonConsumable(purchaseParam: param);
   }
 
-  /// Replays past non-consumable purchases and subscriptions on
-  /// [delivered]. Apple requires a visible "Restore purchases" button.
+  /// Replays past non-consumable purchases and subscriptions on [delivered].
   Future<void> restore() => _store.restorePurchases();
 
   Future<void> _onPurchases(List<PurchaseDetails> purchases) async {
@@ -518,7 +476,7 @@ $constructor  final InAppPurchase _store = InAppPurchase.instance;
         case PurchaseStatus.pending:
           break;
       }
-      // Unfinished purchases are refunded by Google after three days.
+      // Google refunds unfinished purchases after three days.
       if (purchase.pendingCompletePurchase) {
         await _store.completePurchase(purchase);
       }
@@ -554,14 +512,9 @@ import '../utils/app_logger.dart';
 final _log = appLogger.scoped('Realtime');
 
 /// One WebSocket to the backend, for chat, presence or live updates.
-///
-/// [connect] once (after sign-in, if the socket needs the session), listen
-/// to [messages], and [send] text — JSON is the usual shape. A dropped
-/// connection is retried with backoff until [close].
 class RealtimeService {
   RealtimeService({Uri? url}) : _url = url ?? _defaultUrl();
 
-  // BASE_URL with ws:// or wss:// and the realtime path.
   static Uri _defaultUrl() {
     final base = Uri.parse(AppEnv.baseUrl);
     return base.replace(
@@ -581,11 +534,10 @@ class RealtimeService {
   /// Every message the backend sends, as text.
   Stream<String> get messages => _messages.stream;
 
-  /// Opens the socket. Safe to call again after [close].
+  /// Opens the socket.
   Future<void> connect() async {
     _closed = false;
-    // TODO: pass the session token if the socket needs one — as a query
-    // parameter or a first message, since browsers cannot set headers.
+    // TODO: pass the session token as a query parameter or a first message: browsers cannot set socket headers.
     final channel = WebSocketChannel.connect(_url);
     _channel = channel;
     try {
@@ -608,7 +560,6 @@ class RealtimeService {
   /// Sends [message]; dropped while disconnected.
   void send(String message) => _channel?.sink.add(message);
 
-  // 1, 2, 4 … 30 s between attempts.
   void _reconnect() {
     if (_closed) return;
     _subscription?.cancel();
@@ -639,9 +590,7 @@ class RealtimeService {
       withFirestore ? _moderationFirestore : _moderationDio;
 
   static const _moderationHeader = r'''
-/// Why something was reported. The stores ask for a way to report
-/// objectionable content and abusive users; the review itself happens on
-/// the backend, which must act on reports in a timely way.
+/// Why something was reported.
 enum ReportReason { spam, harassment, hate, nudity, violence, other }
 ''';
 
@@ -655,10 +604,6 @@ $_moderationHeader$_moderationDioBody''';
 
   static const String _moderationDioBody = r'''
 /// Report and block, over the REST API.
-///
-/// Blocking hides the blocked user's content from this user, and must also
-/// stop them contacting this user: filter both on the backend, since the
-/// app only hides what it is sent.
 class ModerationService {
   ModerationService(this._dio);
 
@@ -732,10 +677,6 @@ $_moderationHeader$_moderationFirestoreBody''';
   static const String _moderationFirestoreBody = r'''
 /// Report and block, in Firestore: reports go to `reports`, and the users a
 /// user blocked to `users/{uid}/blocked/{blockedUid}`.
-///
-/// Lock both down in your security rules: anyone signed in may create a
-/// report but never read one, and only the owner may touch their `blocked`
-/// collection. Hide blocked users' content in the queries that read it.
 class ModerationService {
   ModerationService(this._firestore, this._auth);
 
@@ -814,21 +755,13 @@ import 'package:safe_device/safe_device.dart';
 import '../constants/api_constants.dart';
 
 /// Whether the app is running on a device and a build it can trust.
-///
-/// Two checks, for two jobs:
-/// - [isCompromised] is on-device and instant: root or jailbreak, or an
-///   emulator. A determined attacker can hide both, so treat it as a signal
-///   — warn, or turn off the riskiest actions — never as the only gate.
-/// - [attest] asks Google (Play Integrity) or Apple (App Attest) to vouch
-///   for the app and the device, and the backend checks the answer. Run it
-///   before the actions that move money or data, and let the backend refuse.
 class DeviceIntegrityService {
   DeviceIntegrityService(this._dio);
 
   final Dio _dio;
 
-  /// The Google Cloud project number linked to the app in Play Console
-  /// (Release → App integrity). Play Integrity needs it on Android.
+  /// The Google Cloud project number linked to the app in Play Console (Release
+  /// → App integrity).
   // TODO: your project number.
   static const int googleCloudProjectNumber = 0;
 
@@ -836,8 +769,8 @@ class DeviceIntegrityService {
   Future<bool> isCompromised() async =>
       await SafeDevice.isJailBroken || !await SafeDevice.isRealDevice;
 
-  /// Gets a one-time challenge from the backend, has the platform sign it,
-  /// and returns whether the backend accepted the token.
+  /// Gets a one-time challenge from the backend, has the platform sign it, and
+  /// returns whether the backend accepted the token.
   Future<bool> attest() async {
     final challenge = await _dio.get<Map<String, dynamic>>(
       ApiConstants.integrityChallenge,
@@ -865,10 +798,6 @@ import 'package:no_screenshot/no_screenshot.dart';
 
 /// Keeps what is on screen off screenshots, screen recordings and the
 /// app-switcher snapshot.
-///
-/// Call [protect] for the whole app in `main`, or in the `initState` of the
-/// screens that show balances, codes or health data and [release] in their
-/// `dispose`. On Android this is `FLAG_SECURE`: captures come out black.
 class ScreenSecurityService {
   final NoScreenshot _plugin = NoScreenshot.instance;
 
@@ -922,11 +851,8 @@ import 'dart:async';
 import '../services/app_lifecycle_service.dart';
 $biometricImport
 /// Locks the session again once the app was in the background longer than
-/// [timeout] — the banking-app rule that a phone left unlocked on a table
-/// does not stay signed in.
-///
-/// Listen to [lockRequired] at the top of the app (or in the router's
-/// redirect) and cover the app with the lock screen until the user unlocks.
+/// [timeout] — the banking-app rule that a phone left unlocked on a table does
+/// not stay signed in.
 class SessionLockService {
 $constructor
     _subscription = _lifecycle.resumed.listen((away) {
@@ -962,21 +888,13 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
-/// The server certificates the Dio client trusts, by the SHA-256
-/// fingerprint of their DER bytes. Empty pins nothing.
-///
-/// Pin at least two: the current certificate and the one that replaces it.
-/// A pin that no longer matches takes the whole app offline until an update
-/// ships, so pin the certificate you control and rotate on a schedule.
-///
-/// Read a fingerprint with:
-/// `openssl s_client -connect api.example.com:443 < /dev/null | openssl x509 -outform DER | openssl dgst -sha256`
+/// The server certificates the Dio client trusts, by the SHA-256 fingerprint of
+/// their DER bytes.
 abstract final class CertificatePins {
   // TODO: your fingerprints, lowercase hex without colons.
   static const Set<String> fingerprints = {};
 
-  /// Whether [certificate] is one of the pinned ones. Everything passes in
-  /// debug builds and while [fingerprints] is empty.
+  /// Whether [certificate] is one of the pinned ones.
   static bool allows(X509Certificate? certificate) {
     if (kDebugMode || fingerprints.isEmpty) return true;
     if (certificate == null) return false;

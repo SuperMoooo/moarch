@@ -346,10 +346,11 @@ per tag of the spec, and the payloads as freezed API models. The
   `data` or `list`; `isLoading` / `hasMore` for a `bool`; a verb for a
   function (`submitOrder`, not `handle`). No abbreviations, no `Manager` or
   `Helper`.
-- **Comment the why** wherever a reader would stop: a business rule, an
-  order that matters, an `await` that can outlive the screen, a workaround,
-  a platform quirk. Never a comment that repeats the code. Every public class
-  and method gets a one-line `///` doc comment.
+- **Comments near zero**: names, types, tests and `docs/` carry the
+  meaning. A comment is one line, kept only for a fact they cannot carry
+  that a reader would otherwise break: a workaround for an outside bug (with
+  its link), a platform quirk, a regex's format. Every public class and
+  method gets a one-line `///` doc comment.
 ''';
 
   static String _ui({

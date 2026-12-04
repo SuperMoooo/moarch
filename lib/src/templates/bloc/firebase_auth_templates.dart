@@ -35,11 +35,6 @@ class FirebaseAuthTemplates {
         ? r'''
 
   /// The profile document at `users/{uid}`.
-  ///
-  /// Add the rest of your profile fields to the constructor above. They are
-  /// stored snake_case (`createdAt` as `created_at`, via `build.yaml`); a key
-  /// that is not gets an `@JsonKey(name: …)`, and a DateTime an
-  /// `@TimestampConverter()`.
   factory AuthUserModel.fromJson(Map<String, dynamic> json) =>
       _$AuthUserModelFromJson(json);
 '''
@@ -52,10 +47,6 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'auth_user_model.freezed.dart';
 $jsonPart
 /// The signed-in user, as the app sees them and as Firestore holds them.
-///
-/// Equality comes from freezed and covers every field, so a session whose
-/// display name or photo has changed does not compare equal to the one before
-/// it — a state holder that drops an equal state would drop the change with it.
 @freezed
 abstract class AuthUserModel with _\$AuthUserModel {
   const factory AuthUserModel({
@@ -106,16 +97,13 @@ $firestoreMapping}
     final firestoreMethods = withFirestore
         ? r'''
 
-  // ── Profile document ──────────────────────────────────────────────────────
-  // Firebase Auth stores the credentials; anything else you know about a user
-  // goes here. Lock it down in your Firestore rules to
-  // `request.auth.uid == userId`.
+  // Lock profile documents down in your Firestore rules to `request.auth.uid == userId`.
 
   DocumentReference<Map<String, dynamic>> _profileRef(String id) =>
       _firestore.collection(usersCollection).doc(id);
 
-  /// `merge: true` so signing in again never blanks fields the profile has
-  /// but FirebaseAuth doesn't know about.
+  /// `merge: true` so signing in again never blanks fields the profile has but
+  /// FirebaseAuth doesn't know about.
   Future<void> saveProfile(AuthUserModel user) {
     return safeFirebaseCall<void>(
       call: () => _profileRef(user.id).set(
@@ -131,7 +119,6 @@ $firestoreMapping}
         final doc = await _profileRef(id).get();
         final data = doc.data();
         if (data == null) return null;
-        // The id is the document's name, not a field of its data.
         return AuthUserModel.fromJson({...data, 'id': doc.id});
       },
     );
@@ -151,14 +138,8 @@ $firestoreMapping}
         : withFirestore
         ? '''
 
-  // ── Push notifications ────────────────────────────────────────────────────
-
   /// Registers this device's FCM token on the user's profile document, so a
   /// backend function can target them.
-  ///
-  /// `arrayUnion` keeps one entry per device and ignores a token that is
-  /// already there, so calling this on every sign-in costs nothing. Clear the
-  /// stale ones from the send side: FCM reports the tokens it rejected.
   Future<void> saveDeviceToken({
     required String userId,
     required String token,
@@ -175,13 +156,7 @@ $firestoreMapping}
 '''
         : '''
 
-  // ── Push notifications ────────────────────────────────────────────────────
-
   /// Registers this device's FCM token against the signed-in user.
-  ///
-  /// This project has no database for it, so nothing is stored yet — point
-  /// this at wherever your devices live: an HTTPS callable, your own API, the
-  /// Realtime Database.
   Future<void> saveDeviceToken({
     required String userId,
     required String token,
@@ -200,10 +175,6 @@ import '../models/auth_user_model.dart';
 
 /// The **web** client id from Firebase console → Authentication → Sign-in
 /// method → Google → Web SDK configuration.
-///
-/// Android and iOS normally read their client id from google-services.json /
-/// GoogleService-Info.plist and this can stay null. Set it when sign-in comes
-/// back without an ID token, or when you target web or desktop.
 const String? kGoogleServerClientId = null;
 
 class AuthRemoteDataSource {
@@ -214,8 +185,8 @@ class AuthRemoteDataSource {
 $firestoreField
   bool _googleReady = false;
 
-  /// Fires on sign-in, sign-out, token refresh and account deletion — and
-  /// once at start-up with the session Firebase restored from disk.
+  /// Fires on sign-in, sign-out, token refresh and account deletion — and once
+  /// at start-up with the session Firebase restored from disk.
   Stream<AuthUserModel?> authStateChanges() => _auth.authStateChanges().map(
         (user) => user == null ? null : AuthUserModel.fromFirebaseUser(user),
       );
@@ -257,13 +228,9 @@ $firestoreField
           // updateDisplayName does not touch the cached user object.
           await user.reload();
         }
-        // The router holds the new user on the verify screen until the link
-        // in this email is followed. A failed send is not a failed sign-up:
-        // the verify screen sends it again.
         try {
           await user.sendEmailVerification();
         } on FirebaseAuthException {
-          // Resent from the verify screen.
         }
         return AuthUserModel.fromFirebaseUser(_auth.currentUser ?? user);
       },
@@ -276,9 +243,7 @@ $firestoreField
       call: () async {
         await _ensureGoogleInitialized();
 
-        // google_sign_in has no interactive call on the web: render its own
-        // button there (see the package's web documentation) and pass the
-        // credential you get back to _auth.signInWithCredential.
+        // google_sign_in has no interactive call on the web: render its own button there.
         if (!_googleSignIn.supportsAuthenticate()) {
           throw AppException.fromError(
             'Google sign-in needs the platform button on this target',
@@ -331,7 +296,6 @@ $firestoreField
     );
   }
 
-  /// What FirebaseAuth reports when the user closes a provider's sheet.
   static const _cancelCodes = {
     'canceled',
     'web-context-canceled',
@@ -366,9 +330,7 @@ $firestoreField
   Future<void> logout() {
     return safeFirebaseCall<void>(
       call: () async {
-        // Harmless when the session did not come from Google, and required
-        // when it did — otherwise the next sign-in reuses the same account
-        // without asking.
+        // Without it the next sign-in reuses the same Google account without asking.
         await _googleSignIn.signOut();
         await _auth.signOut();
       },
@@ -384,17 +346,13 @@ $firestoreField
         final linkedToGoogle = user.providerData.any(
           (provider) => provider.providerId == GoogleAuthProvider.PROVIDER_ID,
         );
-        // Revokes the grant as well as the session, so deleting the account
-        // really does undo the connection.
         if (linkedToGoogle) await _googleSignIn.disconnect();
 
         final linkedToApple = user.providerData.any(
           (provider) => provider.providerId == 'apple.com',
         );
         if (linkedToApple) {
-          // App Store review requires the Apple grant to be revoked with the
-          // account. Apple hands out the code for it only at sign-in, so ask
-          // once more — which also answers `requires-recent-login`.
+          // App Store review requires revoking the Apple grant, and Apple gives the code only at sign-in.
           final again = await user.reauthenticateWithProvider(
             AppleAuthProvider(),
           );
@@ -402,8 +360,6 @@ $firestoreField
           if (code != null) await _auth.revokeTokenWithAuthorizationCode(code);
         }
 
-        // Throws requires-recent-login when the session is old — the message
-        // tells the user to sign in again.
         await user.delete();
       },
     );
@@ -469,9 +425,8 @@ $firestoreMethods$deviceTokenMethod}
     final syncDeviceToken = withPushNotifications
         ? '''
 
-  /// Reads this device's FCM token and saves it against the signed-in user,
-  /// so a notification can be targeted at them. Safe to call repeatedly — the
-  /// token only changes when the install does.
+  /// Reads this device's FCM token and saves it against the signed-in user, so
+  /// a notification can be targeted at them.
   Future<void> syncDeviceToken() async {
     final id = await currentUserId();
     if (id == null) return;
@@ -482,8 +437,6 @@ $firestoreMethods$deviceTokenMethod}
     try {
       await _remote.saveDeviceToken(userId: id, token: deviceToken);
     } on AppException catch (e) {
-      // Best effort: the session is valid either way, this device just goes
-      // without push until the next sign-in or app start.
       appLogger.w('Device token not registered', error: e);
     }
   }
@@ -495,20 +448,19 @@ $firestoreMethods$deviceTokenMethod}
         : '';
 
     final saveProfileOnGoogle = withFirestore
-        ? '\n    // First Google sign-in — create the profile document.\n    await _remote.saveProfile(user);'
+        ? '\n    await _remote.saveProfile(user);'
         : '';
 
     final deleteProfile = withFirestore
         ? '''
-    // Deleted first: once the account is gone the rules that granted access
-    // to its own document no longer match.
+    // Deleted first: once the account is gone, the rules no longer grant its document.
     final id = await currentUserId();
     if (id != null) await _remote.deleteProfile(id);
 '''
         : '';
 
     final saveProfileOnApple = withFirestore
-        ? '\n    // First Apple sign-in — create the profile document.\n    await _remote.saveProfile(user);'
+        ? '\n    await _remote.saveProfile(user);'
         : '';
 
     return '''
@@ -521,10 +473,6 @@ class AuthRepository {
   final AuthRemoteDataSource _remote;$pushField$cacheField
 
   /// Emits the signed-in user, or null once they sign out.
-  ///
-  /// Firebase restores the persisted session asynchronously at start-up, so
-  /// this is what says whether the app opened signed in — `currentUser` can
-  /// still be null for a moment after launch.
   Stream<AuthUserModel?> authStateChanges() => _remote.authStateChanges();
 
   /// True when a session was restored for this device.
@@ -556,18 +504,12 @@ class AuthRepository {
   }
 
   /// Google sign-in, exchanged for a Firebase session.
-  ///
-  /// Throws an [AppException] of type `cancelled` when the user dismisses the
-  /// Google sheet — nothing failed, so there is nothing to report.
   Future<AuthUserModel> signInWithGoogle() async {
     final user = await _remote.signInWithGoogle();$saveProfileOnGoogle
     return user;
   }
 
   /// Sign in with Apple, exchanged for a Firebase session.
-  ///
-  /// Throws an [AppException] of type `cancelled` when the user dismisses the
-  /// Apple sheet — nothing failed, so there is nothing to report.
   Future<AuthUserModel> signInWithApple() async {
     final user = await _remote.signInWithApple();$saveProfileOnApple
     return user;
@@ -580,15 +522,14 @@ class AuthRepository {
   /// Sends the verification email again.
   Future<void> sendEmailVerification() => _remote.sendEmailVerification();
 
-  /// The signed-in user, read again — after a verification, or a profile
-  /// change made elsewhere.
+  /// The signed-in user, read again — after a verification, or a profile change
+  /// made elsewhere.
   Future<AuthUserModel?> reloadUser() => _remote.reloadUser();
 
   /// Ends the session — Google's too, when that is how the user signed in.
   $logout
 
-  /// Deletes the account. Firebase requires a recent sign-in for this and
-  /// reports `requires-recent-login` when the session is too old.
+  /// Deletes the account.
   Future<void> deleteAccount() async {
 $deleteProfile    await _remote.delete();$clearCacheOnDelete
   }
@@ -606,10 +547,6 @@ $syncDeviceToken
 import 'package:equatable/equatable.dart';
 
 /// Whether this app has a session, as a sealed family.
-///
-/// The router reads it: [AuthInitial] is what holds it on the splash route
-/// while Firebase restores the persisted session, so neither login nor home
-/// flashes first.
 sealed class AuthState extends Equatable {
   const AuthState();
 
@@ -617,7 +554,7 @@ sealed class AuthState extends Equatable {
   List<Object?> get props => const [];
 }
 
-/// Firebase has not reported yet. Nothing has been decided.
+/// Firebase has not reported yet.
 final class AuthInitial extends AuthState {
   const AuthInitial();
 }
@@ -642,8 +579,7 @@ final class AuthAuthenticated extends AuthState {
   final String? displayName;
   final String? photoUrl;
 
-  /// Whether the address is verified. The router holds the user on the
-  /// verify screen until it is; `AuthUserReloadRequested` picks it up.
+  /// Whether the address is verified.
   final bool emailVerified;
 
   @override
@@ -662,12 +598,6 @@ final class AuthUnauthenticated extends AuthState {
 }
 
 /// An attempt failed.
-///
-/// [userId] is what the failure did *not* change: null means the app is
-/// signed out and the login screen shows [message]; non-null means the
-/// session survived — a delete Firebase refused, a password reset that
-/// bounced — and the screen that asked for it shows [message] without the
-/// user being bounced to login.
 final class AuthFailure extends AuthState {
   /// Each failure gets its own [id], so a repeated error is still emitted.
   AuthFailure(this.message, {this.userId}) : id = ++_seq;
@@ -678,11 +608,11 @@ final class AuthFailure extends AuthState {
 
   final String message;
 
-  /// The still-signed-in user, or null when this failure left the app
-  /// signed out.
+  /// The still-signed-in user, or null when this failure left the app signed
+  /// out.
   final String? userId;
 
-  /// Whether the session outlived the failure. Read by the router redirect.
+  /// Whether the session outlived the failure.
   bool get authenticated => userId != null;
 
   @override
@@ -707,13 +637,12 @@ sealed class AuthEvent extends Equatable {
 }
 
 /// App start: wait for Firebase to restore the persisted session, then keep
-/// listening. Dispatched by the `BlocProvider` in main.dart, and nothing else.
+/// listening.
 final class AuthStarted extends AuthEvent {
   const AuthStarted();
 }
 
-/// Firebase reported a different user, or none. Private to the feature: the
-/// bloc adds it to itself from its subscription.
+/// Firebase reported a different user, or none.
 final class AuthUserChanged extends AuthEvent {
   const AuthUserChanged(this.user);
 
@@ -818,15 +747,13 @@ final class AuthAccountDeleted extends AuthEvent {
     final syncOnRestore = withPushNotifications
         ? '''
 
-    // Opened on a session Firebase restored — the FCM token can have changed
-    // since (reinstall, restore, token rotation), so register it again.
+    // The FCM token can change across a reinstall, a restore or a rotation.
     if (restored != null) unawaited(_repo.syncDeviceToken());
 '''
         : '';
 
     final syncAfterAuth = withPushNotifications
-        ? '\n      // Not awaited: registering the device must not hold up the UI.'
-              '\n      unawaited(_repo.syncDeviceToken());'
+        ? '\n      unawaited(_repo.syncDeviceToken());'
         : '';
 
     // Same call one level deeper, inside the try of the Google and Apple
@@ -846,7 +773,7 @@ import '../../data/repositories/auth_repository.dart';
 import 'auth_event.dart';
 import 'auth_state.dart';
 
-/// The session, as the whole app sees it. A singleton, unlike feature blocs.
+/// The session, as the whole app sees it.
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   AuthBloc(this._repo) : super(const AuthInitial()) {
     on<AuthStarted>(_onStarted);
@@ -866,18 +793,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   StreamSubscription<AuthUserModel?>? _subscription;
 
   Future<void> _onStarted(AuthStarted event, Emitter<AuthState> emit) async {
-    // Firebase restores the persisted session asynchronously, so the first
-    // event of authStateChanges — not currentUser — is what says whether this
-    // start is signed in. The router parks on a splash route until this
-    // leaves AuthInitial, and never flashes the wrong screen.
+    // Firebase restores the session asynchronously: the first authStateChanges event, not currentUser, says who is signed in.
     final changes = _repo.authStateChanges().asBroadcastStream();
     final restored = await changes.first;
 $syncOnRestore
     emit(_stateFrom(restored));
 
-    // Later events keep the state honest for the rest of the session: signed
-    // out on another device, token revoked, account deleted. Fed back in as
-    // events rather than emitted here — this handler is finished by then.
+    // Fed back in as events: this handler is finished by then.
     await _subscription?.cancel();
     _subscription = changes.listen((user) => add(AuthUserChanged(user)));
   }
@@ -898,7 +820,6 @@ $syncOnRestore
       );$syncAfterAuth
       emit(_stateFrom(user));
     } on AppException catch (e) {
-      // Still signed out, now with a reason the login screen can show.
       emit(AuthFailure(e.message));
     }
   }
@@ -930,8 +851,7 @@ $syncOnRestore
       final user = await _repo.signInWithGoogle();$syncAfterGoogle
       emit(_stateFrom(user));
     } on CancelledException {
-      // Dismissing the Google sheet is not a failure worth showing — put the
-      // state back exactly as it was and say nothing.
+      // Dismissing the Google sheet is not a failure.
       emit(current);
     } on AppException catch (e) {
       emit(AuthFailure(e.message));
@@ -948,7 +868,7 @@ $syncOnRestore
       final user = await _repo.signInWithApple();$syncAfterGoogle
       emit(_stateFrom(user));
     } on CancelledException {
-      // Dismissing the Apple sheet is not a failure worth showing.
+      // Dismissing the Apple sheet is not a failure.
       emit(current);
     } on AppException catch (e) {
       emit(AuthFailure(e.message));
@@ -959,8 +879,6 @@ $syncOnRestore
     AuthVerificationEmailRequested event,
     Emitter<AuthState> emit,
   ) async {
-    // The session does not change; only a failure is worth a state, and the
-    // screen confirms the send itself.
     final current = state;
     if (current is! AuthAuthenticated) return;
     try {
@@ -974,8 +892,7 @@ $syncOnRestore
     AuthUserReloadRequested event,
     Emitter<AuthState> emit,
   ) async {
-    // No AuthLoading, for the reason given in _onDeleteAccount. A verification
-    // done in the browser raises no auth event, so this is what reports it.
+    // A verification done in the browser raises no auth event.
     final current = state;
     if (current is! AuthAuthenticated) return;
     try {
@@ -989,16 +906,11 @@ $syncOnRestore
     AuthPasswordResetRequested event,
     Emitter<AuthState> emit,
   ) async {
-    // Sent from the login screen, so the session does not change either way.
-    // Only the failure is worth a state; the screen confirms the send itself.
     final current = state;
     try {
       await _repo.sendPasswordResetEmail(email: event.email);
     } on AppException catch (e) {
-      // Carrying the session through keeps a signed-in user signed in, and
-      // gives two identical failures in a row two distinct states — without
-      // it the second `emit` equals the first and bloc drops it, so a
-      // repeated typo in the email address would report nothing.
+      // Carrying the session makes two identical failures distinct states; bloc drops an equal emit.
       emit(AuthFailure(
         e.message,
         userId: current is AuthAuthenticated ? current.userId : null,
@@ -1010,7 +922,6 @@ $syncOnRestore
     AuthLogoutRequested event,
     Emitter<AuthState> emit,
   ) async {
-    // Logout always succeeds locally, so there is no failure branch to draw.
     await _repo.logout();
     emit(const AuthUnauthenticated());
   }
@@ -1022,15 +933,7 @@ $syncOnRestore
     final current = state;
     if (current is! AuthAuthenticated) return;
 
-    // No AuthLoading around this one, deliberately: the router keys on this
-    // state and would read a loading state as "not signed in", bouncing a
-    // user who still is. The screen showing the confirm dialog owns the
-    // spinner. A failure does get reported — carrying the userId, which is
-    // what tells the redirect the session is still good.
-    //
-    // Firebase refuses a delete on an old session with
-    // `requires-recent-login`, which is the common failure here, so this
-    // branch is worth drawing: it is how the screen knows to re-authenticate.
+    // No AuthLoading: the router would read it as signed out.
     try {
       await _repo.deleteAccount();
       emit(const AuthUnauthenticated());

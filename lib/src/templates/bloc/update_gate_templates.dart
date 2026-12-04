@@ -47,8 +47,6 @@ class UpdateGateTemplates {
   }
 
   static const _installedVersion = r'''
-/// The installed version, or null when the platform cannot say (lets the app
-/// through).
 Future<String?> _installedVersion() async {
   try {
     final info = await PackageInfo.fromPlatform();
@@ -63,20 +61,6 @@ Future<String?> _installedVersion() async {
 /// Watches the one `config/app_version` document, and emits the policy only
 /// while the installed version is below its minimum — null means the app may
 /// run.
-///
-/// Live, so raising the floor reaches apps that are already open. The rule
-/// for it has to allow **unauthenticated** reads, like the maintenance flag's:
-///
-/// ```
-/// match /config/app_version {
-///   allow read: if true;
-///   allow write: if false;   // console or admin SDK only
-/// }
-/// ```
-///
-/// A Cubit, not a Bloc: it holds one value and has no events. It lives beside
-/// the gate that owns it rather than in an `update_gate_cubit.dart` of its
-/// own — which is the naming rule waived below.
 // ignore: prefer_file_naming_conventions
 class UpdateGateCubit extends Cubit<UpdatePolicy?> {
   UpdateGateCubit(this._firestore) : super(null) {
@@ -101,8 +85,7 @@ class UpdateGateCubit extends Cubit<UpdatePolicy?> {
           data == null ? const UpdatePolicy.none() : UpdatePolicy.fromMap(data),
         );
       },
-      // Rules denied, offline, no such collection — every one of them leaves
-      // the app running. See [UpdateGate] on why this fails open.
+      // Fails open: see [UpdateGate].
       onError: (Object _) => _apply(installed, const UpdatePolicy.none()),
     );
   }
@@ -124,11 +107,8 @@ UpdateGateCubit _createUpdateGateCubit() =>
 ''';
 
   static const _dioCubit = r'''
-/// Fetches the version policy at launch and on every return to the
-/// foreground, emitting it only while the app is below the minimum.
-///
-/// The endpoint must work **without a token**: add
-/// `ApiConstants.configAppVersion` to `_kPublicEndpoints` in `dio_client.dart`.
+/// Fetches the version policy at launch and on every return to the foreground,
+/// emitting it only while the app is below the minimum.
 // ignore: prefer_file_naming_conventions
 class UpdateGateCubit extends Cubit<UpdatePolicy?> {
   UpdateGateCubit(this._dio) : super(null) {
@@ -172,18 +152,7 @@ UpdateGateCubit _createUpdateGateCubit() => UpdateGateCubit(getIt<Dio>());
 ''';
 
   static const _stubCubit = r'''
-/// Where the policy comes from. Point this at whatever your backend already
-/// has — a config endpoint, a document, Remote Config — and emit
-/// `policy.requiresUpdate(installed) ? policy : null` with the installed
-/// version from `_installedVersion()`. The gate needs no changes.
-///
-/// Re-read at least on `AppLifecycleListener(onResume:)`, so a floor raised
-/// while the app is open still closes the gate, and make the source readable
-/// **without a token**.
-///
-/// A Cubit, not a Bloc: it holds one value and has no events. It lives beside
-/// the gate that owns it rather than in an `update_gate_cubit.dart` of its
-/// own — which is the naming rule waived below.
+/// Where the policy comes from.
 // ignore: prefer_file_naming_conventions
 class UpdateGateCubit extends Cubit<UpdatePolicy?> {
   UpdateGateCubit() : super(null);
@@ -201,24 +170,6 @@ UpdateGateCubit _createUpdateGateCubit() => UpdateGateCubit();
   static const _gate = r'''
 /// Replaces the whole app while the installed version is below the backend's
 /// minimum.
-///
-/// Mount it in `MaterialApp.builder`, beside the maintenance gate if the
-/// project has one — `builder` wraps the Navigator, so nothing the router can
-/// push lands on top of it:
-///
-/// ```dart
-/// MaterialApp.router(
-///   builder: (context, child) => UpdateGate(child: child!),
-///   routerConfig: appRouter,
-/// )
-/// ```
-///
-/// It creates its own [UpdateGateCubit] and closes it with itself.
-///
-/// **It fails open.** The cubit starts at null — "may run" — and only leaves
-/// it on a policy it read and a version it parsed. Offline, endpoint down, a
-/// malformed version: the app runs normally. A fault in the check must not
-/// lock out every user at once.
 class UpdateGate extends StatelessWidget {
   /// Wraps [child], which is the app.
   const UpdateGate({required this.child, super.key});

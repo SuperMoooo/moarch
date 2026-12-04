@@ -21,9 +21,6 @@ class WorkflowTemplates {
     final apiClientCheck = withApiClient
         ? '''
 
-            # lib/core/api/ is generated from the API spec by
-            # `moarch api generate`. This compares it with what the spec
-            # generates now, without writing anything.
             - name: API client matches the API spec
               run: dart run swagger_parser --check
 '''
@@ -31,8 +28,7 @@ class WorkflowTemplates {
     final blocLint = stateManagement.isBloc
         ? '''
 
-            # The bloc rules in analysis_options.yaml are the bloc analysis
-            # server's, and `flutter analyze` above does not read them.
+            # `flutter analyze` does not read the bloc rules in analysis_options.yaml.
             - name: Bloc lint
               run: |
                   dart pub global activate bloc_tools
@@ -54,20 +50,7 @@ class WorkflowTemplates {
   static const String _blocLintAnchor = '{{bloc_lint}}';
 
   static const String _unifiedWorkflow = r'''
-# ── Unified Pipeline ──────────────────────────────────────────────────────────
-# Runs all jobs in order. Build only triggers if every check passes.
-#
-# Job order:
-#   1. unit              — format check, analyze, unit tests (no network)
-#   2. integration       — integration tests against the real API
-#   3. secrets           — scans for leaked secrets
-#   4. dependency-review — CVE + license check (pull requests only)
-#
-# Required GitHub secrets (Settings → Secrets and variables → Actions):
-#   BASE_URL — your API base URL e.g. https://api.yourapp.com
-#
-# A newer push to the same branch cancels the run still going for the old
-# one, so a burst of commits costs one run, not one per commit.
+# Needs the BASE_URL secret: your API base URL.
 
 name: CI
 
@@ -83,7 +66,6 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
-    # ── 1. Format, analyze, unit tests ───────────────────────────────────────────
     unit:
         runs-on: ubuntu-latest
         timeout-minutes: 20
@@ -120,9 +102,6 @@ jobs:
                     echo "No tests found in test/unit/ — skipping."
                   fi
 
-    # ── 2. Integration tests ─────────────────────────────────────────────────────
-    # Hits the real API — only runs if unit tests pass first.
-    # If your API is sometimes flaky, add: continue-on-error: true
     integration:
         runs-on: ubuntu-latest
         timeout-minutes: 20
@@ -155,7 +134,6 @@ jobs:
                   fi
               continue-on-error: true
 
-    # ── 3. Secrets scan ──────────────────────────────────────────────────────────
     secrets:
         runs-on: ubuntu-latest
         timeout-minutes: 10
@@ -201,9 +179,6 @@ jobs:
                   path: secrets-report.json
                   retention-days: 30
 
-    # ── 4. Dependency review ─────────────────────────────────────────────────────
-    # Only runs on pull requests — it compares the base with the head, and
-    # fails a PR that adds a dependency with a known high-severity CVE.
     dependency-review:
         runs-on: ubuntu-latest
         timeout-minutes: 10
@@ -252,24 +227,7 @@ jobs:
         : '';
 
     const head = r'''
-# Builds a signed IPA on a GitHub macOS runner, on demand
-# (Actions → Build IOS IPA → Run workflow).
-#
-# Secrets — docs/STEPS_FOR_WORKFLOW.md produces each one:
-#   BASE_URL                         the API the build talks to
-#   IOS_P12_BASE64                   base64 of your .p12 (certificate + key)
-#   IOS_P12_PASSWORD                 the password you set exporting it
-#   IOS_PROVISIONING_PROFILE_BASE64  base64 of your .mobileprovision
-#   IOS_TEAM_ID                      your Apple Developer Team ID
-# For TestFlight (export method app-store), also:
-#   APP_STORE_CONNECT_KEY_ID         the App Store Connect API key's id
-#   APP_STORE_CONNECT_ISSUER_ID      its issuer id
-#   APP_STORE_CONNECT_KEY_BASE64     base64 of its AuthKey_<id>.p8
-#
-# The certificate and the profile must match the export method you pick:
-#   development — an Apple Development certificate + a development profile
-#   ad-hoc      — an Apple Distribution certificate + an ad hoc profile
-#   app-store   — an Apple Distribution certificate + an App Store profile
+# Builds a signed IPA on demand; docs/STEPS_FOR_WORKFLOW.md lists and produces its secrets.
 
 name: Build IOS IPA
 
@@ -287,9 +245,6 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
-    # ── 1. Check for Apple credentials ──────────────────────────────────────────
-    # On a Linux runner, so a fork or a fresh clone without the secrets skips
-    # the build without paying for a macOS one.
     check-ios-secrets:
         runs-on: ubuntu-latest
         outputs:
@@ -316,8 +271,6 @@ jobs:
                     echo "has_app_store_key=false" >> "$GITHUB_OUTPUT"
                   fi
 
-    # ── 2. Build iOS ─────────────────────────────────────────────────────────────
-    # The macOS runner is the only "Mac" involved, and GitHub provides it.
     build-ios:
         runs-on: macos-latest
         timeout-minutes: 45
@@ -325,9 +278,7 @@ jobs:
         if: needs.check-ios-secrets.outputs.has_secrets == 'true'
         steps:
             - uses: actions/checkout@v7
-            # App Store Connect refuses an upload not built with Xcode 26 and
-            # the iOS 26 SDK (since April 28, 2026); the runner image's
-            # default Xcode is not promised to be that, so pick it.
+            # App Store Connect requires Xcode 26 (since April 28, 2026), which the runner's default may not be.
             - uses: maxim-lobanov/setup-xcode@v1
               with:
                   xcode-version: latest-stable
@@ -380,12 +331,7 @@ jobs:
 
 ''';
 
-    const mid =
-        r'''            # Writes Generated.xcconfig (obfuscation, and the version and
-            # build number from pubspec.yaml — raise them with
-            # `moarch release bump`) and installs the pods, without
-            # compiling. The archive below is the one build.
-            - name: Configure the Xcode project
+    const mid = r'''            - name: Configure the Xcode project
               run: |
                   flutter build ios --config-only --release \
                     --obfuscate --split-debug-info=${{ github.workspace }}/build/debug-info/ios
@@ -448,8 +394,7 @@ jobs:
                   path: ios/build/ipa/*.ipa
                   retention-days: 30
 
-            # The symbols for this exact build: without them its crash stack
-            # traces stay unreadable, and they cannot be regenerated later.
+            # Without this build's symbols its crash traces stay unreadable, and they cannot be made later.
             - name: Upload debug symbols
               uses: actions/upload-artifact@v7
               with:
@@ -486,14 +431,8 @@ jobs:
   }
 
   /// Returns the supply chain analysis (reporting) workflow.
-  /// Non-blocking: SBOM + license report, scheduled weekly and on release tags.
   static String csaWorkflow() => r'''
-# ── Supply Chain Analysis (Reporting) ─────────────────────────────────────────
-# Non-blocking compliance artifacts: SBOM + license report.
-# Runs on release tags and by hand — never on a schedule, so a repository
-# nobody touched for a week does not fail on its own and email you about it.
-# It does not gate merges or builds; CVE checks on pull requests live in
-# unified_workflow.yml (dependency-review).
+# Non-blocking SBOM and license report, on release tags and by hand; CVE checks live in unified_workflow.yml.
 
 name: CSA
 

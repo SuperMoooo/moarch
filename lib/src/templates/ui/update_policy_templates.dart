@@ -10,22 +10,6 @@ abstract final class UpdatePolicyTemplates {
   static const policy = r'''
 
 /// What the backend says about the oldest version it still supports.
-///
-/// Shared keys apply everywhere; a platform object overrides them for that
-/// platform, since a store review can put one platform a release behind:
-///
-/// ```json
-/// {
-///   "min_version": "2.4.0",
-///   "title": "Time to update",
-///   "message": "This version is no longer supported.",
-///   "android": { "store_url": "https://play.google.com/store/apps/details?id=com.example.app" },
-///   "ios": { "min_version": "2.3.0", "store_url": "https://apps.apple.com/app/id0000000000" }
-/// }
-/// ```
-///
-/// The copy lives on the backend for the same reason the maintenance message
-/// does: whoever raises the floor can say why without waiting for a release.
 @immutable
 class UpdatePolicy {
   const UpdatePolicy({
@@ -35,7 +19,7 @@ class UpdatePolicy {
     this.message,
   });
 
-  /// No minimum. Also what an unreadable policy resolves to.
+  /// No minimum.
   const UpdatePolicy.none()
     : minVersion = null,
       storeUrl = null,
@@ -62,7 +46,6 @@ class UpdatePolicy {
     );
   }
 
-  /// The value as text, or null if it is missing, not a string, or blank.
   static String? _text(Object? value) {
     if (value is! String) return null;
     final trimmed = value.trim();
@@ -81,8 +64,7 @@ class UpdatePolicy {
   /// Body text on the blocking screen, or null for the default.
   final String? message;
 
-  /// Whether [installed] is older than [minVersion]. False when either is not a
-  /// version.
+  /// Whether [installed] is older than [minVersion].
   bool requiresUpdate(String installed) {
     final minimum = minVersion;
     if (minimum == null) return false;
@@ -92,8 +74,7 @@ class UpdatePolicy {
 }
 
 /// Compares two `major.minor.patch` versions (negative when [a] is older), or
-/// null when either is not one. Build numbers and pre-release tags are
-/// ignored; `2.4` equals `2.4.0`.
+/// null when either is not one.
 int? compareVersions(String a, String b) {
   List<int>? parse(String version) {
     final core = version.trim().split(RegExp('[+-]')).first;
@@ -133,7 +114,6 @@ class UpdateRequiredView extends StatelessWidget {
   Future<void> _openStore() async {
     final uri = Uri.tryParse(policy.storeUrl ?? '');
     if (uri == null) return;
-    // Out of the app: the store has to be in front for the update to start.
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 

@@ -225,7 +225,6 @@ void main() {
         source,
         contains(
           '    try {\n'
-          "      // Signed out: nothing to send on anyone's behalf.\n"
           '      if (await tokens.refreshToken == null) return true;',
         ),
       );
@@ -276,7 +275,6 @@ void main() {
           source,
           contains(r"SyncRequest.delete('${ApiConstants.order}/$id')"),
         );
-        expect(source, contains('  }\n\n  // Writes are described'));
       }
     });
 
@@ -366,8 +364,6 @@ void main() {
         synced,
         contains(
           '      final items = await _remote.fetchAll();\n'
-          '      // Unsent writes show only through the cache: keep it until the sync\n'
-          '      // has sent them, then refetches.\n'
           '      if (await _sync.hasPending(OrderLocalDataSource.collection)) {\n'
           '        return await _local.readAll();\n'
           '      }\n'

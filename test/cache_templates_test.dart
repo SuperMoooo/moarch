@@ -427,7 +427,6 @@ void main() {
           source,
           contains(
             'Future<UserModel> _startSession(AuthTokensModel tokens) async {\n'
-            '    // Whoever was signed in before, their cached data goes.\n'
             '    await _cache.clearAll();\n'
             '    await _tokens.saveSession(',
           ),

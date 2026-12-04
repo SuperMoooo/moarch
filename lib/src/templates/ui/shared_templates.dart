@@ -74,9 +74,7 @@ class AppAvatar extends StatelessWidget {
         ? ClipRRect(borderRadius: AppConstants.borderRadius12, child: image)
         : ClipOval(child: image);
 
-    // The person is the name; the picture and the initial that stands in for
-    // it are two ways of drawing it. Without this a screen reader announces a
-    // lone "M" — the fallback letter — and nothing else.
+    // Without this a screen reader announces only the fallback letter.
     return Semantics(
       image: true,
       label: name?.trim().isNotEmpty ?? false ? name!.trim() : null,
@@ -97,10 +95,7 @@ class AppAvatar extends StatelessWidget {
       child: Text(
         _initial(),
         style: TextStyle(
-          // The palette holds light and dark colors alike, so the initial
-          // takes whichever of black / white has more contrast on this one.
-          // 0.179 is where the two cross; Flutter's brightness estimate puts
-          // white on oranges and teals that black reads far better on.
+          // 0.179 is where black and white contrast cross; Flutter's brightness estimate puts white where black reads better.
           color: background.computeLuminance() > 0.179
               ? Colors.black
               : Colors.white,
@@ -160,9 +155,7 @@ class AppImage extends StatelessWidget {
   final BoxFit fit;
   final String placeholderAsset;
 
-  /// What a screen reader announces in place of the picture. Leave it null
-  /// for a decorative image — one whose meaning is already in the text beside
-  /// it — and it is skipped rather than described as an unnamed graphic.
+  /// What a screen reader announces in place of the picture.
   final String? semanticLabel;
 
   @override
@@ -192,8 +185,6 @@ class AppImage extends StatelessWidget {
       AppImageShape.rectangle => image,
     };
 
-    // Either the image is worth a description or it is decoration. Both beat
-    // the middle ground, where a screen reader stops on an unnamed graphic.
     if (semanticLabel == null) return ExcludeSemantics(child: clipped);
 
     return Semantics(
@@ -220,9 +211,6 @@ class AppImage extends StatelessWidget {
     return _fallback();
   }
 
-  /// Last resort. The placeholder asset has to be declared in pubspec.yaml to
-  /// exist at all, so it gets an errorBuilder of its own — a missing
-  /// placeholder should degrade to a neutral box, never throw.
   Widget _fallback() => Image.asset(
         placeholderAsset,
         fit: fit,
@@ -305,25 +293,12 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
 /// Role of [AppButton]; every color it paints derives from it.
-///
-/// - [primary]: the screen's main action — the only one wearing the accent.
-/// - [secondary]: a supporting action — a tonal neutral fill.
-/// - [tertiary]: a minor action — a neutral outline, no fill.
-/// - [danger]: a destructive action — the error color.
-///
-/// One primary button per screen keeps the accent meaning "do this".
 enum AppButtonVariant { primary, secondary, tertiary, danger }
 
 /// Fill treatment of [AppButton].
-///
-/// - [filled]: solid variant background, contrasting label.
-/// - [outlined]: transparent background, variant-colored border + label.
-/// - [ghost]: transparent background, no border, variant-colored label.
 enum AppButtonType { filled, outlined, ghost }
 
-/// Corner shape of [AppButton]. [rounded] and [pill] follow
-/// `AppConstants.corners`, so in a square app they are square too; [square]
-/// is square in any app.
+/// Corner shape of [AppButton].
 enum AppButtonShape { square, rounded, pill }
 
 enum AppButtonSize { large, medium, small }
@@ -355,7 +330,7 @@ $classDeclaration
   final AppButtonVariant variant;
   final String label;
 
-  /// Tap handler. Null disables the button, same as [isDisabled].
+  /// Tap handler; null disables the button.
   final VoidCallback? onPressed;
 
   /// Replaces the label with a spinner and ignores taps, keeping the button's
@@ -375,9 +350,6 @@ $classDeclaration
   /// A line centered above the button, e.g. what the action costs.
   final String? hint;$requireAuthField
 
-  // Labels come from the theme's type scale, so a button never brings a size
-  // of its own. [height] is a minimum: a large system text size grows the
-  // button instead of clipping its label.
   _ButtonSizeConfig _getSizeConfig(TextTheme textTheme) => switch (size) {
     AppButtonSize.small => (
       height: AppConstants.touchTarget,
@@ -399,13 +371,9 @@ $classDeclaration
     ),
   };
 
-  /// Only [AppButtonVariant.primary] and [AppButtonVariant.danger] carry a
-  /// color of their own; the other two are neutral, so a screen has one
-  /// accent rather than three competing ones.
   bool get _isAccented =>
       variant == AppButtonVariant.primary || variant == AppButtonVariant.danger;
 
-  /// The variant's color and the color that reads on top of it.
   (Color, Color) _colorsOf(ThemeData theme) => switch (variant) {
     AppButtonVariant.primary => (
       theme.colorScheme.primary,
@@ -427,14 +395,11 @@ $classDeclaration
     final sizeConfig = _getSizeConfig(theme.textTheme);
     final (accent, onAccent) = _colorsOf(theme);
 
-    // A filled secondary is tonal (a container fill) and a filled tertiary an
-    // outline, so neither competes with the primary's accent.
     final effectiveType =
         variant == AppButtonVariant.tertiary && type == AppButtonType.filled
         ? AppButtonType.outlined
         : type;
 
-    // Variant chooses the color; type only decides how that color is applied.
     final (backgroundColor, foregroundColor) = switch (effectiveType) {
       AppButtonType.filled when !_isAccented => (
         theme.colorScheme.surfaceContainerHighest,
@@ -445,11 +410,8 @@ $classDeclaration
       AppButtonType.ghost => (Colors.transparent, accent),
     };
 
-    // A neutral outline is the theme's control edge; an accented one keeps
-    // its color.
     final borderColor = _isAccented ? accent : theme.colorScheme.outline;
 
-    // Faded, so a disabled button still reads as its variant.
     final (disabledBackground, disabledForeground) = switch (effectiveType) {
       AppButtonType.filled when !_isAccented => (
         backgroundColor.withValues(alpha: 0.5),
@@ -465,7 +427,6 @@ $classDeclaration
       ),
     };
 
-    // Loading keeps full color; only disabled fades.
     final showsBusy = isLoading && !isDisabled && onPressed != null;
 
     final button = SizedBox(
@@ -502,7 +463,6 @@ $classDeclaration
                 child: CircularProgressIndicator(
                   strokeWidth: 2.5,
                   color: foregroundColor,
-                  // Keeps the label in the semantics tree while the spinner shows.
                   semanticsLabel: label,
                 ),
               )
@@ -517,8 +477,6 @@ $classDeclaration
                     ),
                     const SizedBox(width: AppConstants.space4),
                   ],
-                  // Flexible + ellipsis so a label longer than an explicit
-                  // [width] truncates instead of overflowing the button.
                   Flexible(
                     child: Text(
                       label,
@@ -545,11 +503,9 @@ $classDeclaration
 
     if (hint == null) return button;
 
-    // Merged so the hint is read as part of the button.
     return MergeSemantics(
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        // Centered, not stretched, so an explicit [width] is kept.
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Padding(
@@ -578,20 +534,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
-/// Color role of [AppLeadingIcon]. Mirrors [AppButtonVariant] so a leading
-/// icon, a button and an input all speak the same color vocabulary.
+/// Color role of [AppLeadingIcon].
 enum AppLeadingIconVariant { primary, secondary, tertiary, danger }
 
 /// Fill treatment of [AppLeadingIcon].
-///
-/// - [filled]: solid variant background, contrasting icon.
-/// - [tonal]: soft variant-tinted background, variant-colored icon.
-/// - [outlined]: transparent background, variant-colored border + icon.
-/// - [plain]: no container, just the variant-colored icon.
 enum AppLeadingIconType { filled, tonal, outlined, plain }
 
-/// Corner shape of the container. [rounded] follows `AppConstants.corners`;
-/// [circle] stays a circle in any app.
+/// Corner shape of the container.
 enum AppLeadingIconShape { square, rounded, circle }
 
 enum AppLeadingIconSize { small, medium, large }
@@ -599,7 +548,7 @@ enum AppLeadingIconSize { small, medium, large }
 typedef _LeadingIconSizeConfig = ({double container, double icon});
 
 /// A colored, rounded box with one centered icon: a leading visual for tiles,
-/// cards and dialogs. Not tappable.
+/// cards and dialogs.
 class AppLeadingIcon extends StatelessWidget {
   const AppLeadingIcon({
     super.key,
@@ -631,8 +580,6 @@ class AppLeadingIcon extends StatelessWidget {
     ),
   };
 
-  /// The variant's color, plus the color that reads on top of it. Single
-  /// source for every color the container paints.
   (Color, Color) _colorsOf(ThemeData theme) => switch (variant) {
     AppLeadingIconVariant.primary => (
       theme.colorScheme.primary,
@@ -658,12 +605,10 @@ class AppLeadingIcon extends StatelessWidget {
     final sizeConfig = _sizeConfig();
     final (accent, onAccent) = _colorsOf(theme);
 
-    // No container: render the bare icon at the variant's color.
     if (type == AppLeadingIconType.plain) {
       return Icon(icon, size: sizeConfig.icon, color: accent);
     }
 
-    // Variant chooses the color; type only decides how that color is applied.
     final (backgroundColor, iconColor) = switch (type) {
       AppLeadingIconType.filled => (accent, onAccent),
       AppLeadingIconType.tonal => (
@@ -707,21 +652,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
 
-/// Color role of an input; every color it paints derives from it. Mirrors
-/// [AppButtonVariant]: [primary] is the accent, [secondary] and [tertiary]
-/// are neutral tones.
+/// Color role of an input; every color it paints derives from it.
 enum AppInputVariant { primary, secondary, tertiary, danger }
 
 /// Fill treatment of an input.
-///
-/// - [filled]: filled, borderless until focused.
-/// - [outlined]: transparent with a visible border at rest.
-/// - [underline]: bottom border only, no fill.
 enum AppInputType { filled, outlined, underline }
 
-/// Corner shape of an input. Ignored by [AppInputType.underline], which has no
-/// corners to round. [rounded] and [pill] follow `AppConstants.corners`;
-/// [square] is square in any app.
+/// Corner shape of an input.
 enum AppInputShape { square, rounded, pill }
 
 /// Text scale of an input — drives the value text, the hint, the icons and the
@@ -729,11 +666,6 @@ enum AppInputShape { square, rounded, pill }
 enum AppInputSize { small, medium, large }
 
 /// Where a field's label goes.
-///
-/// - [above]: its own line over the field, with the required marker.
-/// - [floating]: inside the field, rising into the border on focus.
-/// - [placeholder]: used as the hint until the user types.
-/// - [none]: no label.
 enum AppInputLabelMode { above, floating, placeholder, none }
 
 /// Font, icon and padding metrics for one [AppInputSize].
@@ -743,20 +675,7 @@ typedef InputSizeConfig = ({
   double verticalPadding,
 });
 
-/// The input family's look and behaviour. **Edit the [defaults] literal
-/// below** to restyle every input:
-///
-///   static AppInputConfig defaults = const AppInputConfig(
-///     labelMode: AppInputLabelMode.floating,
-///     type: AppInputType.outlined,
-///     shape: AppInputShape.pill,
-///   );
-///
-/// A single field still overrides it:
-/// `AppInput(label: 'Email', labelMode: AppInputLabelMode.above)`.
-///
-/// Colors come from the theme's `ColorScheme`; raw sizes are [AppConstants]
-/// tokens.
+/// The input family's look and behaviour.
 class AppInputConfig {
   const AppInputConfig({
     this.labelMode = AppInputLabelMode.above,
@@ -795,11 +714,8 @@ class AppInputConfig {
     ),
   });
 
-  /// The config every input falls back to. Edit this literal to restyle the
-  /// app's inputs; to swap it at runtime, assign it before `runApp`.
+  /// The config every input falls back to.
   static AppInputConfig defaults = const AppInputConfig();
-
-  // ── Labels ─────────────────────────────────────────────────────────────────
 
   /// Where labels go by default.
   final AppInputLabelMode labelMode;
@@ -810,12 +726,7 @@ class AppInputConfig {
   /// What marks a required field — `' *'`, `' (required)'`, anything.
   final String requiredMarker;
 
-  /// The message a required field shows when left empty. Assign [defaults]
-  /// with a translated one to localize it:
-  ///
-  ///   AppInputConfig.defaults = AppInputConfig(
-  ///     requiredMessage: AppLocalizations.of(context).fieldRequired,
-  ///   );
+  /// The message a required field shows when left empty.
   final String requiredMessage;
 
   /// Space between an [AppInputLabelMode.above] label and its field.
@@ -824,10 +735,7 @@ class AppInputConfig {
   /// How an [AppInputLabelMode.floating] label floats.
   final FloatingLabelBehavior floatingLabelBehavior;
 
-  // ── Defaults every input starts from ───────────────────────────────────────
-
-  /// The color role inputs take when the call site names none. Null (the
-  /// default) leaves colors to the theme, so `app_theme.dart` restyles the kit.
+  /// The color role inputs take when the call site names none.
   final AppInputVariant? variant;
 
   final AppInputType type;
@@ -837,14 +745,12 @@ class AppInputConfig {
   /// Whether a field with a `maxLength` shows its counter.
   final bool showCounter;
 
-  /// When fields validate themselves. Null validates on submit only.
+  /// When fields validate themselves.
   final AutovalidateMode? autovalidateMode;
 
   /// How many options an [AppDropdownInput] shows in a menu before switching to
-  /// a searchable sheet. 0 makes every dropdown searchable.
+  /// a searchable sheet.
   final int searchableThreshold;
-
-  // ── Border and fill ────────────────────────────────────────────────────────
 
   final double idleBorderWidth;
   final double focusedBorderWidth;
@@ -858,8 +764,6 @@ class AppInputConfig {
 
   final double disabledOpacity;
   final double hintOpacity;
-
-  // ── Size metrics ───────────────────────────────────────────────────────────
 
   final InputSizeConfig smallMetrics;
   final InputSizeConfig mediumMetrics;
@@ -933,22 +837,16 @@ import './app_input_config.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
-// Re-exports the input vocabulary, so one import brings the whole set.
 export './app_input_config.dart';
 
 /// Resolves [AppInputVariant] + [AppInputType] into an [InputDecoration].
-///
-/// Overrides `inputDecorationTheme` on purpose: the theme describes one
-/// variant, inputs need four. Colors come from the [ColorScheme]; metrics from
-/// [AppInputConfig.defaults].
 class AppInputStyle {
   const AppInputStyle._();
 
-  /// The app-wide input config. Every number below is read from it.
+  /// The app-wide input config.
   static AppInputConfig get config => AppInputConfig.defaults;
 
-  /// The field's variant, else [AppInputConfig.variant]. Null leaves colors to
-  /// the theme.
+  /// The field's variant, else [AppInputConfig.variant].
   static AppInputVariant? variantOf(AppInputVariant? variant) =>
       variant ?? config.variant;
 
@@ -965,8 +863,7 @@ class AppInputStyle {
     };
   }
 
-  /// The variant's color, else [ColorScheme.primary]. Prefer [accentOrNull]
-  /// wherever null can be passed on.
+  /// The variant's color, else [ColorScheme.primary].
   static Color accentOf(BuildContext context, AppInputVariant? variant) =>
       accentOrNull(context, variant) ?? context.theme.colorScheme.primary;
 
@@ -988,7 +885,8 @@ class AppInputStyle {
     };
   }
 
-  /// A field's trailing icon color: the variant's, else the theme's suffix color.
+  /// A field's trailing icon color: the variant's, else the theme's suffix
+  /// color.
   static Color? suffixIconColorOf(
     BuildContext context,
     AppInputVariant? variant,
@@ -996,19 +894,17 @@ class AppInputStyle {
       accentOrNull(context, variant) ??
       context.theme.inputDecorationTheme.suffixIconColor;
 
-  /// Font, icon and padding metrics for a size. Retune the scale in
-  /// [AppInputConfig], not here.
+  /// Font, icon and padding metrics for a size.
   static InputSizeConfig configOf(AppInputSize? size) =>
       config.metricsOf(size ?? config.size);
 
-  /// Style for the text the user types. Pair with [decoration] of the same size.
+  /// Style for the text the user types.
   static TextStyle? textStyle(BuildContext context, {AppInputSize? size}) =>
       context.theme.textTheme.bodyMedium?.copyWith(
         fontSize: configOf(size).fontSize,
       );
 
-  /// Style for a field's value. With a variant it takes the variant's color and
-  /// weight; without one the theme's body style is returned untouched.
+  /// Style for a field's value.
   static TextStyle? valueStyle(
     BuildContext context, {
     AppInputSize? size,
@@ -1043,16 +939,12 @@ class AppInputStyle {
         : label;
   }
 
-  /// How a validation message is drawn. One style, so the line under a text
-  /// field and the one a checkbox draws for itself match.
+  /// How a validation message is drawn.
   static TextStyle? errorStyle(BuildContext context) =>
       context.textTheme.bodySmall?.copyWith(color: context.colorScheme.error);
 
   /// A field's validation message, aligned with the field's left edge instead
   /// of its `contentPadding`.
-  ///
-  /// Pass it to `TextFormField.errorBuilder` or [InputDecoration.error], never
-  /// alongside `errorText`.
   static Widget decorationError(
     BuildContext context,
     String errorText, {
@@ -1076,14 +968,11 @@ class AppInputStyle {
       ? null
       : decorationError(context, errorText, type: type);
 
-  /// Where a decoration starts the line under a field: its horizontal
-  /// `contentPadding`, plus an outlined border's label gap.
   static double _subtextIndentOf(AppInputType type) =>
       type == AppInputType.underline
       ? 0
       : AppConstants.space12 + _outlineGapPadding;
 
-  /// `OutlineInputBorder.gapPadding`'s default, which [_border] leaves alone.
   static const double _outlineGapPadding = 4;
 
   static bool _isFilled(AppInputType type) => type == AppInputType.filled;
@@ -1098,8 +987,6 @@ class AppInputStyle {
         },
       };
 
-  /// The theme's border color, or [fallback] when it set none (or
-  /// [BorderSide.none]).
   static Color _themedBorderColor(InputBorder? border, Color fallback) {
     final side = border?.borderSide;
     if (side == null || side.style == BorderStyle.none) return fallback;
@@ -1123,9 +1010,7 @@ class AppInputStyle {
         : OutlineInputBorder(borderRadius: radius, borderSide: side);
   }
 
-  /// Builds the decoration for an input. Nulls fall back to
-  /// [AppInputConfig.defaults]; [label] is painted only for the in-field label
-  /// modes.
+  /// Builds the decoration for an input.
   static InputDecoration decoration(
     BuildContext context, {
     AppInputVariant? variant,
@@ -1154,8 +1039,6 @@ class AppInputStyle {
     final filled = _isFilled(resolvedType);
     final sizeConfig = configOf(resolvedSize);
 
-    // Size the icons through an IconTheme so callers can still override with an
-    // explicit `Icon(..., size: x)`.
     Widget? sized(Widget? icon) => icon == null
         ? null
         : IconTheme.merge(
@@ -1163,7 +1046,6 @@ class AppInputStyle {
             child: icon,
           );
 
-    // Filled inputs stay borderless until focused; the others need a resting edge.
     final idleColor = filled
         ? Colors.transparent
         : accent?.withValues(alpha: config.idleBorderOpacity) ??
@@ -1181,18 +1063,13 @@ class AppInputStyle {
       alpha: config.disabledOpacity / 2,
     );
 
-    // The theme's own fill, so `app_theme.dart` restyles every field at once.
     final baseFill = decorationTheme.fillColor ?? theme.colorScheme.surface;
 
     final marked = markedLabel(label, required: required);
 
-    // A filled field has no visible edge for a floating label to sit in, so
-    // the label floats inside the fill instead.
     final labelInside = filled && mode == AppInputLabelMode.floating;
 
     return InputDecoration(
-      // Only the in-field modes draw the label here: `above` is a separate
-      // widget over the field, and `none` drops it entirely.
       labelText: mode == AppInputLabelMode.floating ? marked : null,
       floatingLabelBehavior: config.floatingLabelBehavior,
       alignLabelWithHint: alignLabelWithHint,
@@ -1201,7 +1078,6 @@ class AppInputStyle {
       suffixIcon: sized(suffixIcon),
       enabled: enabled,
       filled: filled,
-      // A variant tints the fill rather than replacing it.
       fillColor: !filled
           ? Colors.transparent
           : accent == null
@@ -1254,8 +1130,6 @@ class AppInputStyle {
       ),
       prefixIconColor: enabled ? accent : disabledColor,
       suffixIconColor: enabled ? accent : disabledColor,
-      // A resting floating label reads like the hint; once floated it takes the
-      // accent.
       labelStyle: (decorationTheme.labelStyle ?? theme.textTheme.bodyMedium)
           ?.copyWith(
             color: enabled
@@ -1271,8 +1145,6 @@ class AppInputStyle {
             color: accent?.withValues(alpha: config.hintOpacity),
             fontSize: sizeConfig.fontSize,
           ),
-      // The counter is opt-in: a maxLength is usually a guard rail, not
-      // something the user needs to watch tick down.
       counterText: (showCounter ?? config.showCounter) ? null : '',
       contentPadding: EdgeInsets.symmetric(
         vertical: sizeConfig.verticalPadding,
@@ -1284,16 +1156,13 @@ class AppInputStyle {
   }
 }
 
-/// An [OutlineInputBorder] that keeps its label inside: Material floats the
-/// label onto an outline's top edge, and decides that from [isOutline].
 class _LabelInsideBorder extends OutlineInputBorder {
   const _LabelInsideBorder({super.borderRadius, super.borderSide});
 
   @override
   bool get isOutline => false;
 
-  // Material restyles and animates the border through these; each would hand
-  // back a plain outline, which cuts a gap for the label again.
+  // Material restyles the border through these, and each would hand back a plain outline that cuts a gap for the label.
   @override
   _LabelInsideBorder copyWith({
     BorderSide? borderSide,
@@ -1331,10 +1200,6 @@ class _LabelInsideBorder extends OutlineInputBorder {
 }
 
 /// Renders [child] as it looks when live, but inert: read-only, not disabled.
-///
-/// A read-only control keeps its colors because its value is real. Controls
-/// behind this gate pass Material a no-op callback so they do not grey out;
-/// `readOnly: true` is all a caller writes.
 class ReadOnlyGate extends StatelessWidget {
   const ReadOnlyGate({super.key, required this.readOnly, required this.child});
 
@@ -1344,7 +1209,6 @@ class ReadOnlyGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!readOnly) return child;
-    // Focus too, or a tab lands on a control that will not answer.
     return Semantics(
       readOnly: true,
       child: ExcludeFocus(child: IgnorePointer(child: child)),
@@ -1444,7 +1308,6 @@ class InputFieldLayout extends StatelessWidget {
 
     return Column(
       spacing: config.labelGap,
-      // Stretch so the label can align itself against the field's full width.
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         InputTitle(
@@ -1462,19 +1325,6 @@ class InputFieldLayout extends StatelessWidget {
 
 /// Makes a control that carries its own selection — a checkbox, a radio group,
 /// a chip row — validate like the rest of the family.
-///
-/// The fields built on [InputDecoration] get `errorText` for free: a border to
-/// turn red and a line underneath to explain it. A checkbox paints neither, so
-/// a `Form` that rejects one has nowhere to say why. This wraps the control in
-/// a [FormField] and puts that line under it.
-///
-/// ```dart
-/// SelectionFormField<bool>(
-///   value: _accepted,
-///   validator: (v) => v ? null : 'Please accept the terms',
-///   builder: (_) => AppCheckboxLabel(...),
-/// )
-/// ```
 class SelectionFormField<T> extends StatelessWidget {
   const SelectionFormField({
     super.key,
@@ -1505,20 +1355,14 @@ class SelectionFormField<T> extends StatelessWidget {
       enabled: enabled,
       autovalidateMode:
           autovalidateMode ?? AppInputStyle.config.autovalidateMode,
-      // A null [validator] resolves to no rule, so an unvalidated control still
-      // builds exactly as it did — it simply never has anything to report.
       validator: (_) => validator?.call(value),
       builder: (state) {
         final error = state.errorText;
         return Column(
           mainAxisSize: MainAxisSize.min,
-          // Stretch so the control keeps the width it had before it was
-          // wrapped: a row-wide tap target must not shrink to its content.
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             builder(state),
-            // Flush with the control it explains, the way the fields built on
-            // [InputDecoration] draw theirs.
             if (error != null)
               Padding(
                 padding: const EdgeInsets.only(top: AppConstants.space4),
@@ -1538,14 +1382,12 @@ import 'package:flutter/services.dart';
 
 import '../../../core/security/validation_service.dart';
 
-/// Separators the money formatter inserts. Change them for another locale.
+/// Separators the money formatter inserts.
 const String moneyGroupSeparator = ',';
 const String moneyDecimalSeparator = '.';
 
 /// What a field holds: picks its keyboard, formatters, autofill hints and
 /// validation in one go.
-///
-///   AppInput(label: 'Amount', format: AppInputFormat.money)
 enum AppInputFormat {
   /// Free text, unfiltered.
   text,
@@ -1607,8 +1449,7 @@ enum AppInputFormat {
     AppInputFormat.username => TextInputType.text,
   };
 
-  /// Formatters applied on every keystroke. An input's `inputFormatters`
-  /// replaces this list.
+  /// Formatters applied on every keystroke.
   List<TextInputFormatter> get formatters => switch (this) {
     AppInputFormat.email => [_noSpaces, const LowerCaseInputFormatter()],
     AppInputFormat.url => [_noSpaces],
@@ -1649,8 +1490,8 @@ enum AppInputFormat {
   /// Whether the field should grow past one line.
   bool get isMultiline => this == AppInputFormat.multiline;
 
-  /// The cap the format carries on its own — the mask's own width for cards
-  /// and expiries. `null` means uncapped.
+  /// The cap the format carries on its own — the mask's own width for cards and
+  /// expiries.
   int? get maxLength => switch (this) {
     AppInputFormat.creditCard => 19,
     AppInputFormat.cardExpiry => 5,
@@ -1665,8 +1506,8 @@ enum AppInputFormat {
     _ => TextCapitalization.none,
   };
 
-  /// Hints that let the OS offer a saved value — keychain, address book, or
-  /// the card scanner.
+  /// Hints that let the OS offer a saved value — keychain, address book, or the
+  /// card scanner.
   List<String>? get autofillHints => switch (this) {
     AppInputFormat.personName => const [AutofillHints.name],
     AppInputFormat.email => const [AutofillHints.email],
@@ -1681,9 +1522,6 @@ enum AppInputFormat {
   };
 
   /// The value without this format's punctuation, for an API or `num.parse`.
-  ///
-  ///   AppInputFormat.money.unformat('1,234.50')            // 1234.50
-  ///   AppInputFormat.creditCard.unformat('4111 1111 ...')  // 41111111...
   String unformat(String value) => switch (this) {
     AppInputFormat.money =>
       value
@@ -1697,7 +1535,7 @@ enum AppInputFormat {
   };
 
   /// The format a bare [TextInputType] implies — the bridge for fields written
-  /// as `keyboardType:` before formats existed. `null` when nothing matches.
+  /// as `keyboardType:` before formats existed.
   static AppInputFormat? forKeyboardType(TextInputType? keyboardType) {
     if (keyboardType == null) return null;
     if (keyboardType == TextInputType.emailAddress) return AppInputFormat.email;
@@ -1716,7 +1554,7 @@ enum AppInputFormat {
 }
 
 /// Keeps a decimal number well-formed as it is typed: digits, one [separator],
-/// at most [decimalDigits] after it. Invalid edits are rejected.
+/// at most [decimalDigits] after it.
 class DecimalInputFormatter extends TextInputFormatter {
   const DecimalInputFormatter({
     this.decimalDigits = 2,
@@ -1747,8 +1585,8 @@ class DecimalInputFormatter extends TextInputFormatter {
   }
 }
 
-/// Groups an amount as it is typed (`1234.5` → `1,234.5`), keeping the caret
-/// in place. Read it back with `AppInputFormat.money.unformat(text)`.
+/// Groups an amount as it is typed (`1234.5` → `1,234.5`), keeping the caret in
+/// place.
 class MoneyInputFormatter extends TextInputFormatter {
   const MoneyInputFormatter({
     this.decimalDigits = 2,
@@ -1771,13 +1609,9 @@ class MoneyInputFormatter extends TextInputFormatter {
   ) {
     if (newValue.text.isEmpty) return newValue;
 
-    // Anchor the caret to the digits that follow it: the separators move
-    // around as the value grows, the digits after the caret don't.
     final trailingDigits = _digitsAfterCaret(newValue);
 
     final negative = allowNegative && newValue.text.startsWith('-');
-    // Only [decimalSeparator] opens the decimal part — the other punctuation
-    // is this formatter's own grouping, so it cannot mean both things.
     final stripped = newValue.text.replaceAll(groupSeparator, '');
     final split = decimalDigits > 0 ? stripped.indexOf(decimalSeparator) : -1;
 
@@ -1817,11 +1651,7 @@ class MoneyInputFormatter extends TextInputFormatter {
 }
 
 /// Fills in punctuation as the user types: `#` is a digit slot, anything else
-/// is a literal. The mask is also the length cap.
-///
-///   MaskedInputFormatter('#### #### #### ####')  // 4111 1111 1111 1111
-///   MaskedInputFormatter('##/##')                // 12/25
-///   MaskedInputFormatter('(###) ###-####')       // (555) 010-9999
+/// is a literal.
 class MaskedInputFormatter extends TextInputFormatter {
   const MaskedInputFormatter(this.mask, {this.slot = '#'});
 
@@ -1839,8 +1669,6 @@ class MaskedInputFormatter extends TextInputFormatter {
     var digits = _digitsOnly(newValue.text);
     if (digits.length > slots) digits = digits.substring(0, slots);
 
-    // Literals are only written while a digit still needs a slot, so a
-    // half-typed value never ends on a dangling separator.
     final buffer = StringBuffer();
     var next = 0;
     for (var i = 0; i < mask.length && next < digits.length; i++) {
@@ -1868,8 +1696,7 @@ class LowerCaseInputFormatter extends TextInputFormatter {
     TextEditingValue newValue,
   ) {
     final text = newValue.text.toLowerCase();
-    // A few scripts change length when cased, which would invalidate the
-    // selection; leave those alone.
+    // A few scripts change length when cased, which would invalidate the selection.
     return text.length == newValue.text.length
         ? newValue.copyWith(text: text)
         : newValue;
@@ -1902,7 +1729,6 @@ final _digit = RegExp(r'\d');
 
 String _digitsOnly(String value) => value.replaceAll(_nonDigits, '');
 
-/// Groups [digits] in threes from the right: `1234567` -> `1,234,567`.
 String _group(String digits, String separator) {
   final buffer = StringBuffer();
   for (var i = 0; i < digits.length; i++) {
@@ -1912,15 +1738,12 @@ String _group(String digits, String separator) {
   return buffer.toString();
 }
 
-/// How many digits sit after the caret — the part of the value an edit leaves
-/// untouched, and so the anchor a re-formatted string can be measured against.
 int _digitsAfterCaret(TextEditingValue value) {
   final caret = value.selection.end;
   if (caret < 0 || caret > value.text.length) return 0;
   return _digitsOnly(value.text.substring(caret)).length;
 }
 
-/// The offset in [text] that leaves exactly [digits] digits after it.
 int _offsetLeaving(String text, int digits) {
   if (digits <= 0) return text.length;
   var seen = 0;
@@ -1944,14 +1767,7 @@ import './app_input_style.dart';
 import './input_title.dart';
 import '../../../core/security/validation_service.dart';
 
-/// A labeled text field. [format] picks the keyboard, formatters, autofill
-/// hints and validation; each can still be overridden on the field.
-///
-///   AppInput(label: 'Email', format: AppInputFormat.email, required: true)
-///   AppInput(label: 'Amount', format: AppInputFormat.money)
-///
-/// Its look comes from [AppInputConfig.defaults] unless the field says
-/// otherwise.
+/// A labeled text field.
 class AppInput extends StatefulWidget {
   const AppInput({
     super.key,
@@ -1993,13 +1809,12 @@ class AppInput extends StatefulWidget {
 
   final String label;
 
-  /// What the field holds. Drives keyboard, formatters, autofill and
-  /// validation together — see [AppInputFormat].
+  /// What the field holds.
   final AppInputFormat format;
 
   final TextEditingController? controller;
 
-  /// Seeds the field. With a [controller], only while it is empty.
+  /// Seeds the field.
   final String? initialValue;
 
   final String? hint;
@@ -2010,23 +1825,23 @@ class AppInput extends StatefulWidget {
   /// A disabled field is greyed out and cannot be focused.
   final bool enabled;
 
-  /// Styled normally but not editable. With an [onTap] it stays tappable.
+  /// Styled normally but not editable.
   final bool readOnly;
 
   final bool autoFocus;
   final FocusNode? focusNode;
 
-  /// Lines shown. Multiline fields default to five; `null` grows without limit.
+  /// Lines shown.
   final int? maxLines;
   final int? minLines;
 
-  /// Character cap. Defaults to the format's own (a card number, an expiry).
+  /// Character cap.
   final int? maxLength;
 
-  /// Whether [maxLength] shows its counter. Null follows the config.
+  /// Whether [maxLength] shows its counter.
   final bool? showCounter;
 
-  /// Hides the value. Defaults to true only for [AppInputFormat.password].
+  /// Hides the value.
   final bool? obscureText;
 
   /// Shows the reveal eye on an obscured field, unless [suffixIcon] is set.
@@ -2040,8 +1855,7 @@ class AppInput extends StatefulWidget {
   /// Overrides [AppInputFormat.textCapitalization].
   final TextCapitalization? textCapitalization;
 
-  /// Replaces [AppInputFormat.formatters]. To keep them and add your own,
-  /// spread them: `[...AppInputFormat.money.formatters, myFormatter]`.
+  /// Replaces [AppInputFormat.formatters].
   final List<TextInputFormatter>? inputFormatters;
 
   /// Overrides [AppInputFormat.autofillHints].
@@ -2050,23 +1864,20 @@ class AppInput extends StatefulWidget {
   final Widget? prefixIcon;
   final Widget? suffixIcon;
 
-  /// Replaces the built-in rule entirely. Call [AppInput.validate] from inside
-  /// it to add a rule on top instead of dropping validation.
+  /// Replaces the built-in rule entirely.
   final String? Function(String? value)? validator;
 
-  /// When the field validates itself. Null follows the config, which starts at
-  /// Flutter's own default — on submit only.
+  /// When the field validates itself.
   final AutovalidateMode? autovalidateMode;
 
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onTap;
 
-  /// Alignment of the typed value and the hint. The label follows it too.
+  /// Alignment of the typed value and the hint.
   final TextAlign textAlign;
 
-  /// Where this field's label goes. Null follows the config — see
-  /// [AppInputLabelMode].
+  /// Where this field's label goes.
   final AppInputLabelMode? labelMode;
 
   /// Null follows [AppInputConfig.defaults].
@@ -2075,12 +1886,8 @@ class AppInput extends StatefulWidget {
   final AppInputShape? shape;
   final AppInputSize? size;
 
-  /// The default rule when no [validator] is given: required, then the
-  /// format's check. Layer a custom one on top:
-  ///
-  ///   validator: (v) =>
-  ///       AppInput.validate(v, format: AppInputFormat.email, required: true) ??
-  ///       (v!.endsWith('@work.com') ? null : 'Use your work address'),
+  /// The default rule when no [validator] is given: required, then the format's
+  /// check.
   static String? validate(
     String? value, {
     AppInputFormat format = AppInputFormat.text,
@@ -2106,16 +1913,13 @@ class AppInput extends StatefulWidget {
 class _AppInputState extends State<AppInput> {
   late bool _obscured;
 
-  /// The format in force: [AppInput.format], else the one `keyboardType` implies.
   AppInputFormat get _format => widget.format != AppInputFormat.text
       ? widget.format
       : AppInputFormat.forKeyboardType(widget.keyboardType) ??
             AppInputFormat.text;
 
-  /// Whether this field hides its value at all.
   bool get _obscurable => widget.obscureText ?? _format.isObscured;
 
-  /// Where this field's label goes: its own answer, else the app's.
   AppInputLabelMode get _labelMode =>
       widget.labelMode ?? AppInputStyle.config.labelMode;
 
@@ -2141,14 +1945,12 @@ class _AppInputState extends State<AppInput> {
     }
   }
 
-  /// Obscured fields are single-line; multiline ones default to five lines.
   int? get _maxLines {
     if (_obscured) return 1;
     if (_format.isMultiline && widget.maxLines == 1) return 5;
     return widget.maxLines;
   }
 
-  /// The caller's suffix, else the show/hide eye when there is one to show.
   Widget? get _suffixIcon {
     if (widget.suffixIcon != null) return widget.suffixIcon;
     if (!_obscurable || !widget.showPasswordToggle) return null;
@@ -2199,8 +2001,7 @@ class _AppInputState extends State<AppInput> {
       onChanged: widget.onChanged,
       onFieldSubmitted: widget.onSubmitted,
       onTap: widget.onTap,
-      // Draws the message flush with the field rather than at the indent
-      // Flutter puts it — see [AppInputStyle.decorationError].
+      // Flush with the field, not at the indent Flutter puts it.
       errorBuilder: (context, error) =>
           AppInputStyle.decorationError(context, error, type: widget.type),
       cursorColor: accent,
@@ -2222,8 +2023,6 @@ class _AppInputState extends State<AppInput> {
         hint: widget.hint,
         enabled: widget.enabled,
         showCounter: widget.showCounter,
-        // A label floating over several lines of text belongs at the first
-        // line, not centred against the whole box.
         alignLabelWithHint: _maxLines != 1,
         prefixIcon: widget.prefixIcon,
         suffixIcon: _suffixIcon,
@@ -2237,8 +2036,6 @@ class _AppInputState extends State<AppInput> {
       variant: widget.variant,
       size: widget.size,
       textAlign: widget.textAlign,
-      // A read-only field with nothing to tap shouldn't take focus or raise a
-      // keyboard either.
       field: widget.readOnly && widget.onTap == null
           ? IgnorePointer(child: field)
           : field,
@@ -2258,25 +2055,6 @@ import '../../../core/utils/extensions.dart';
 
 /// The iOS convention for a wheel picker: a Cancel / Done bar above the wheel,
 /// on a sheet the caller pops with whatever the wheel was showing.
-///
-/// Used by [AppDateInput] and [AppTimeInput] on every platform but Android, and
-/// reusable for any other wheel — drop a [CupertinoPicker] in as the [child]:
-///
-/// ```dart
-/// showModalBottomSheet<String>(
-///   context: context,
-///   backgroundColor: Colors.transparent,
-///   builder: (sheetContext) => CupertinoPickerSheet(
-///     accent: Theme.of(context).colorScheme.primary,
-///     onCancel: () => Navigator.pop(sheetContext),
-///     onDone: () => Navigator.pop(sheetContext, pending),
-///     child: CupertinoPicker(...),
-///   ),
-/// );
-/// ```
-///
-/// It stays on Material surface colors rather than Cupertino's own, so the
-/// sheet matches the rest of the app instead of the rest of iOS.
 class CupertinoPickerSheet extends StatelessWidget {
   const CupertinoPickerSheet({
     super.key,
@@ -2290,18 +2068,16 @@ class CupertinoPickerSheet extends StatelessWidget {
   /// The wheel itself — a [CupertinoDatePicker] or a [CupertinoPicker].
   final Widget child;
 
-  /// Colors the confirm action. Pass the variant color of the field that
-  /// opened the sheet so the two read as one control.
+  /// Colors the confirm action.
   final Color accent;
 
-  /// Dismiss without a value. Pop the sheet with nothing.
+  /// Dismiss without a value.
   final VoidCallback onCancel;
 
-  /// Confirm. Pop the sheet with the value the wheel last reported.
+  /// Confirm.
   final VoidCallback onDone;
 
-  /// A wheel is not laid out from its content, so it needs a height. 216 is
-  /// what iOS gives one; raise it for a wheel with more columns.
+  /// A wheel is not laid out from its content, so it needs a height.
   final double wheelHeight;
 
   static const double _defaultWheelHeight = 216;
@@ -2339,8 +2115,6 @@ class CupertinoPickerSheet extends StatelessWidget {
                   ),
                 ),
                 CupertinoButton(
-                  // The haptic for a confirmed pick belongs to whoever acts on
-                  // the value, so this one only reports it.
                   onPressed: onDone,
                   child: Text(
                     localizations.okButtonLabel,
@@ -2356,15 +2130,13 @@ class CupertinoPickerSheet extends StatelessWidget {
             SizedBox(
               height: wheelHeight,
               child: MediaQuery(
-                // The wheel has a fixed height, so a large text scale would
-                // clip its rows instead of growing the sheet.
+                // The wheel has a fixed height, so a large text scale would clip its rows.
                 data: MediaQuery.of(context).copyWith(
                   textScaler: TextScaler.noScaling,
                   alwaysUse24HourFormat: true,
                 ),
                 child: CupertinoTheme(
-                  // The wheel paints its labels from the Cupertino theme, not
-                  // the Material one — without this they stay dark in dark mode.
+                  // The wheel paints its labels from the Cupertino theme: without this they stay dark in dark mode.
                   data: CupertinoThemeData(
                     brightness: theme.brightness,
                     primaryColor: accent,
@@ -2396,8 +2168,7 @@ import '../../../core/utils/extensions.dart';
 
 /// A read-only field that opens whichever date picker its platform is used to:
 /// the Material calendar dialog on Android, the iOS wheel in a bottom sheet
-/// anywhere else. Both paths share one range and hand back one [DateTime], so
-/// the call site never has to know which one ran.
+/// anywhere else.
 class AppDateInput extends StatefulWidget {
   const AppDateInput({
     super.key,
@@ -2424,8 +2195,7 @@ class AppDateInput extends StatefulWidget {
   });
 
   /// Optional external controller — pass one to read or clear the date from
-  /// outside. When omitted the field owns (and disposes) its own, so a value
-  /// still shows without one.
+  /// outside.
   final TextEditingController? controller;
   final String label;
   final String? hint;
@@ -2449,12 +2219,10 @@ class AppDateInput extends StatefulWidget {
   /// empty field when the form validates.
   final bool required;
 
-  /// Replaces the built-in rule entirely. Receives the field's text.
-  /// Call [AppDateInput.validate] from inside it to add a rule on top instead
-  /// of dropping the required check.
+  /// Replaces the built-in rule entirely.
   final String? Function(String? value)? validator;
 
-  /// When the field validates itself. Null follows the config.
+  /// When the field validates itself.
   final AutovalidateMode? autovalidateMode;
 
   /// Null follows [AppInputConfig.defaults].
@@ -2464,7 +2232,7 @@ class AppDateInput extends StatefulWidget {
   final AppInputShape? shape;
   final AppInputSize? size;
 
-  /// Alignment of the displayed date and the hint. The label follows it too.
+  /// Alignment of the displayed date and the hint.
   final TextAlign textAlign;
 
   /// Fires with the picked date.
@@ -2482,20 +2250,13 @@ class AppDateInput extends StatefulWidget {
 }
 
 class _AppDateInputState extends State<AppDateInput> {
-  /// The field shows whatever this holds, so it has to exist even when the
-  /// caller passes nothing — otherwise a picked date would update the state
-  /// and never appear on screen.
   late final TextEditingController _controller =
       widget.controller ?? TextEditingController();
 
-  /// Only dispose what this widget created; an injected controller belongs to
-  /// the caller and may well outlive the field.
   late final bool _ownsController = widget.controller == null;
 
   DateTime _lastSelectedDate = DateTime.now();
 
-  /// One range for both pickers, so the two platforms never disagree about
-  /// which dates are selectable.
   static final DateTime _firstDate =
       DateTime.now().subtract(const Duration(days: 365 * 100));
   static final DateTime _lastDate =
@@ -2506,8 +2267,6 @@ class _AppDateInputState extends State<AppDateInput> {
     super.initState();
     if (widget.initialValue != null) {
       _lastSelectedDate = widget.initialValue!;
-      // A controller that already holds something was seeded by the caller,
-      // and that beats a default.
       if (_controller.text.isEmpty) {
         _controller.text = widget.initialValue!.formattedDate;
       }
@@ -2522,8 +2281,7 @@ class _AppDateInputState extends State<AppDateInput> {
 
   Future<void> _selectDate(BuildContext context) async {
     HapticFeedback.selectionClick();
-    // The picker is chosen and opened before anything is awaited, so the
-    // context is never carried across the gap.
+    // Chosen before any await, so the context is never carried across the gap.
     final picker = Platform.isAndroid
         ? _showMaterialPicker(context)
         : _showCupertinoPicker(context);
@@ -2560,8 +2318,7 @@ class _AppDateInputState extends State<AppDateInput> {
   Future<DateTime?> _showCupertinoPicker(BuildContext context) {
     final accent = AppInputStyle.accentOf(context, widget.variant);
 
-    // The wheel reports every date it rolls past; only the one showing when
-    // Done is tapped counts, so it is parked here until then.
+    // The wheel reports every date it rolls past; only the one showing on Done counts.
     var pending = _lastSelectedDate;
 
     return showModalBottomSheet<DateTime>(
@@ -2594,13 +2351,10 @@ class _AppDateInputState extends State<AppDateInput> {
       size: widget.size,
       textAlign: widget.textAlign,
       field: TextFormField(
-        // A read-only field keeps its normal look but opens nothing; a disabled
-        // one is greyed out by `enabled` and never reaches this callback.
         onTap: widget.readOnly ? null : () => _selectDate(context),
         focusNode: widget.focusNode,
         autofocus: widget.autoFocus,
         enabled: widget.enabled,
-        // Always true: the value is chosen in a picker, never typed.
         readOnly: true,
         controller: _controller,
         autovalidateMode:
@@ -2653,8 +2407,7 @@ import '../../../core/utils/extensions.dart';
 
 /// A read-only field that opens whichever time picker its platform is used to:
 /// the Material clock dialog on Android, the iOS wheel in a bottom sheet
-/// anywhere else. Both paths hand back one [TimeOfDay], so the call site never
-/// has to know which one ran.
+/// anywhere else.
 class AppTimeInput extends StatefulWidget {
   const AppTimeInput({
     super.key,
@@ -2681,8 +2434,7 @@ class AppTimeInput extends StatefulWidget {
   });
 
   /// Optional external controller — pass one to read or clear the time from
-  /// outside. When omitted the field owns (and disposes) its own, so a value
-  /// still shows without one.
+  /// outside.
   final TextEditingController? controller;
   final String label;
   final String? hint;
@@ -2706,12 +2458,10 @@ class AppTimeInput extends StatefulWidget {
   /// empty field when the form validates.
   final bool required;
 
-  /// Replaces the built-in rule entirely. Receives the field's text.
-  /// Call [AppTimeInput.validate] from inside it to add a rule on top instead
-  /// of dropping the required check.
+  /// Replaces the built-in rule entirely.
   final String? Function(String? value)? validator;
 
-  /// When the field validates itself. Null follows the config.
+  /// When the field validates itself.
   final AutovalidateMode? autovalidateMode;
 
   /// Null follows [AppInputConfig.defaults].
@@ -2721,7 +2471,7 @@ class AppTimeInput extends StatefulWidget {
   final AppInputShape? shape;
   final AppInputSize? size;
 
-  /// Alignment of the displayed time and the hint. The label follows it too.
+  /// Alignment of the displayed time and the hint.
   final TextAlign textAlign;
 
   /// Fires with the picked time.
@@ -2739,14 +2489,9 @@ class AppTimeInput extends StatefulWidget {
 }
 
 class _AppTimeInputState extends State<AppTimeInput> {
-  /// The field shows whatever this holds, so it has to exist even when the
-  /// caller passes nothing — otherwise a picked time would update the state
-  /// and never appear on screen.
   late final TextEditingController _controller =
       widget.controller ?? TextEditingController();
 
-  /// Only dispose what this widget created; an injected controller belongs to
-  /// the caller and may well outlive the field.
   late final bool _ownsController = widget.controller == null;
 
   TimeOfDay _lastSelectedTime = TimeOfDay.now();
@@ -2756,8 +2501,6 @@ class _AppTimeInputState extends State<AppTimeInput> {
     super.initState();
     if (widget.initialValue != null) {
       _lastSelectedTime = widget.initialValue!;
-      // A controller that already holds something was seeded by the caller,
-      // and that beats a default.
       if (_controller.text.isEmpty) {
         _controller.text = widget.initialValue!.formattedTime;
       }
@@ -2772,8 +2515,7 @@ class _AppTimeInputState extends State<AppTimeInput> {
 
   Future<void> _selectTime(BuildContext context) async {
     HapticFeedback.selectionClick();
-    // The picker is chosen and opened before anything is awaited, so the
-    // context is never carried across the gap.
+    // Chosen before any await, so the context is never carried across the gap.
     final picker = Platform.isAndroid
         ? _showMaterialPicker(context)
         : _showCupertinoPicker(context);
@@ -2808,8 +2550,7 @@ class _AppTimeInputState extends State<AppTimeInput> {
   Future<TimeOfDay?> _showCupertinoPicker(BuildContext context) {
     final accent = AppInputStyle.accentOf(context, widget.variant);
 
-    // The wheel reports every time it rolls past; only the one showing when
-    // Done is tapped counts, so it is parked here until then.
+    // The wheel reports every time it rolls past; only the one showing on Done counts.
     var pending = _lastSelectedTime;
 
     return showModalBottomSheet<TimeOfDay>(
@@ -2821,8 +2562,7 @@ class _AppTimeInputState extends State<AppTimeInput> {
         onDone: () => Navigator.pop(sheetContext, pending),
         child: CupertinoDatePicker(
           mode: CupertinoDatePickerMode.time,
-          // The wheel only works in DateTime; which day it sits on is
-          // irrelevant, since only the time is read back out.
+          // The wheel only works in DateTime; only the time is read back.
           initialDateTime: _lastSelectedTime.onDate(DateTime.now()),
           use24hFormat: true,
           onDateTimeChanged: (value) => pending = TimeOfDay.fromDateTime(value),
@@ -2843,13 +2583,10 @@ class _AppTimeInputState extends State<AppTimeInput> {
       size: widget.size,
       textAlign: widget.textAlign,
       field: TextFormField(
-        // A read-only field keeps its normal look but opens nothing; a disabled
-        // one is greyed out by `enabled` and never reaches this callback.
         onTap: widget.readOnly ? null : () => _selectTime(context),
         focusNode: widget.focusNode,
         autofocus: widget.autoFocus,
         enabled: widget.enabled,
-        // Always true: the value is chosen in a picker, never typed.
         readOnly: true,
         controller: _controller,
         autovalidateMode:
@@ -2899,33 +2636,8 @@ import '../../../core/utils/extensions.dart';
 
 /// A bottom sheet that picks one row out of a long list, with a search field
 /// pinned above it.
-///
-/// A dropdown menu stops being usable somewhere around thirty options, which is
-/// why [AppDropdownInput] opens this once it is told `searchable: true`, and why
-/// the country selector on `AppPhoneInput` — 238 rows — uses nothing else.
-///
-/// Generic over the row type, so callers keep their own models:
-///
-/// ```dart
-/// final picked = await SearchPickerSheet.show<CategoryModel>(
-///   context,
-///   title: 'Category',
-///   items: categories,
-///   idOf: (item) => item.id,
-///   labelOf: (item) => item.name,
-///   selectedId: _categoryId,
-/// );
-/// ```
-///
-/// Resolves to the picked item, or null when the sheet is dismissed.
-///
-/// [showMulti] opens the same sheet with a checkbox per row and a Done button —
-/// what [AppMultiSelectInput] uses. One sheet covers both because everything
-/// that makes this sheet worth having (the search, the filter, opening at the
-/// current selection) is the same either way.
 class SearchPickerSheet<T> extends StatefulWidget {
-  /// Creates the sheet. Prefer [show] or [showMulti], which open it with the
-  /// modal settings a full-height searchable sheet needs.
+  /// Creates the sheet.
   const SearchPickerSheet({
     super.key,
     required this.title,
@@ -2961,20 +2673,16 @@ class SearchPickerSheet<T> extends StatefulWidget {
   /// The row to mark as current and to open the list scrolled to.
   final String? selectedId;
 
-  /// The rows already ticked, when [multiSelect]. The sheet works on its own
-  /// copy and reports the result once, so a dismissed sheet changes nothing.
+  /// The rows already ticked, when [multiSelect].
   final List<String> selectedIds;
 
-  /// Puts a checkbox on every row and a Done button under the list. Tapping a
-  /// row toggles it instead of closing the sheet.
+  /// Puts a checkbox on every row and a Done button under the list.
   final bool multiSelect;
 
-  /// Ceiling on how many may be ticked. At the limit the unticked rows stop
-  /// responding — better than letting the user pick a sixth of five and having
-  /// the form refuse it afterwards. Only read when [multiSelect].
+  /// Ceiling on how many may be ticked.
   final int? maxSelected;
 
-  /// Copy on the confirm button. Only read when [multiSelect].
+  /// Copy on the confirm button.
   final String doneLabel;
 
   /// Placeholder in the search field.
@@ -2989,10 +2697,6 @@ class SearchPickerSheet<T> extends StatefulWidget {
 
   /// Replaces the default filter, which is a case-insensitive `contains` over
   /// [labelOf].
-  ///
-  /// Returns the rows to show *in the order to show them*, so a caller can
-  /// rank matches as well as select them — which is how the country picker
-  /// keeps Portugal above Egypt for the query `PT`.
   final List<T> Function(List<T> items, String query)? filter;
 
   /// Shown in place of the list when nothing matches.
@@ -3018,8 +2722,6 @@ class SearchPickerSheet<T> extends StatefulWidget {
   }) {
     return showModalBottomSheet<T>(
       context: context,
-      // The sheet has to be free to grow past half the screen and to sit above
-      // the keyboard the search field raises.
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => SearchPickerSheet<T>(
@@ -3040,9 +2742,6 @@ class SearchPickerSheet<T> extends StatefulWidget {
 
   /// Opens the sheet in multi-select mode and resolves to everything ticked
   /// when Done was tapped, or null if it was dismissed.
-  ///
-  /// An empty list and null mean different things: the first is a deliberate
-  /// "none of them", the second is "leave it as it was".
   static Future<List<T>?> showMulti<T>(
     BuildContext context, {
     required String title,
@@ -3092,17 +2791,9 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
   );
   String _query = '';
 
-  /// The sheet's own copy of a multi-select selection: it is reported once, on
-  /// Done, so backing out of the sheet leaves the caller's list untouched.
   late final Set<String> _picked = {...widget.selectedIds};
 
-  /// Opens the list already showing the current selection, so a picker over a
-  /// long table doesn't start hundreds of rows away from the answer.
-  ///
-  /// Exact rather than estimated because the rows are a fixed [_rowHeight].
   double get _initialOffset {
-    // In multi-select the first tick is the one to open at — it is where the
-    // user was working, and later ones are usually near it.
     final selectedId =
         widget.selectedId ??
         (widget.selectedIds.isEmpty ? null : widget.selectedIds.first);
@@ -3113,13 +2804,9 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
     return index <= 0 ? 0 : index * _rowHeight;
   }
 
-  /// True once as many rows are ticked as [SearchPickerSheet.maxSelected]
-  /// allows.
   bool get _atLimit =>
       widget.maxSelected != null && _picked.length >= widget.maxSelected!;
 
-  /// Everything ticked, in [SearchPickerSheet.items] order rather than in the
-  /// order it was tapped — which is the order a caller wants to store.
   List<T> get _pickedItems => [
     for (final item in widget.items)
       if (_picked.contains(widget.idOf(item))) item,
@@ -3146,8 +2833,6 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
 
   void _onQueryChanged(String query) {
     setState(() => _query = query);
-    // The previous offset means nothing against a freshly filtered list, and
-    // may well be past its end.
     if (_scrollController.hasClients) _scrollController.jumpTo(0);
   }
 
@@ -3215,8 +2900,6 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
                         )
                       : ListView.builder(
                           controller: _scrollController,
-                          // A fixed extent is what makes _initialOffset exact,
-                          // and it keeps a 238-row list cheap to scroll.
                           itemExtent: _rowHeight,
                           padding: EdgeInsets.zero,
                           itemCount: rows.length,
@@ -3227,9 +2910,6 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
                                 ? _picked.contains(id)
                                 : id == widget.selectedId;
                             final trailing = widget.trailingLabelOf?.call(item);
-                            // Past the ceiling only the ticked rows still
-                            // answer: offering a pick the caller has to throw
-                            // away is worse than showing it can't be made.
                             final enabled =
                                 !widget.multiSelect || selected || !_atLimit;
 
@@ -3279,8 +2959,6 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
     );
   }
 
-  /// The end of a row: its secondary label, and in multi-select the checkbox
-  /// that says whether it is in.
   Widget? _rowTrailing({
     required ThemeData theme,
     required Color accent,
@@ -3303,8 +2981,6 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
     final checkbox = Checkbox(
       value: selected,
       activeColor: accent,
-      // The whole row is the target — the box only has to report the state, and
-      // a second tap handler here would double the haptics.
       onChanged: enabled ? (_) => _toggle(id) : null,
     );
 
@@ -3315,8 +2991,6 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
     );
   }
 
-  /// The bar under a multi-select list: how many are in, and the button that
-  /// commits them.
   Widget _confirmBar(ThemeData theme, Color accent) {
     final max = widget.maxSelected;
     return Container(
@@ -3353,10 +3027,8 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
   }
 }
 
-/// Rows are a fixed height so the list can be opened at an exact offset.
 const double _rowHeight = 56;
 
-/// How much of the screen the sheet may take before its list scrolls.
 const double _maxHeightFactor = 0.85;
 ''';
 
@@ -3378,12 +3050,6 @@ import '../../../core/constants/app_constants.dart';
 //     labelOf: (item) => item.name,
 //     onChanged: (id) => setState(() => _selectedCategoryId = id),
 //  )
-//
-// Past about thirty options a menu becomes a scroll hunt, so a list that long
-// opens a [SearchPickerSheet] instead — the same field, the same callback, a
-// list you can type into. Where "long" begins is
-// [AppInputConfig.searchableThreshold]; passing [searchable] overrules it for
-// a single field.
 class AppDropdownInput<T> extends StatelessWidget {
   const AppDropdownInput({
     super.key,
@@ -3422,25 +3088,18 @@ class AppDropdownInput<T> extends StatelessWidget {
   final List<T> items;
 
   /// Extract the id from an item — always a String, used as the dropdown value.
-  /// Ids pick the selection, so they must be unique across [items]; a duplicate
-  /// trips an assert rather than quietly selecting the wrong row.
   final String Function(T item) idOf;
 
   /// Extract the display label from an item.
   final String Function(T item) labelOf;
 
-  /// Called with the selected id when the user picks an option. A field the
-  /// user can pick in needs this or [onSelected] — either is enough; only a
-  /// [readOnly] field may leave out both, having nothing to report.
+  /// Called with the selected id when the user picks an option.
   final ValueChanged<String>? onChanged;
 
-  /// Called with the item itself, alongside [onChanged] or in its place. Saves
-  /// the caller looking up an item this field had in its hand a moment earlier.
+  /// Called with the item itself, alongside [onChanged] or in its place.
   final ValueChanged<T>? onSelected;
 
-  /// Called when the user clears the field. Providing it is what puts the clear
-  /// button in the field — with nowhere to report a clear there is no point
-  /// offering one.
+  /// Called when the user clears the field.
   final VoidCallback? onCleared;
 
   final String? selectedId;
@@ -3448,62 +3107,45 @@ class AppDropdownInput<T> extends StatelessWidget {
   final bool enabled;
 
   /// Shows the selection at full strength but refuses to reopen the list — see
-  /// [ReadOnlyGate]. Unlike `enabled: false` it does not grey the value out,
-  /// which matters for a field whose value is the point of the screen.
+  /// [ReadOnlyGate].
   final bool readOnly;
 
   /// Marks the label, and — unless [validator] replaces the rule — rejects an
   /// empty selection when the form validates.
   final bool required;
 
-  /// Replaces the built-in rule entirely. Receives the selected id, or null.
-  /// Call [AppDropdownInput.validate] from inside it to add a rule on top
-  /// instead of dropping the required check.
+  /// Replaces the built-in rule entirely.
   final String? Function(String? id)? validator;
 
-  /// When the field validates itself. Null follows the config, which starts at
-  /// Flutter's own default — on submit only.
+  /// When the field validates itself.
   final AutovalidateMode? autovalidateMode;
 
   /// Swaps the menu for a [SearchPickerSheet] — a bottom sheet with a search
   /// field over the same options.
-  ///
-  /// Null decides from the list's own length against
-  /// [AppInputConfig.searchableThreshold], which is the answer nearly every
-  /// field wants. Say `false` to keep a menu over a long list, `true` to give a
-  /// short one a search box anyway.
   final bool? searchable;
 
-  /// Placeholder in the sheet's search field. Only used when searchable.
+  /// Placeholder in the sheet's search field.
   final String searchHint;
 
-  /// Heading over the sheet. Defaults to [label]. Only used when searchable.
+  /// Heading over the sheet.
   final String? searchTitle;
 
   /// Optional leading widget per row in the sheet — a flag, an avatar, an icon.
-  /// Only used when searchable.
   final Widget Function(T item)? leadingOf;
 
   /// Optional dimmed text at the end of a sheet row, for a secondary value.
-  /// Only used when searchable.
   final String Function(T item)? trailingLabelOf;
 
   /// Replaces the sheet's default filter, which is a case-insensitive
-  /// `contains` over [labelOf]. Returns the rows to show *in the order to show
-  /// them*, so a caller can rank matches as well as select them. Only used when
-  /// searchable.
+  /// `contains` over [labelOf].
   final List<T> Function(List<T> items, String query)? filter;
 
   /// Shown in the sheet in place of the list when there is nothing to show.
-  /// Null picks copy that fits the reason — an empty [items] is not a failed
-  /// search, and saying so stops the user retyping a query that was never the
-  /// problem. Only used when searchable.
   final String? emptyLabel;
 
   final Widget? prefixIcon;
 
-  /// Replaces the chevron — and, with it, the clear button. The field's own
-  /// trailing affordances are a default, not a guarantee.
+  /// Replaces the chevron — and, with it, the clear button.
   final Widget? suffixIcon;
 
   /// Null follows [AppInputConfig.defaults].
@@ -3513,23 +3155,16 @@ class AppDropdownInput<T> extends StatelessWidget {
   final AppInputShape? shape;
   final AppInputSize? size;
 
-  /// Alignment of the selected value and the hint. The label follows it too.
+  /// Alignment of the selected value and the hint.
   final TextAlign textAlign;
 
   /// The rule applied when no [validator] is given: a required field has to
   /// hold a selection.
-  ///
-  /// Exposed so a custom [validator] can layer on top of it:
-  ///
-  ///   validator: (id) =>
-  ///       AppDropdownInput.validate(id, required: true) ??
-  ///       (id == 'archived' ? 'That category is closed' : null),
   static String? validate(String? id, {bool required = false}) =>
       required && (id == null || id.isEmpty)
       ? AppInputStyle.config.requiredMessage
       : null;
 
-  /// The item an id points at, or null when no row carries it.
   T? _itemFor(String? id) {
     if (id == null) return null;
     for (final item in items) {
@@ -3538,15 +3173,11 @@ class AppDropdownInput<T> extends StatelessWidget {
     return null;
   }
 
-  /// The item [selectedId] points at, or null when nothing is selected — or
-  /// when the id has no row yet.
   T? get _selected => _itemFor(selectedId);
 
-  /// Whether this field opens a sheet rather than a menu.
   bool get _searchable =>
       searchable ?? items.length >= AppInputStyle.config.searchableThreshold;
 
-  /// The rule in force — the caller's, else the built-in one.
   String? _validate(String? id) {
     final rule = validator;
     return rule != null ? rule(id) : validate(id, required: required);
@@ -3573,10 +3204,6 @@ class AppDropdownInput<T> extends StatelessWidget {
     error: AppInputStyle.decorationErrorOrNull(context, errorText, type: type),
   );
 
-  /// What sits at the end of the field: the caller's own suffix if there is
-  /// one, else the clear button when there is something to clear, ahead of the
-  /// chevron. A disabled field shows neither — there is no action left to
-  /// advertise.
   Widget? _trailing(T? selected) {
     if (suffixIcon != null) return suffixIcon;
     if (!enabled) return null;
@@ -3600,8 +3227,6 @@ class AppDropdownInput<T> extends StatelessWidget {
     );
   }
 
-  /// Reports a pick to the caller. [haptic] is off on the sheet's path, where
-  /// the tapped row has already given feedback of its own.
   void _pick(T item, {bool haptic = true}) {
     if (haptic) HapticFeedback.selectionClick();
     onChanged?.call(idOf(item));
@@ -3631,8 +3256,6 @@ class AppDropdownInput<T> extends StatelessWidget {
       variant: variant,
     );
     if (picked == null) return;
-    // Marks the field as interacted with, so a form set to validate on
-    // interaction clears its error the moment a selection lands.
     state.didChange(idOf(picked));
     _pick(picked, haptic: false);
   }
@@ -3661,9 +3284,6 @@ class AppDropdownInput<T> extends StatelessWidget {
       variant: variant,
       size: size,
       textAlign: textAlign,
-      // Disabling turns each form off from the inside — an IgnorePointer here
-      // would block the tap but leave the field painting itself as live. Which
-      // is exactly what read-only wants, so that one is a gate on the outside.
       field: ReadOnlyGate(
         readOnly: readOnly,
         child: _searchable
@@ -3673,13 +3293,6 @@ class AppDropdownInput<T> extends StatelessWidget {
     );
   }
 
-  /// The searchable form: the field only *shows* the selection and opens the
-  /// sheet, so there is no menu to lay out and the value still lives with the
-  /// caller.
-  ///
-  /// The [FormField] around it is what lets this form be validated at all. An
-  /// [InputDecorator] is only a picture of an input — without this a `Form`
-  /// walks straight past a searchable field and a required one submits empty.
   Widget _searchableField(
     BuildContext context,
     T? selected,
@@ -3690,13 +3303,10 @@ class AppDropdownInput<T> extends StatelessWidget {
       enabled: enabled,
       autovalidateMode:
           autovalidateMode ?? AppInputStyle.config.autovalidateMode,
-      // Judged on [selectedId] rather than on the value this FormField happens
-      // to hold: the caller owns the selection, so its answer is the true one
-      // even before a rebuild has reached here.
+      // Judged on [selectedId]: the caller owns the selection, even before a rebuild reaches here.
       validator: (_) => _validate(selectedId),
       builder: (state) => MergeSemantics(
-        // An InkWell announces nothing on its own; without this a screen reader
-        // reads out the value and never says it can be opened.
+        // An InkWell announces nothing on its own.
         child: Semantics(
           button: true,
           enabled: enabled,
@@ -3704,15 +3314,11 @@ class AppDropdownInput<T> extends StatelessWidget {
             onTap: enabled ? () => _openSheet(context, state) : null,
             borderRadius: AppConstants.borderRadius12,
             child: InputDecorator(
-              // The chevron sits inside the border here, where a suffix goes;
-              // the menu form hands its own to the dropdown instead.
               decoration: _decoration(
                 context,
                 suffix: _trailing(selected),
                 errorText: state.errorText,
               ),
-              // Drives the hint and the floating label the same way an empty
-              // text field would.
               isEmpty: selected == null,
               child: selected == null
                   ? null
@@ -3744,10 +3350,7 @@ class AppDropdownInput<T> extends StatelessWidget {
     AlignmentGeometry alignment,
   ) {
     return DropdownButtonFormField<String>(
-      // Only an id that actually resolves. A dropdown asserts that exactly one
-      // of its items carries its value, so an id whose row has not arrived yet
-      // — restored state waiting on a fetch, a list refreshed out from under
-      // the selection — would otherwise throw.
+      // A dropdown asserts that exactly one item carries its value, so an id not loaded yet would throw.
       initialValue: selected == null ? null : selectedId,
       style: AppInputStyle.valueStyle(
         context,
@@ -3757,23 +3360,19 @@ class AppDropdownInput<T> extends StatelessWidget {
       ),
       decoration: _decoration(context),
       isExpanded: true,
-      // A dropdown has no textAlign, so align the item boxes instead.
+      // A dropdown has no textAlign.
       alignment: alignment,
       autovalidateMode:
           autovalidateMode ?? AppInputStyle.config.autovalidateMode,
       validator: _validate,
       errorBuilder: (context, error) =>
           AppInputStyle.decorationError(context, error, type: type),
-      // A null onChanged is what disables a dropdown: it greys the value out
-      // and takes the field out of the focus order, which no wrapper can do.
+      // A null onChanged is the only way to disable a dropdown.
       onChanged: enabled ? _onMenuChanged : null,
-      // A dropdown draws this one itself rather than through the decoration,
-      // so it has to ask for the colour the decoration would have given it.
+      // A dropdown draws this itself, not through the decoration.
       iconEnabledColor: AppInputStyle.suffixIconColorOf(context, variant),
       iconSize: AppInputStyle.configOf(size).iconSize,
-      // The trailing widget belongs here, not in the decoration: a dropdown
-      // draws exactly one, and `icon` is the slot it reads first — anything
-      // left in `suffixIcon` is dropped on the floor.
+      // A dropdown drops anything left in `suffixIcon`: `icon` is the slot it reads.
       icon: _trailing(selected) ?? const SizedBox.shrink(),
       items: items
           .map(
@@ -3801,8 +3400,7 @@ import 'package:flutter/services.dart';
 import './app_input_style.dart';
 
 /// A [Checkbox] sized from [AppInputSize] so it reads as part of the same input
-/// family. Its colors come from `checkboxTheme` unless an [AppInputVariant]
-/// takes them over.
+/// family.
 class AppCheckbox extends StatelessWidget {
   const AppCheckbox({
     super.key,
@@ -3818,12 +3416,10 @@ class AppCheckbox extends StatelessWidget {
 
   final bool? value;
 
-  /// Drops the 48dp tap target down to the box. Only for a box inside a row
-  /// that is itself the target, as in AppCheckboxLabel.
+  /// Drops the 48dp tap target down to the box.
   final bool dense;
 
-  /// Leave it out — or pass null — to render the box disabled. [readOnly] is
-  /// the other way to make it uneditable, and the one that keeps its colors.
+  /// Leave it out — or pass null — to render the box disabled.
   final ValueChanged<bool?>? onChanged;
 
   final AppInputVariant? variant;
@@ -3835,12 +3431,9 @@ class AppCheckbox extends StatelessWidget {
   final bool tristate;
 
   /// Shows the value at full strength but refuses to change it — see
-  /// [ReadOnlyGate]. Not the same as passing a null [onChanged], which greys
-  /// the box out. It needs no [onChanged] of its own.
+  /// [ReadOnlyGate].
   final bool readOnly;
 
-  /// Whether the box paints as live: it has an owner, or it is read-only and
-  /// showing a real value. See [ReadOnlyGate].
   bool get _live => onChanged != null || readOnly;
 
   static const double _borderWidth = 1.5;
@@ -3870,8 +3463,6 @@ class AppCheckbox extends StatelessWidget {
                   onChanged?.call(v);
                 }
               : null,
-          // Null in every one of these leaves `checkboxTheme` to paint the box,
-          // so the app's theme is what colors it. A variant takes it over.
           activeColor: accent,
           checkColor: AppInputStyle.onAccentOrNull(context, variant),
           side: accent == null
@@ -3880,8 +3471,6 @@ class AppCheckbox extends StatelessWidget {
                   color: accent.withValues(alpha: _idleBorderOpacity),
                   width: _borderWidth,
                 ),
-          // A pill is a shape the theme has no way to ask for; every other
-          // shape is left to `checkboxTheme.shape`.
           shape: (shape ?? config.shape) == AppInputShape.pill
               ? const CircleBorder()
               : null,
@@ -3908,9 +3497,6 @@ import '../../../core/utils/extensions.dart';
 
 /// [AppCheckbox] paired with a tappable label (and optional subtitle), the
 /// whole row toggling the value — not just the checkbox square.
-///
-/// `required: true` makes it the "accept the terms" checkbox: a `Form` refuses
-/// to validate until it is ticked, and says so under the row.
 class AppCheckboxLabel extends StatelessWidget {
   const AppCheckboxLabel({
     super.key,
@@ -3941,10 +3527,10 @@ class AppCheckboxLabel extends StatelessWidget {
   /// What a [required] row says when it is still unticked.
   final String requiredError;
 
-  /// Replaces the built-in rule entirely. Returning null means valid.
+  /// Replaces the built-in rule entirely.
   final String? Function(bool value)? validator;
 
-  /// When the row validates itself. Null follows the config.
+  /// When the row validates itself.
   final AutovalidateMode? autovalidateMode;
 
   final AppInputVariant? variant;
@@ -3952,20 +3538,11 @@ class AppCheckboxLabel extends StatelessWidget {
   final AppInputShape? shape;
 
   /// Shows the row at full strength but refuses to toggle it — see
-  /// [ReadOnlyGate]. A ticked read-only box still says "ticked"; passing a null
-  /// [onChanged] instead greys the whole row out, which says something else.
-  /// It needs no [onChanged] of its own.
-  ///
-  /// The row keeps validating either way, so a `required: true` box the user
-  /// cannot reach still fails the form rather than passing quietly.
+  /// [ReadOnlyGate].
   final bool readOnly;
 
-  /// Whether the row paints as live: it has an owner, or it is read-only and
-  /// showing a real value. See [ReadOnlyGate].
   bool get _live => onChanged != null || readOnly;
 
-  /// The rule in force: the caller's, else the required check, else nothing to
-  /// enforce at all.
   String? Function(bool value)? get _rule {
     if (validator != null) return validator;
     if (!required) return null;
@@ -3989,21 +3566,15 @@ class AppCheckboxLabel extends StatelessWidget {
       builder: (state) {
         void toggle(bool next) {
           HapticFeedback.selectionClick();
-          // Tells the FormField it has been interacted with, so a form set to
-          // validate on interaction drops the error as soon as it is ticked.
           state.didChange(next);
           onChanged?.call(next);
         }
 
-        // The whole row toggles the value, so it should be read as one
-        // checkbox with a name — not a checkbox, then some text beside it.
         return ReadOnlyGate(
           readOnly: readOnly,
           child: MergeSemantics(
             child: InkWell(
               borderRadius: AppConstants.borderRadius8,
-              // The square has its own haptic in AppCheckbox, so this one only
-              // covers the rest of the row — one buzz either way.
               onTap: live ? () => toggle(!value) : null,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -4030,8 +3601,6 @@ class AppCheckboxLabel extends StatelessWidget {
                             label,
                             style: textTheme.bodyLarge?.copyWith(
                               fontSize: fontSize,
-                              // Null leaves the theme's own body color in
-                              // place; only a disabled row overpaints it.
                               color: live ? null : dimmed,
                             ),
                           ),
@@ -4063,11 +3632,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import './app_input_style.dart';
 
-/// An on/off toggle for settings rows. Pair it with a label by dropping it into
-/// an [AppListTile] as the trailing widget.
-///
-/// Its colors come from `switchTheme` unless an [AppInputVariant] takes them
-/// over, so the app's theme is what restyles it.
+/// An on/off toggle for settings rows.
 class AppSwitch extends StatelessWidget {
   const AppSwitch({
     super.key,
@@ -4085,12 +3650,9 @@ class AppSwitch extends StatelessWidget {
   final AppInputVariant? variant;
 
   /// Shows the state at full strength but refuses to change it — see
-  /// [ReadOnlyGate]. Not the same as a null [onChanged], which greys it out.
-  /// It needs no [onChanged] of its own.
+  /// [ReadOnlyGate].
   final bool readOnly;
 
-  /// Whether the switch paints as live: it has an owner, or it is read-only and
-  /// showing a real state. See [ReadOnlyGate].
   bool get _live => onChanged != null || readOnly;
 
   @override
@@ -4100,9 +3662,6 @@ class AppSwitch extends StatelessWidget {
       readOnly: readOnly,
       child: Switch(
         value: value,
-        // Null leaves the track and thumb to `switchTheme`. With a variant the
-        // thumb rides on the accent track, so it takes the same foreground a
-        // checked box does.
         activeTrackColor: accent,
         activeThumbColor: AppInputStyle.onAccentOrNull(context, variant),
         onChanged: _live
@@ -4126,19 +3685,6 @@ import '../../../core/constants/app_constants.dart';
 
 /// An exclusive single-choice segmented control (2-4 options), for
 /// Day/Week/Month-style switches.
-///
-/// It is styled by `segmentedButtonTheme` unless an [AppInputVariant] takes
-/// the painting over.
-///
-/// Usage:
-/// ```dart
-/// AppSegmented<Range>(
-///   segments: Range.values,
-///   selected: _range,
-///   labelOf: (r) => r.name,
-///   onChanged: (r) => setState(() => _range = r),
-/// )
-/// ```
 class AppSegmented<T> extends StatelessWidget {
   const AppSegmented({
     super.key,
@@ -4153,9 +3699,7 @@ class AppSegmented<T> extends StatelessWidget {
 
   final List<T> segments;
 
-  /// The chosen segment. Must be one of [segments] — a value from outside it
-  /// draws a control with nothing highlighted, so it is caught by an assert
-  /// instead.
+  /// The chosen segment.
   final T selected;
 
   final String Function(T value) labelOf;
@@ -4167,12 +3711,9 @@ class AppSegmented<T> extends StatelessWidget {
   final AppInputVariant? variant;
 
   /// Shows the choice at full strength but refuses to change it — see
-  /// [ReadOnlyGate]. Not the same as a null [onChanged], which greys it out.
-  /// It needs no [onChanged] of its own.
+  /// [ReadOnlyGate].
   final bool readOnly;
 
-  /// Whether the control paints as live: it has an owner, or it is read-only
-  /// and showing a real choice. See [ReadOnlyGate].
   bool get _live => onChanged != null || readOnly;
 
   @override
@@ -4208,8 +3749,6 @@ class AppSegmented<T> extends StatelessWidget {
                   : Icon(iconOf!.call(segment)),
             ),
         ],
-        // A null style leaves the whole control to `segmentedButtonTheme`,
-        // which is where an app that names no variant should be restyled.
         style: accent == null
             ? null
             : ButtonStyle(
@@ -4243,11 +3782,7 @@ import './app_input_style.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
-/// A single selectable chip. Lay several out in a [Wrap] for a multi-select
-/// tag/filter row.
-///
-/// Its fill, label and corners come from `chipTheme` unless an
-/// [AppInputVariant] takes them over.
+/// A single selectable chip.
 class AppChoiceChip extends StatelessWidget {
   const AppChoiceChip({
     super.key,
@@ -4269,12 +3804,9 @@ class AppChoiceChip extends StatelessWidget {
   final AppInputVariant? variant;
 
   /// Shows the chip at full strength but refuses to toggle it — see
-  /// [ReadOnlyGate]. Not the same as a null [onSelected], which greys it out.
-  /// It needs no [onSelected] of its own.
+  /// [ReadOnlyGate].
   final bool readOnly;
 
-  /// Whether the chip paints as live: it has an owner, or it is read-only and
-  /// showing a real pick. See [ReadOnlyGate].
   bool get _live => onSelected != null || readOnly;
 
   @override
@@ -4296,9 +3828,6 @@ class AppChoiceChip extends StatelessWidget {
                 size: AppConstants.iconSmall,
                 color: selected ? onAccent : accent,
               ),
-        // The resting fill and the corners are `chipTheme`'s either way — it
-        // is the app's chip, and a variant only says what color it goes when
-        // it is picked. With no variant even that is left to the theme.
         labelStyle: accent == null
             ? null
             : theme.textTheme.labelLarge?.copyWith(
@@ -4328,15 +3857,7 @@ import './input_title.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
-/// A vertical single-select list of labeled radio options. The whole row is
-/// tappable, not just the dot. Built on the current [RadioGroup] ancestor API
-/// (requires Flutter 3.32+).
-///
-/// The dots take their color from `radioTheme` unless an [AppInputVariant]
-/// takes it over.
-///
-/// `required: true` refuses to validate while [groupValue] is still null, and
-/// says so under the list.
+/// A vertical single-select list of labeled radio options.
 class AppRadioGroup<T> extends StatelessWidget {
   const AppRadioGroup({
     super.key,
@@ -4355,9 +3876,7 @@ class AppRadioGroup<T> extends StatelessWidget {
 
   final List<T> values;
 
-  /// The chosen option, or null while nothing is chosen. Must be one of
-  /// [values]; anything else would draw a list with nothing selected, so it is
-  /// caught by an assert instead.
+  /// The chosen option, or null while nothing is chosen.
   final T? groupValue;
 
   final String Function(T value) labelOf;
@@ -4372,26 +3891,20 @@ class AppRadioGroup<T> extends StatelessWidget {
   /// What a [required] group says while nothing is chosen.
   final String requiredError;
 
-  /// Replaces the built-in rule entirely. Returning null means valid.
+  /// Replaces the built-in rule entirely.
   final String? Function(T? value)? validator;
 
-  /// When the group validates itself. Null follows the config.
+  /// When the group validates itself.
   final AutovalidateMode? autovalidateMode;
 
   final AppInputVariant? variant;
 
   /// Shows the choice at full strength but refuses to change it — see
-  /// [ReadOnlyGate], and needs no [onChanged] of its own. A read-only group
-  /// still validates, so a `required: true` one with nothing chosen still fails
-  /// the form rather than passing quietly.
+  /// [ReadOnlyGate], and needs no [onChanged] of its own.
   final bool readOnly;
 
-  /// Whether the group paints as live: it has an owner, or it is read-only and
-  /// showing a real choice. See [ReadOnlyGate].
   bool get _live => onChanged != null || readOnly;
 
-  /// The rule in force: the caller's, else the required check, else nothing to
-  /// enforce at all.
   String? Function(T? value)? get _rule {
     if (validator != null) return validator;
     if (!required) return null;
@@ -4417,8 +3930,6 @@ class AppRadioGroup<T> extends StatelessWidget {
       builder: (state) {
         void select(T value) {
           HapticFeedback.selectionClick();
-          // Tells the FormField it has been interacted with, so a form set to
-          // validate on interaction drops the error as soon as one is chosen.
           state.didChange(value);
           onChanged?.call(value);
         }
@@ -4434,8 +3945,6 @@ class AppRadioGroup<T> extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (final value in values)
-                  // The whole row selects, so it should be read as one option
-                  // with a name — not a radio, then some text beside it.
                   MergeSemantics(
                     child: InkWell(
                       borderRadius: AppConstants.borderRadius8,
@@ -4446,13 +3955,9 @@ class AppRadioGroup<T> extends StatelessWidget {
                         ),
                         child: Row(
                           children: [
-                            // The row's InkWell drives selection, so the Radio
-                            // is display-only; the RadioGroup above supplies
-                            // its state.
                             IgnorePointer(
                               child: Radio<T>(
                                 value: value,
-                                // Null leaves the dot to `radioTheme`.
                                 activeColor: accent,
                                 materialTapTargetSize:
                                     MaterialTapTargetSize.shrinkWrap,
@@ -4480,8 +3985,6 @@ class AppRadioGroup<T> extends StatelessWidget {
   }
 }
 
-/// One row's text. Pulled out so [AppRadioGroup.subtitleOf] is asked once per
-/// row instead of once to test for null and again to read the value.
 class _RadioLabel extends StatelessWidget {
   const _RadioLabel({
     required this.label,
@@ -4532,9 +4035,6 @@ import './app_input_style.dart';
 
 /// A [Slider] with an optional value label shown while dragging (set
 /// [divisions] to snap to steps).
-///
-/// Its track, thumb and overlay come from `sliderTheme` unless an
-/// [AppInputVariant] takes them over.
 class AppSlider extends StatelessWidget {
   const AppSlider({
     super.key,
@@ -4559,27 +4059,20 @@ class AppSlider extends StatelessWidget {
   final String? label;
   final AppInputVariant? variant;
 
-  /// Shows the value at full strength but refuses to drag — see
-  /// [ReadOnlyGate]. Not the same as a null [onChanged], which greys it out.
-  /// It needs no [onChanged] of its own.
+  /// Shows the value at full strength but refuses to drag — see [ReadOnlyGate].
   final bool readOnly;
 
-  /// Whether the slider paints as live: it has an owner, or it is read-only and
-  /// showing a real value. See [ReadOnlyGate].
   bool get _live => onChanged != null || readOnly;
 
   @override
   Widget build(BuildContext context) {
     final accent = AppInputStyle.accentOrNull(context, variant);
-    // Slider announces its value but never what the value is *of*, so the
-    // label that draws the bubble names the control too.
+    // Slider announces its value but never what the value is of.
     return Semantics(
       label: label,
       child: ReadOnlyGate(
         readOnly: readOnly,
         child: SliderTheme(
-          // copyWith leaves a null alone, so with no variant every color here
-          // stays exactly as `sliderTheme` set it.
           data: SliderTheme.of(context).copyWith(
             activeTrackColor: accent,
             inactiveTrackColor: accent?.withValues(alpha: 0.15),
@@ -4598,9 +4091,6 @@ class AppSlider extends StatelessWidget {
                 : null,
             onChanged: _live
                 ? (v) {
-                    // A stepped slider ticks as it snaps. A continuous one
-                    // would buzz on every pixel, so for that one the grab is
-                    // the only feedback.
                     if (divisions != null && v != value) {
                       HapticFeedback.selectionClick();
                     }
@@ -4624,8 +4114,8 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
 /// A settings/menu row: an optional leading widget (e.g. AppLeadingIcon), a
-/// title with optional subtitle, and an optional trailing widget (a value
-/// Text, an AppSwitch, a chevron...). Tapping anywhere fires [onTap].
+/// title with optional subtitle, and an optional trailing widget (a value Text,
+/// an AppSwitch, a chevron...).
 class AppListTile extends StatelessWidget {
   const AppListTile({
     super.key,
@@ -4648,16 +4138,14 @@ class AppListTile extends StatelessWidget {
   /// into another screen" affordance.
   final bool showChevron;
 
-  /// Tints the title in the error color, for destructive rows like
-  /// "Delete account" / "Log out".
+  /// Tints the title in the error color, for destructive rows like "Delete
+  /// account" / "Log out".
   final bool danger;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    // A hand-built row rather than a Material ListTile, so it has to read
-    // `listTileTheme` itself — otherwise a project sets its row inset there and
-    // watches nothing move.
+    // Not a ListTile, so it reads `listTileTheme` itself.
     final tileTheme = theme.listTileTheme;
     final titleColor =
         danger ? theme.colorScheme.error : theme.colorScheme.onSurface;
@@ -4727,10 +4215,6 @@ class AppListTile extends StatelessWidget {
       ),
     );
 
-    // Merged so the title and its subtitle are one stop rather than two. The
-    // button role is only claimed when there is a tap to offer: an untapped
-    // row nested in an AppCardTile would otherwise plant a second, contrary
-    // node inside the card that actually takes the tap.
     return MergeSemantics(
       child: onTap == null ? row : Semantics(button: true, child: row),
     );
@@ -4747,15 +4231,9 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
 /// Fill treatment of [AppCard].
-/// - [elevated]: soft shadow, raised off the surface.
-/// - [filled]: sits on a tonal surface, no border (the default).
-/// - [outlined]: flat with a hairline border.
 enum AppCardType { elevated, filled, outlined }
 
-/// A themed surface container. Provide [onTap] to make the whole card tappable.
-///
-/// Its surface is `cardTheme.color` from `config/theme/app_theme.dart`, so
-/// moving the theme moves every card.
+/// A themed surface container.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -4775,21 +4253,15 @@ class AppCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
 
   /// Inset around the outside of the card — space between it and whatever it
-  /// sits next to. Null is none. It stays outside the surface, so the border,
-  /// the shadow and the tap ripple all stop at the card's edge.
+  /// sits next to.
   final EdgeInsetsGeometry? margin;
 
-  /// Color of the card's hairline border. On [AppCardType.outlined] it stands
-  /// in for the default [ColorScheme.outlineVariant]; on the other two it adds
-  /// a border they do not otherwise draw — a filled card ringed in the error
-  /// color to mark an invalid section, say. Null leaves each type as it is.
+  /// Color of the card's hairline border.
   final Color? borderColor;
 
   final VoidCallback? onTap;
 
-  /// How the child is clipped to the card's rounded corners. Defaults to
-  /// [Clip.antiAlias] so an interactive child (e.g. an AppListTile with
-  /// [padding] set to [EdgeInsets.zero]) keeps its ripple inside the corners.
+  /// How the child is clipped to the card's rounded corners.
   final Clip clipBehavior;
 
   @override
@@ -4797,21 +4269,14 @@ class AppCard extends StatelessWidget {
     final theme = context.theme;
     final cardTheme = theme.cardTheme;
 
-    // `cardTheme` decides what a card is made of, so a project restyles its
-    // cards there rather than here. The fallbacks cover one that has not
-    // themed cards at all.
     final surface = cardTheme.color ?? theme.colorScheme.surfaceContainerLow;
     final shadow = cardTheme.shadowColor ?? Colors.black;
 
-    // Only a rounded rectangle has a BorderRadius to hand the ripple and the
-    // clip; a stadium or a beveled border does not, so the kit's own token
-    // stands in for those rather than guessing at one.
     final shape = cardTheme.shape;
     final radius = shape is RoundedRectangleBorder
         ? shape.borderRadius.resolve(Directionality.of(context))
         : AppConstants.borderRadius16;
 
-    // Outlined always draws a border; the other two only once asked for one.
     final border = borderColor == null && type != AppCardType.outlined
         ? null
         : Border.all(color: borderColor ?? theme.colorScheme.outlineVariant);
@@ -4847,8 +4312,7 @@ class AppCard extends StatelessWidget {
       child: Padding(padding: padding, child: child),
     );
 
-    // A tappable card is a button wearing a container; without the role a
-    // screen reader reads its contents and never offers the tap.
+    // Without the role a screen reader reads the card's contents and never offers the tap.
     final card = onTap == null
         ? content
         : Semantics(
@@ -4876,8 +4340,7 @@ import '../cards/app_card.dart';
 import 'app_list_tile.dart';
 
 /// An [AppListTile] on its own [AppCard] surface — a standalone, card-backed
-/// row. Saves nesting the two by hand every time you want a single tappable
-/// row that isn't part of a larger list. The whole card is the tap target.
+/// row.
 class AppCardTile extends StatelessWidget {
   const AppCardTile({
     super.key,
@@ -4910,18 +4373,14 @@ class AppCardTile extends StatelessWidget {
   final AppCardType cardType;
 
   /// Inset around the outside of the card — space between this row and the one
-  /// next to it, when a stack of these is standing in for a list. Null is none.
+  /// next to it, when a stack of these is standing in for a list.
   final EdgeInsetsGeometry? margin;
 
-  /// Color of the card's border. See [AppCard.borderColor]: it overrides the
-  /// hairline on an outlined card, and gives a filled or elevated one a border
-  /// it would not otherwise draw.
+  /// Color of the card's border.
   final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
-    // onTap lives on the card so the whole surface is the tap target; the
-    // tile stays passive (its padding still shapes the content).
     return AppCard(
       type: cardType,
       padding: EdgeInsets.zero,
@@ -4946,8 +4405,7 @@ class AppCardTile extends StatelessWidget {
 import 'package:material_ui/material_ui.dart';
 
 /// Wraps [child] with a notification [Badge] — a small count or dot in the
-/// top-end corner. Pass [count] for a number (hidden when 0), or leave it null
-/// with [showDot] for a plain presence dot.
+/// top-end corner.
 class AppBadge extends StatelessWidget {
   const AppBadge({
     super.key,
@@ -5019,9 +4477,7 @@ import '../../../core/utils/extensions.dart';
 /// Status role of an [AppTag].
 enum AppTagStatus { neutral, success, warning, error, info }
 
-/// A small status pill — "Active", "Pending", "Failed". The color comes from
-/// [status] and the fill is a soft tint of it, so several tags sit calmly
-/// together in a list.
+/// A small status pill — "Active", "Pending", "Failed".
 class AppTag extends StatelessWidget {
   const AppTag({
     super.key,
@@ -5082,8 +4538,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import '../../../core/constants/app_constants.dart';
 
 /// A shimmering placeholder list for content that is loading, built on
-/// skeletonizer. Prefer it over a bare spinner for content areas — it previews
-/// the shape of what is coming, which reads as faster.
+/// skeletonizer.
 class AppSkeletonList extends StatelessWidget {
   const AppSkeletonList({
     super.key,
@@ -5107,8 +4562,7 @@ class AppSkeletonList extends StatelessWidget {
             const SizedBox(height: AppConstants.space12),
         itemBuilder: (context, index) => ListTile(
           contentPadding: EdgeInsets.zero,
-          // A Bone, not a CircleAvatar: Skeletonizer keeps an avatar's own
-          // fill, which is the primary color when no primaryContainer is set.
+          // Not a CircleAvatar: Skeletonizer keeps an avatar's own fill.
           leading: hasLeading ? const Bone.circle(size: 48) : null,
           title: const Text('Loading item title here'),
           subtitle: const Text('Secondary supporting line'),
@@ -5175,66 +4629,27 @@ import '../../../core/constants/app_constants.dart';$statusImport
 enum AppToastType { success, error, warning, info }
 
 /// One consistent feedback surface for the whole app.
-///
-/// ```dart
-/// AppToast.success(context, 'Saved');
-/// AppToast.show(
-///   context,
-///   'Check your connection and try again.',
-///   title: 'Could not save',
-///   type: AppToastType.error,
-///   actionLabel: 'Retry',
-///   onAction: _save,
-/// );
-/// ```
-///
-/// From a Riverpod notifier you already have a context inside `ref.listen` —
-/// or use `ref.listenAction`, which calls this for you.
-///
-/// **It draws its own card on the root [Overlay], not on a [SnackBar].** A
-/// SnackBar buys positioning and timing but fixes the motion: 250ms, no scale,
-/// and an exit that holds full opacity for 72% of the slide before cutting out.
-/// On an outlined card with a shadow that reads as a snap rather than as a
-/// dismissal, and none of it is tunable. Owning the [AnimationController] buys
-/// a curve on both ends — and it lets a second toast crossfade into the card
-/// already on screen instead of making the user watch a full exit first.
 class AppToast {
   const AppToast._();
 
-  /// How much of the status color tints the card's surface. Enough to be felt,
-  /// not enough to fight the text on it.
   static const double _surfaceTint = 0.07;
 
-  /// The outline, which is what gives the card an edge in both themes — a
-  /// shadow alone disappears against a dark background.
   static const double _borderOpacity = 0.30;
 
-  /// The icon chip's fill. Matches [AppLeadingIcon]'s tonal fill, so the two
-  /// read as siblings.
   static const double _chipFill = 0.12;
 
-  /// Widest the card gets. Past this a toast on a tablet becomes a banner
-  /// stretched across the screen, and the eye has to travel to read six words.
   static const double _maxWidth = 480;
 
-  /// Arriving is slower than leaving.
   static const Duration _enterDuration = AppConstants.duration300;
   static const Duration _exitDuration = AppConstants.duration200;
 
-  /// How far the card rises, as a fraction of its own height. Short on purpose:
-  /// a full-height slide reads as a drawer opening, this reads as it settling.
   static const double _rise = 0.35;
 
-  /// Paired with the rise. Growing the last few percent into place is what
-  /// makes it look like it came toward the user rather than up past them.
   static const double _enterScale = 0.94;
 
-  /// The live toast, if any. One at a time by design: a stack of toasts is a
-  /// log, and a log belongs on a screen rather than over one.
   static OverlayEntry? _entry;
   static ValueNotifier<_ToastSpec>? _live;
 
-  /// Registered by the live overlay so [dismiss] can reach it without a key.
   static VoidCallback? _hideCurrent;
 
   static void show(
@@ -5262,7 +4677,6 @@ class AppToast {
       showClose: showClose,
     );
 
-    // A toast already on screen takes the new content in place.
     final live = _live;
     if (_entry != null && live != null) {
       live.value = spec;
@@ -5290,31 +4704,23 @@ class AppToast {
   static void info(BuildContext context, String message, {String? title}) =>
       show(context, message, title: title, type: AppToastType.info);
 
-  /// Dismisses the current toast early, animated. No-op if none is up.
+  /// Dismisses the current toast early, animated.
   static void dismiss() => _hideCurrent?.call();
 
-  /// Called by the overlay once the card is off screen. Pulling the entry any
-  /// earlier would cut the exit animation off at the knees.
   static void _release() {
-    // Cleared before the removal so that a second call — a swipe and a timer
-    // landing on the same frame — cannot remove the same entry twice.
+    // Cleared first: a swipe and a timer on the same frame would remove it twice.
     final entry = _entry;
     _entry = null;
-    // The notifier belongs to the overlay from insertion on, and is disposed
-    // there — the widget still has to unsubscribe from it after this runs.
     _live = null;
     entry?.remove();
   }
 
-  /// Clears the fields when the overlay dies without the exit running (a popped
-  /// route, a hot restart). Identity-checked, since a newer toast may own them.
   static void _forget(ValueNotifier<_ToastSpec> spec) {
     if (!identical(_live, spec)) return;
     _entry = null;
     _live = null;
   }
 
-  /// Haptics by severity: the worse the news, the heavier the tap.
   static void _feedback(AppToastType type) => switch (type) {
     AppToastType.success => HapticFeedback.lightImpact(),
     AppToastType.warning => HapticFeedback.mediumImpact(),
@@ -5343,8 +4749,6 @@ class AppToast {
       };
 }
 
-/// Everything one call to [AppToast.show] asked for, in one object so that a
-/// replacement is a single assignment the live overlay can animate across.
 class _ToastSpec {
   const _ToastSpec({
     required this.message,
@@ -5365,8 +4769,6 @@ class _ToastSpec {
   final bool showClose;
 }
 
-/// What actually sits in the overlay: the card, its entrance and exit, its
-/// timer, and the swipe that cuts both short.
 class _ToastOverlay extends StatefulWidget {
   const _ToastOverlay({required this.spec, required this.onGone});
 
@@ -5393,8 +4795,6 @@ class _ToastOverlayState extends State<_ToastOverlay>
     super.initState();
     _controller = AnimationController(vsync: this)
       ..addStatusListener(_handleStatus);
-    // Out on the mirror of the way in: decelerating into place, accelerating
-    // away. Reversing easeOutCubic instead would have it crawl off the screen.
     _curve = CurvedAnimation(
       parent: _controller,
       curve: AppConstants.curveEnter,
@@ -5407,7 +4807,7 @@ class _ToastOverlayState extends State<_ToastOverlay>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Set here, not in initState: "reduce motion" comes from MediaQuery.
+    // Not in initState: MediaQuery cannot be read there.
     final reduced = MediaQuery.disableAnimationsOf(context);
     _controller
       ..duration = reduced ? Duration.zero : AppToast._enterDuration
@@ -5433,14 +4833,10 @@ class _ToastOverlayState extends State<_ToastOverlay>
 
   void _handleSpecChanged() {
     _restartTimer();
-    // If it was on its way out, bring it back: the entry is about to be pulled
-    // out from under content that has only just been handed to it.
     _controller.forward();
     setState(() {});
   }
 
-  /// The controller only reaches `dismissed` again by completing a reverse, so
-  /// this is the exit finishing and nothing else.
   void _handleStatus(AnimationStatus status) {
     if (status == AnimationStatus.dismissed) widget.onGone();
   }
@@ -5455,8 +4851,6 @@ class _ToastOverlayState extends State<_ToastOverlay>
     if (mounted) _controller.reverse();
   }
 
-  /// A flick already carried the card off screen, so there is no exit left to
-  /// play — the entry goes straight away.
   void _handleSwipe() {
     _timer?.cancel();
     widget.onGone();
@@ -5465,8 +4859,6 @@ class _ToastOverlayState extends State<_ToastOverlay>
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    // Above the keyboard while there is one, above the gesture bar when there
-    // is not. A toast the keyboard covers is a toast nobody reads.
     final bottomInset = media.viewInsets.bottom > 0
         ? media.viewInsets.bottom
         : media.viewPadding.bottom;
@@ -5483,7 +4875,6 @@ class _ToastOverlayState extends State<_ToastOverlay>
           AppConstants.space12,
           bottomInset + AppConstants.space12,
         ),
-        // Bottom-center on wide windows; taps beside the card pass through.
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: AppToast._maxWidth),
@@ -5499,25 +4890,19 @@ class _ToastOverlayState extends State<_ToastOverlay>
                     begin: AppToast._enterScale,
                     end: 1,
                   ).animate(_curve),
-                  // Grows out of the edge it rose from, not out of its middle.
                   alignment: Alignment.bottomCenter,
                   child: Dismissible(
-                    // Rekeyed per content, clearing any abandoned swipe offset.
+                    // A new key per content, or Dismissible keeps an abandoned swipe offset.
                     key: ObjectKey(spec),
-                    // Flick it away sideways, which is what a card at the edge
-                    // of the screen invites; down would be into the bezel.
                     direction: DismissDirection.horizontal,
-                    // Nothing sits below it to resize into.
                     resizeDuration: null,
                     onDismissed: (_) => _handleSwipe(),
                     child: Semantics(
                       container: true,
                       liveRegion: true,
                       child: Material(
-                        // The overlay is outside the app's Material, and the
-                        // action button wants one to ink into.
+                        // The overlay is outside the app's Material, which the action button inks into.
                         type: MaterialType.transparency,
-                        // Colors resolve here, so a theme change is picked up.
                         child: _ToastCard(
                           message: spec.message,
                           title: spec.title,
@@ -5539,8 +4924,6 @@ class _ToastOverlayState extends State<_ToastOverlay>
   }
 }
 
-/// The card [AppToast] puts in the overlay. Private on purpose: a toast is
-/// shown through [AppToast.show], never built by hand.
 class _ToastCard extends StatelessWidget {
   const _ToastCard({
     required this.message,
@@ -5570,8 +4953,6 @@ class _ToastCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppConstants.space12),
       decoration: BoxDecoration(
-        // Tinted rather than colored: the status is carried by the icon and the
-        // outline, so the text keeps the contrast the theme guarantees it.
         color: Color.alphaBlend(
           accent.withValues(alpha: AppToast._surfaceTint),
           isDark
@@ -5591,8 +4972,6 @@ class _ToastCard extends StatelessWidget {
         ],
       ),
       child: Row(
-        // Top, not center: with a title and two lines of body the icon belongs
-        // beside the first line, not floating halfway down the card.
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
@@ -5606,8 +4985,6 @@ class _ToastCard extends StatelessWidget {
           const SizedBox(width: AppConstants.space12),
           Expanded(
             child: Padding(
-              // Centers a single line against the icon chip without moving a
-              // two-line one off the top.
               padding: const EdgeInsets.symmetric(
                 vertical: AppConstants.space4,
               ),
@@ -5625,8 +5002,6 @@ class _ToastCard extends StatelessWidget {
                     ),
                   Text(
                     message,
-                    // A toast is glanceable by definition; anything longer than
-                    // this belongs in an AppBanner, which persists.
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
@@ -5690,12 +5065,11 @@ import 'package:flutter/services.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
-/// Fill treatment of the sheet's close button. Mirrors `AppIconButtonType`.
+/// Fill treatment of the sheet's close button.
 enum AppSheetCloseType { filled, tonal, outlined, ghost }
 
 /// The standard inside of a bottom sheet: a rounded panel with a drag handle,
-/// an optional [title] and close button, and your [child]. Pass it to
-/// `AppBottomModals.showAppBottomModal`.
+/// an optional [title] and close button, and your [child].
 class AppBottomSheetScaffold extends StatelessWidget {
   const AppBottomSheetScaffold({
     super.key,
@@ -5719,15 +5093,13 @@ class AppBottomSheetScaffold extends StatelessWidget {
   final bool showHandle;
   final EdgeInsetsGeometry padding;
 
-  /// Centered reads as a modal, [TextAlign.start] as a panel. Pick one per app
-  /// and keep to it.
+  /// Centered reads as a modal, [TextAlign.start] as a panel.
   final TextAlign titleAlign;
 
   final double handleWidth;
   final double handleHeight;
 
-  /// Defaults to a muted `onSurfaceVariant`. Worth overriding only when the
-  /// sheet sits on a colored surface.
+  /// Defaults to a muted `onSurfaceVariant`.
   final Color? handleColor;
 
   /// Shows a close button in the sheet's top corner, for tall sheets.
@@ -5738,16 +5110,13 @@ class AppBottomSheetScaffold extends StatelessWidget {
 
   final IconData closeIcon;
 
-  /// How the close button wears [closeColor]. Tonal gives the soft grey circle
-  /// most sheets want; [AppSheetCloseType.ghost] is a bare glyph.
+  /// How the close button wears [closeColor].
   final AppSheetCloseType closeType;
 
   /// Defaults to `onSurfaceVariant` — a close button is chrome, not an action,
   /// so it stays neutral unless you say otherwise.
   final Color? closeColor;
 
-  /// Matches AppIconButton's `small` tap target, so a sheet close and an icon
-  /// button elsewhere in the app are the same size.
   static const double _closeDimension = 32;
   static const double _closeTonalOpacity = 0.12;
   static const double _closeBorderWidth = 1.5;
@@ -5839,14 +5208,11 @@ class AppBottomSheetScaffold extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (title != null || showClose) ...[
-                    // A Stack, so the title stays centered on the sheet.
                     Stack(
                       alignment: AlignmentDirectional.centerEnd,
                       children: [
                         if (title != null)
                           Padding(
-                            // Reserve the close button's width on both sides so
-                            // a centered title doesn't drift left to avoid it.
                             padding: EdgeInsets.symmetric(
                               horizontal: showClose ? _closeDimension : 0,
                             ),
@@ -5897,16 +5263,15 @@ enum AppOtpCharset {
   any,
 }
 
-/// Reads, sets or clears an [AppOtpInput]'s code from outside the tree —
-/// clear it after a failed verification, or pre-fill it.
+/// Reads, sets or clears an [AppOtpInput]'s code from outside the tree — clear
+/// it after a failed verification, or pre-fill it.
 class AppOtpController extends ChangeNotifier {
   String _code = '';
 
   /// The current code, shorter than the field while it is being typed.
   String get code => _code;
 
-  /// Replaces the code. The field drops characters its [AppOtpCharset]
-  /// refuses and anything past its length.
+  /// Replaces the code.
   void setCode(String value) {
     if (_code == value) return;
     _code = value;
@@ -5920,18 +5285,6 @@ class AppOtpController extends ChangeNotifier {
 /// A one-time-code / OTP field: one character per cell, styled from
 /// [AppInputVariant] + [AppInputType] so it matches the rest of the input
 /// family and sits under an [InputTitle] like the other inputs.
-///
-/// Typing advances to the next cell, backspace goes back, and a pasted or
-/// SMS-autofilled code is spread across the cells. It is a [FormField], so
-/// [validator] works inside a [Form].
-///
-/// Usage:
-///   final _codeController = AppOtpController();
-///   AppOtpInput(
-///     label: 'Verification code',
-///     controller: _codeController,
-///     onCompleted: (code) => _verify(code),
-///   )
 class AppOtpInput extends StatelessWidget {
   const AppOtpInput({
     super.key,
@@ -5972,11 +5325,9 @@ class AppOtpInput extends StatelessWidget {
   final AppInputType? type;
 
   /// Shows the code at full strength but refuses to edit it — see
-  /// [ReadOnlyGate]. For a code already verified, still worth reading back.
+  /// [ReadOnlyGate].
   final bool readOnly;
 
-  /// The code cells have no decoration to host a label inside them, so every
-  /// mode but [AppInputLabelMode.none] puts the title above them.
   AppInputLabelMode get _labelMode =>
       (labelMode ?? AppInputStyle.config.labelMode) == AppInputLabelMode.none
       ? AppInputLabelMode.none
@@ -5995,8 +5346,6 @@ class AppOtpInput extends StatelessWidget {
           length: length,
           controller: controller,
           charset: charset,
-          // A read-only field must not grab focus and raise a keyboard for a
-          // code the user cannot change.
           autoFocus: autoFocus && !readOnly,
           obscureText: obscureText,
           readOnly: readOnly,
@@ -6115,7 +5464,6 @@ class _OtpFieldState extends FormFieldState<String> {
     }
   }
 
-  /// Selects a filled cell's character on focus, so typing replaces it.
   void _onFocusChanged(int index) {
     final cell = _cells[index];
     if (_nodes[index].hasFocus && cell.text.isNotEmpty) {
@@ -6126,7 +5474,6 @@ class _OtpFieldState extends FormFieldState<String> {
     }
   }
 
-  /// Drops the characters [AppOtpCharset] refuses.
   String _sanitize(String raw) {
     final text = raw.trim();
     return switch (_field.charset) {
@@ -6140,7 +5487,6 @@ class _OtpFieldState extends FormFieldState<String> {
   }
 
   void _onCellChanged(String value, int index) {
-    // A soft-keyboard backspace emptied the cell.
     if (value.isEmpty) {
       _notifyChanged();
       if (index > 0) _nodes[index - 1].requestFocus();
@@ -6155,7 +5501,6 @@ class _OtpFieldState extends FormFieldState<String> {
 
     HapticFeedback.selectionClick();
 
-    // More than one character at once is a paste or an autofill.
     if (text.length > 1) {
       _applyCode(text, from: index);
       return;
@@ -6174,9 +5519,6 @@ class _OtpFieldState extends FormFieldState<String> {
     }
   }
 
-  /// A hardware backspace on an empty cell clears the one before it — the
-  /// soft keyboard sends nothing for an empty field, so this is the only way
-  /// back.
   KeyEventResult _onKeyEvent(KeyEvent event, int index) {
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.backspace &&
@@ -6190,8 +5532,6 @@ class _OtpFieldState extends FormFieldState<String> {
     return KeyEventResult.ignored;
   }
 
-  /// Spreads [raw] across the cells: a whole code overwrites them from the
-  /// start, a fragment fills in from [from] and leaves the cells before it.
   void _applyCode(
     String raw, {
     int from = 0,
@@ -6233,7 +5573,6 @@ class _OtpFieldState extends FormFieldState<String> {
   void _onControllerChanged() {
     final code = _field.controller!.code;
     if (code == _code) return;
-    // Only take focus if the field already had it, e.g. a clear-and-retry.
     final hadFocus = _nodes.any((n) => n.hasFocus);
     _applyCode(code, moveFocus: hadFocus);
   }
@@ -6245,8 +5584,6 @@ class _OtpFieldState extends FormFieldState<String> {
       type: _field.type,
       enabled: _field.enabled,
     ).copyWith(counterText: '', contentPadding: EdgeInsets.zero);
-    // The message goes under the row, not under each cell, so the cells take
-    // the error borders by hand.
     final decoration = hasError
         ? base.copyWith(
             enabledBorder: base.errorBorder,
@@ -6272,7 +5609,6 @@ class _OtpFieldState extends FormFieldState<String> {
                 readOnly: _field.readOnly,
                 obscureText: _field.obscureText,
                 autoFocus: _field.autoFocus && index == 0,
-                // Autofill fills the first cell; _onCellChanged spreads it.
                 autofill: index == 0,
                 onText: (value) => _onCellChanged(value, index),
               ),
@@ -6350,31 +5686,6 @@ import 'package:material_ui/material_ui.dart';
 /// Wraps a screen (or any subtree) and, while [locked] is true, blocks both
 /// back navigation (via [PopScope]) and all touch input (via [AbsorbPointer]) —
 /// the reusable "freeze the screen while an action is in flight" widget.
-///
-/// Drive [locked] from your loading state and keep the tapped button's own
-/// spinner (AppButton.isLoading) inside it, so the affordance shows progress
-/// while the rest of the screen stays put:
-///
-///   AppScreenLock(
-///     locked: state.isLoading,
-///     child: Scaffold(
-///       body: Column(
-///         children: [
-///           AppInput(label: 'Email'),
-///           AppButton(
-///             variant: AppButtonVariant.primary,
-///             label: 'Save',
-///             isLoading: state.isLoading,
-///             onPressed: _save,
-///           ),
-///         ],
-///       ),
-///     ),
-///   )
-///
-/// Set [dim]/[showProgress] for a payment-style full block with a scrim and a
-/// centered spinner. For rotating reassurance messages over a long operation,
-/// use AppLoadingActionOverlay instead (or nest it inside this).
 class AppScreenLock extends StatelessWidget {
   const AppScreenLock({
     super.key,
@@ -6489,9 +5800,7 @@ class _AppLoadingActionOverlayState extends State<AppLoadingActionOverlay> {
   @override
   void initState() {
     super.initState();
-    // A screen that opens with a request already in flight mounts this widget
-    // loading. Without this the timers only ever start on a false-to-true
-    // change, and that screen shows a bare spinner forever.
+    // Mounted already loading: didUpdateWidget only sees a false-to-true change.
     if (widget.isLoading) _startTimers();
   }
 
@@ -6603,7 +5912,7 @@ class EmptyView extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
-  /// Reloads when the user pulls down. Null turns pull-to-refresh off.
+  /// Reloads when the user pulls down.
   final RefreshCallback? onRefresh;
 
   @override
@@ -6618,7 +5927,6 @@ class EmptyView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Neutral: the accent is kept for the action below it.
               Icon(
                 icon,
                 size: AppConstants.iconLarge * 2,
@@ -6648,8 +5956,6 @@ class EmptyView extends StatelessWidget {
           ),
         );
         if (onRefresh != null && constraints.hasBoundedHeight) {
-          // Always scrollable and at least the viewport's height, so a pull
-          // works from anywhere on a screen the content does not fill.
           return RefreshIndicator.adaptive(
             onRefresh: onRefresh,
             child: SingleChildScrollView(
@@ -6661,8 +5967,6 @@ class EmptyView extends StatelessWidget {
             ),
           );
         }
-        // Scrolls rather than overflows when large text meets a short
-        // screen; an unbounded parent (a list) takes it as it is.
         return Center(
           child: constraints.hasBoundedHeight
               ? SingleChildScrollView(child: content)
@@ -6681,8 +5985,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
 
 /// Inline error state — a centered icon, title, message and optional retry.
-/// Mirrors [EmptyView] so the two can be swapped freely; wrap it in a
-/// [Scaffold] when you need it to fill a whole route.
 class ErrorView extends StatelessWidget {
   const ErrorView({
     super.key,
@@ -6739,8 +6041,6 @@ class ErrorView extends StatelessWidget {
             ],
           ),
         );
-        // Scrolls rather than overflows when large text meets a short
-        // screen; an unbounded parent (a list) takes it as it is.
         return Center(
           child: constraints.hasBoundedHeight
               ? SingleChildScrollView(child: content)
@@ -6760,31 +6060,20 @@ import 'package:flutter/services.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
-/// Color role of [AppIconButton]. Mirrors [AppButtonVariant]: [primary] is
-/// the accent, [secondary] and [tertiary] are neutral tones (`onSurface`,
-/// `onSurfaceVariant`), so the accent stays on the one action that matters.
+/// Color role of [AppIconButton].
 enum AppIconButtonVariant { primary, secondary, tertiary, danger }
 
 /// Fill treatment of [AppIconButton] — how the variant color is applied.
-///
-/// - [filled]: solid variant background, contrasting icon.
-/// - [tonal]: soft variant-tinted background, variant-colored icon.
-/// - [outlined]: transparent background, variant-colored border + icon.
-/// - [ghost]: no container at all — just the variant-colored icon.
 enum AppIconButtonType { filled, tonal, outlined, ghost }
 
-/// Corner shape of the tap target. Left unset, it is a circle — or a square
-/// in a square app (`AppConstants.corners`). An explicit [circle] stays one.
+/// Corner shape of the tap target.
 enum AppIconButtonShape { square, rounded, circle }
 
 enum AppIconButtonSize { small, medium, large }
 
 typedef _IconButtonSizeConfig = ({double container, double icon});
 
-/// A tappable icon — [AppLeadingIcon]'s interactive sibling. Same color
-/// vocabulary, but with a ripple, haptics, a loading state and a real touch
-/// target. Use [AppLeadingIcon] when the icon is decoration, this when it does
-/// something.
+/// A tappable icon — [AppLeadingIcon]'s interactive sibling.
 class AppIconButton extends StatelessWidget {
   const AppIconButton({
     super.key,
@@ -6802,7 +6091,7 @@ class AppIconButton extends StatelessWidget {
 
   final IconData icon;
 
-  /// Tap handler. Pass null to render the button in its disabled state.
+  /// Tap handler; null disables the button.
   final VoidCallback? onPressed;
   final AppIconButtonVariant variant;
   final AppIconButtonType type;
@@ -6817,23 +6106,17 @@ class AppIconButton extends StatelessWidget {
           ? AppIconButtonShape.square
           : AppIconButtonShape.circle);
 
-  /// Long-press label. Worth setting on every icon button — an icon on its own
-  /// rarely names itself, and it is what a screen reader reads when
-  /// [semanticLabel] is not given.
+  /// Long-press label.
   final String? tooltip;
 
-  /// What a screen reader announces. Defaults to [tooltip], so setting that
-  /// alone is enough; give this one only when the spoken name should differ
-  /// from the one on screen.
+  /// What a screen reader announces.
   final String? semanticLabel;
 
   /// Replaces the icon with a spinner and ignores taps, keeping the same size
   /// so the surrounding layout doesn't jump.
   final bool isLoading;
 
-  /// Overrides [variant]'s accent color. For the control that has to match a
-  /// color the variant vocabulary doesn't name — a status tint, say. Reach for
-  /// a [variant] first; this is the escape hatch.
+  /// Overrides [variant]'s accent color.
   final Color? color;
 
   static const double _tonalFillOpacity = 0.12;
@@ -6842,7 +6125,7 @@ class AppIconButton extends StatelessWidget {
 
   /// The painted dimension for [size] — the colored circle or rounded square
   /// the eye sees, which at [AppIconButtonSize.small] is deliberately smaller
-  /// than what a finger can hit. See [tapTargetOf].
+  /// than what a finger can hit.
   static double dimensionOf(AppIconButtonSize size) => switch (size) {
         AppIconButtonSize.small => 32.0,
         AppIconButtonSize.medium => AppConstants.touchTarget,
@@ -6850,9 +6133,7 @@ class AppIconButton extends StatelessWidget {
       };
 
   /// The space the button actually occupies: [dimensionOf], or Material's
-  /// minimum touch target when the painted shape is smaller than that. Public
-  /// so a layout reserving room for the button — an AppBar's leading slot,
-  /// say — measures it rather than guessing at it.
+  /// minimum touch target when the painted shape is smaller than that.
   static double tapTargetOf(AppIconButtonSize size) {
     final painted = dimensionOf(size);
     return painted < AppConstants.touchTarget
@@ -6869,12 +6150,9 @@ class AppIconButton extends StatelessWidget {
         },
       );
 
-  /// The accent color, plus the color that reads on top of it.
   (Color, Color) _colorsOf(ThemeData theme) {
     final override = color;
     if (override != null) {
-      // No colorScheme pair exists for an arbitrary color, so pick whichever
-      // of black/white keeps the filled treatment legible.
       return (
         override,
         override.computeLuminance() > 0.179 ? Colors.black : Colors.white,
@@ -6907,7 +6185,6 @@ class AppIconButton extends StatelessWidget {
     final (accent, onAccent) = _colorsOf(theme);
     final enabled = onPressed != null && !isLoading;
 
-    // Variant chooses the color; type only decides how that color is applied.
     final (backgroundColor, foregroundColor) = switch (type) {
       AppIconButtonType.filled => (accent, onAccent),
       AppIconButtonType.tonal => (
@@ -6923,7 +6200,6 @@ class AppIconButton extends StatelessWidget {
         ),
     };
 
-    // A disabled button stays its variant, just faded — never a generic grey.
     final resolvedForeground = enabled
         ? foregroundColor
         : foregroundColor.withValues(alpha: _disabledOpacity);
@@ -6938,9 +6214,6 @@ class AppIconButton extends StatelessWidget {
         ? BorderSide(color: resolvedForeground, width: _outlinedBorderWidth)
         : BorderSide.none;
 
-    // An icon names nothing on its own, so whatever the caller gave becomes
-    // the spoken name. With neither, the button is still marked as one — that
-    // at least announces it is pressable rather than reading as decoration.
     final label = semanticLabel ?? tooltip;
 
     final VoidCallback? handleTap = enabled
@@ -6980,8 +6253,7 @@ class AppIconButton extends StatelessWidget {
       ),
     );
 
-    // Tooltip carries semantics of its own; the Semantics below already says
-    // the name, so excluding it here keeps it from being read twice.
+    // Tooltip adds semantics of its own; excluded so the name is not read twice.
     final tooltipped = tooltip == null
         ? painted
         : Tooltip(
@@ -6992,11 +6264,6 @@ class AppIconButton extends StatelessWidget {
 
     final target = tapTargetOf(size);
 
-    // Below Material's minimum, the shape stays the size it is drawn and only
-    // the area a finger can hit grows — transparent slop around the paint,
-    // the same trick MaterialTapTargetSize.padded plays. A tap landing on the
-    // shape is taken by the InkWell (the innermost tap recognizer wins the
-    // arena), one further out by this; either way the callback fires once.
     final sized = target == sizeConfig.container
         ? tooltipped
         : SizedBox.square(
@@ -7009,8 +6276,6 @@ class AppIconButton extends StatelessWidget {
             ),
           );
 
-    // Outermost, so the node a screen reader finds covers the whole target
-    // rather than only the part of it that is painted.
     return Semantics(
       button: true,
       enabled: enabled,
@@ -7032,22 +6297,6 @@ import '../../../core/utils/extensions.dart';
 
 /// The screen's one primary action, wearing [AppButtonVariant] so it matches
 /// the buttons inside the screen it floats over.
-///
-/// ```dart
-/// Scaffold(
-///   floatingActionButton: AppFab(
-///     icon: Icons.add,
-///     label: 'New order',        // omit for a circular icon-only FAB
-///     onPressed: _create,
-///   ),
-///   ...
-/// )
-/// ```
-///
-/// [isLoading] swaps the icon for a spinner and stops the taps without changing
-/// the button's size, so a FAB that starts a request does not resize the screen
-/// under it. A null [onPressed] renders it disabled — the same rule the rest of
-/// the kit follows.
 class AppFab extends StatelessWidget {
   const AppFab({
     super.key,
@@ -7067,7 +6316,7 @@ class AppFab extends StatelessWidget {
   /// Pass null to render the FAB disabled.
   final VoidCallback? onPressed;
 
-  /// Turns the circle into an extended pill. Skip it for the icon-only form.
+  /// Turns the circle into an extended pill.
   final String? label;
 
   final AppButtonVariant variant;
@@ -7079,12 +6328,10 @@ class AppFab extends StatelessWidget {
 
   final bool isLoading;
 
-  /// The smaller circle, for a dense screen. Ignored by the extended form,
-  /// which has a label to fit.
+  /// The smaller circle, for a dense screen.
   final bool mini;
 
-  /// Falls back to [label] on the extended form. Worth setting on the
-  /// icon-only form, which otherwise says nothing at all to a screen reader.
+  /// Falls back to [label] on the extended form.
   final String? tooltip;
 
   /// Only needed when two FABs can be on screen at once, or across a route
@@ -7107,8 +6354,6 @@ class AppFab extends StatelessWidget {
       AppButtonVariant.danger => (colorScheme.error, colorScheme.onError),
     };
 
-    // Variant picks the color; type only decides how it is applied — the same
-    // split AppButton makes.
     return switch (type) {
       AppButtonType.filled => (accent, onAccent),
       AppButtonType.outlined || AppButtonType.ghost => (
@@ -7122,8 +6367,6 @@ class AppFab extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = !isLoading && onPressed != null;
     final (background, foreground) = _colorsOf(context);
-    // Loading keeps its color, as AppButton does; only a disabled FAB fades,
-    // and loses its shadow, which would show through it.
     final disabled = onPressed == null;
     final resolvedBackground = disabled
         ? background.withValues(alpha: background.a * 0.35)
@@ -7198,16 +6441,8 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 import '../buttons/app_icon_button.dart';
 
-/// The app's [AppBar]: one title treatment, an optional supporting line, and
-/// a back button that only appears when there is something to go back to.
-///
-/// The back button is an [AppIconButton], so it takes the same
-/// variant/type/shape/size vocabulary as every other control in the kit —
-/// `backType: AppIconButtonType.ghost` for a bare arrow, `.filled` for a solid
-/// one. It defaults to a tonal circle.
-///
-/// Implements [PreferredSizeWidget], so it drops straight into
-/// `Scaffold(appBar: AppAppBar(title: 'Settings'))`.
+/// The app's [AppBar]: one title treatment, an optional supporting line, and a
+/// back button that only appears when there is something to go back to.
 class AppAppBar extends StatelessWidget implements PreferredSizeWidget {
   const AppAppBar({
     super.key,
@@ -7232,15 +6467,12 @@ class AppAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// Small supporting line under [title] — a count, a status, a date.
   final String? subtitle;
 
-  /// Replaces the automatic back button entirely. When set, every `back*`
-  /// option below is ignored — you own the slot.
+  /// Replaces the automatic back button entirely.
   final Widget? leading;
   final List<Widget> actions;
   final bool centerTitle;
 
-  /// Shows a back button when the route can actually pop. Leave it on: it is
-  /// already a no-op on a root route. Set false for tab roots that can pop but
-  /// shouldn't offer to.
+  /// Shows a back button when the route can actually pop.
   final bool showBack;
 
   /// Overrides the default `Navigator.maybePop` — e.g. to confirm unsaved work.
@@ -7260,8 +6492,7 @@ class AppAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// Color role of the back button.
   final AppIconButtonVariant backVariant;
 
-  /// How the back button wears its color. [AppIconButtonType.tonal] gives the
-  /// soft tinted container; [AppIconButtonType.ghost] the bare arrow.
+  /// How the back button wears its color.
   final AppIconButtonType backType;
   final AppIconButtonShape? backShape;
   final AppIconButtonSize backSize;
@@ -7285,13 +6516,8 @@ class AppAppBar extends StatelessWidget implements PreferredSizeWidget {
       scrolledUnderElevation: 0.5,
       centerTitle: centerTitle,
       toolbarHeight: preferredSize.height - (bottom?.preferredSize.height ?? 0),
-      // The leading slot is resolved here, so `automaticallyImplyLeading`
-      // would only ever fight it.
       automaticallyImplyLeading: false,
-      // The default 56pt slot clips a container-bearing button at the larger
-      // sizes, so the slot is measured from the button rather than assumed —
-      // from what it occupies, which at the small size is the touch target
-      // rather than the smaller shape drawn inside it.
+      // The default 56pt leading slot clips the larger button sizes.
       leadingWidth: showsOwnBack
           ? AppIconButton.tapTargetOf(backSize) + AppConstants.space16
           : null,
@@ -7359,12 +6585,6 @@ import '../buttons/app_icon_button.dart';
 import '../indicators/app_tag.dart';
 
 /// An inline status message — the calm, persistent counterpart to AppToast.
-/// Use a banner for something that stays true while the screen is open
-/// ("You're offline", "Verify your email"), and a toast for something that
-/// just happened.
-///
-/// Colors come from [AppTagStatus], shared with [AppTag], so a banner and a
-/// pill about the same thing read as the same thing.
 class AppBanner extends StatelessWidget {
   const AppBanner({
     super.key,
@@ -7382,27 +6602,23 @@ class AppBanner extends StatelessWidget {
 
   final String message;
 
-  /// Optional bold first line. Skip it for one-sentence banners.
+  /// Optional bold first line.
   final String? title;
   final AppTagStatus status;
 
   /// Overrides the status's default icon.
   final IconData? icon;
 
-  /// Inline text action — "Retry", "Verify now". Shown only when [onAction]
-  /// is also set.
+  /// Inline text action — "Retry", "Verify now".
   final String? actionLabel;
   final VoidCallback? onAction;
 
-  /// Shows a close button when set. Leave it null for a banner the user
-  /// shouldn't be able to wave away.
+  /// Shows a close button when set.
   final VoidCallback? onDismiss;
 
   final IconData dismissIcon;
 
-  /// How the dismiss button wears the [status] color. Ghost keeps the banner
-  /// quiet; [AppIconButtonType.tonal] gives the close a soft container of its
-  /// own, which helps when the banner is long enough to hunt for it.
+  /// How the dismiss button wears the [status] color.
   final AppIconButtonType dismissType;
   final AppIconButtonShape? dismissShape;
 
@@ -7462,15 +6678,11 @@ class AppBanner extends StatelessWidget {
                 ),
                 if (actionLabel != null && onAction != null) ...[
                   const SizedBox(height: AppConstants.space4),
-                  // A bare text action keeps the banner quiet: it is
-                  // information first, a call to action second.
                   TextButton(
                     onPressed: () {
                       HapticFeedback.selectionClick();
                       onAction!();
                     },
-                    // Compact to sit flush with the text, but the tap target
-                    // stays 48dp.
                     style: TextButton.styleFrom(
                       foregroundColor: color,
                       padding: const EdgeInsets.symmetric(
@@ -7489,8 +6701,6 @@ class AppBanner extends StatelessWidget {
             AppIconButton(
               icon: dismissIcon,
               onPressed: onDismiss,
-              // The banner's color comes from AppTagStatus, which the variant
-              // vocabulary doesn't name — hence the explicit override.
               color: color,
               type: dismissType,
               shape: dismissShape,
@@ -7517,11 +6727,6 @@ import '../inputs/app_input_style.dart';
 enum AppProgressBarSize { small, medium, large }
 
 /// A linear progress bar colored from [AppInputVariant].
-///
-/// Pass a [value] between 0 and 1 for determinate progress (an upload, a
-/// wizard); leave it null for the indeterminate sweep. Prefer a determinate
-/// bar whenever you can actually measure the work — it is the difference
-/// between "this is going somewhere" and "this is stuck".
 class AppProgressBar extends StatelessWidget {
   const AppProgressBar({
     super.key,
@@ -7540,8 +6745,7 @@ class AppProgressBar extends StatelessWidget {
   final AppInputVariant? variant;
   final AppProgressBarSize size;
 
-  /// Shows the rounded percentage at the end of the caption row. Ignored while
-  /// [value] is null — an indeterminate bar has no percentage to show.
+  /// Shows the rounded percentage at the end of the caption row.
   final bool showPercent;
 
   static const double _trackOpacity = 0.15;
@@ -7564,12 +6768,8 @@ class AppProgressBar extends StatelessWidget {
       child: LinearProgressIndicator(
         value: progress,
         minHeight: _thickness,
-        // Null leaves both to `progressIndicatorTheme`, so a project sets the
-        // color of every bar in one place.
         color: accent,
         backgroundColor: accent?.withValues(alpha: _trackOpacity),
-        // The caption is a drawing; these two are what is actually spoken, so
-        // the bar names itself whether or not a caption is on screen.
         semanticsLabel: label,
         semanticsValue: percent == null ? null : '$percent%',
       ),
@@ -7582,8 +6782,7 @@ class AppProgressBar extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Excluded because the bar above already says both halves; left in,
-        // a screen reader would read the label and the percentage twice.
+        // Excluded: the bar above already says both, so a screen reader would read them twice.
         ExcludeSemantics(
           child: Row(
             children: [
@@ -7636,8 +6835,6 @@ import './app_input_style.dart';
 
 /// A search field: leading search icon, plus a clear button that appears only
 /// once there is something to clear.
-///
-/// Wire [onChanged] straight to your filter for a local list. For a remote
 $debounceDoc
 $_appSearchFieldBody''';
   }
@@ -7664,7 +6861,7 @@ $_appSearchFieldBody''';
   });
 
   /// Optional external controller — pass one to read or clear the query from
-  /// outside. When omitted, the field owns (and disposes) its own.
+  /// outside.
   final TextEditingController? controller;
   final String hint;
   final ValueChanged<String>? onChanged;
@@ -7676,16 +6873,13 @@ $_appSearchFieldBody''';
   final bool autofocus;
   final bool enabled;
 
-  /// The leading icon. `Icons.search` reads as "find"; swap it for
-  /// `Icons.filter_list` when the field narrows a list you're already looking
-  /// at.
+  /// The leading icon.
   final IconData searchIcon;
 
   final IconData clearIcon;
   final AppIconButtonVariant clearVariant;
 
-  /// How the clear button wears its color. [AppIconButtonType.tonal] turns it
-  /// into a small filled chip, which is easier to hit on a busy toolbar.
+  /// How the clear button wears its color.
   final AppIconButtonType clearType;
   final AppIconButtonShape? clearShape;
 
@@ -7697,8 +6891,6 @@ class _AppSearchFieldState extends State<AppSearchField> {
   late final TextEditingController _controller =
       widget.controller ?? TextEditingController();
 
-  /// Only dispose what this widget created — an injected controller belongs to
-  /// the caller and may well outlive the field.
   late final bool _ownsController = widget.controller == null;
 
   bool _hasText = false;
@@ -7717,8 +6909,6 @@ class _AppSearchFieldState extends State<AppSearchField> {
     super.dispose();
   }
 
-  /// Rebuilds only when the clear button has to appear or disappear, not on
-  /// every keystroke.
   void _onTextChanged() {
     final hasText = _controller.text.isNotEmpty;
     if (hasText != _hasText) setState(() => _hasText = hasText);
@@ -7774,11 +6964,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 import './app_input_style.dart';
 
-/// A quantity stepper — "− 2 +". For picking a small count, where a slider
-/// would be imprecise and a text field is overkill.
-///
-/// The buttons disable themselves at [min] and [max], so the value can never
-/// leave the range you allow.
+/// A quantity stepper — "− 2 +".
 class AppStepper extends StatelessWidget {
   const AppStepper({
     super.key,
@@ -7806,12 +6992,9 @@ class AppStepper extends StatelessWidget {
   final AppInputSize? size;
 
   /// Shows the count at full strength but refuses to change it — see
-  /// [ReadOnlyGate]. Not the same as a null [onChanged], which greys it out.
-  /// It needs no [onChanged] of its own.
+  /// [ReadOnlyGate].
   final bool readOnly;
 
-  /// Whether the stepper paints as live: it has an owner, or it is read-only
-  /// and showing a real count. See [ReadOnlyGate].
   bool get _live => onChanged != null || readOnly;
 
   static const double _fillOpacity = 0.06;
@@ -7825,9 +7008,6 @@ class AppStepper extends StatelessWidget {
     final sizeConfig = AppInputStyle.configOf(size);
     final live = _live;
 
-    // With no variant the stepper wears the theme's own icon color over the
-    // same fill a filled AppInput takes, so it sits on a form as one of the
-    // fields rather than as something painted separately.
     final foreground =
         accent ?? theme.iconTheme.color ?? theme.colorScheme.onSurface;
     final baseFill =
@@ -7904,8 +7084,7 @@ class _StepButton extends StatelessWidget {
 
   final IconData icon;
 
-  /// Names the button. A bare glyph tells a screen reader nothing, and "−" and
-  /// "+" are exactly the two a stepper cannot afford to have confused.
+  /// Names the button.
   final String tooltip;
 
   final Color color;
@@ -7925,7 +7104,6 @@ class _StepButton extends StatelessWidget {
           customBorder: const CircleBorder(),
           onTap: onTap,
           child: ConstrainedBox(
-            // Material's minimum tap target. The glyph alone left it at 40.
             constraints: const BoxConstraints(
               minWidth: AppConstants.touchTarget,
               minHeight: AppConstants.touchTarget,
@@ -7968,7 +7146,7 @@ class AppSectionHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
 
-  /// Trailing text action. Shown only when [onAction] is also set.
+  /// Trailing text action.
   final String? actionLabel;
   final VoidCallback? onAction;
   final EdgeInsetsGeometry padding;
@@ -8033,10 +7211,6 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
 /// A collapsible section, themed to match [AppListTile] and [AppCard].
-///
-/// The stock [ExpansionTile] draws its own top and bottom rules from the
-/// ambient divider color; this one is borderless, so it can sit inside an
-/// [AppCard] without doubling up on edges.
 class AppExpansionTile extends StatelessWidget {
   const AppExpansionTile({
     super.key,
@@ -8067,8 +7241,7 @@ class AppExpansionTile extends StatelessWidget {
     );
 
     return Theme(
-      // ExpansionTile reads dividerColor off the ambient theme; blanking it
-      // here is the only way to drop its rules.
+      // ExpansionTile reads dividerColor only from the ambient theme.
       data: theme.copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
         title: Text(title, style: theme.textTheme.bodyLarge),
@@ -8082,21 +7255,16 @@ class AppExpansionTile extends StatelessWidget {
               ),
         leading: leading,
         initiallyExpanded: initiallyExpanded,
-        // The header is the tap target, so the haptic goes here whether or not
-        // the caller cares about the new state.
         onExpansionChanged: (expanded) {
           HapticFeedback.selectionClick();
           onExpansionChanged?.call(expanded);
         },
         shape: shape,
         collapsedShape: shape,
-        // iconColor and collapsedIconColor are left out on purpose: unset,
-        // the chevron is `expansionTileTheme`'s to colour.
         tilePadding: const EdgeInsets.symmetric(
           horizontal: AppConstants.space12,
         ),
         childrenPadding: childrenPadding,
-        // Flutter centers the children; they belong under the title's start.
         expandedAlignment: AlignmentDirectional.centerStart,
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: children,
@@ -8112,24 +7280,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
 
-/// The standard scrollable page body: one [SingleChildScrollView] with the
-/// safe area, the page padding and the keyboard behaviour already decided, so
+/// The standard scrollable page body: one [SingleChildScrollView] with the safe
+/// area, the page padding and the keyboard behaviour already decided, so
 /// screens stop re-deciding them one at a time.
-///
-/// ```dart
-/// Scaffold(
-///   appBar: const AppAppBar(title: 'Profile'),
-///   // The app bar already ate the top inset, so the body doesn't inset again.
-///   body: AppSingleScrollView(
-///     safeAreaTop: false,
-///     child: Column(children: [...]),
-///   ),
-/// )
-/// ```
-///
-/// Vertical by design — it is a page scroller, not a general-purpose one. And
-/// it builds its whole [child] whether or not any of it is on screen, so for a
-/// long or repeating list reach for `ListView.builder` instead.
 class AppSingleScrollView extends StatelessWidget {
   const AppSingleScrollView({
     super.key,
@@ -8153,49 +7306,32 @@ class AppSingleScrollView extends StatelessWidget {
   /// Inset around [child], inside the safe area.
   final EdgeInsets padding;
 
-  /// Master switch for the safe area. Off means the content runs under the
-  /// notch, the status bar and the home indicator — for a screen that paints
-  /// itself edge to edge and insets whatever needs it by hand.
+  /// Master switch for the safe area.
   final bool safeArea;
 
-  /// Whether the top inset is honoured. Set false under an [AppBar]: it has
-  /// already consumed the status bar, and insetting twice leaves a gap.
+  /// Whether the top inset is honoured.
   final bool safeAreaTop;
 
-  /// Whether the bottom inset is honoured — the home indicator, mainly. Set
-  /// false when a bottom bar or a pinned footer below this one already takes
-  /// it.
+  /// Whether the bottom inset is honoured — the home indicator, mainly.
   final bool safeAreaBottom;
 
-  /// Whether the side insets are honoured. They only amount to anything in
-  /// landscape on a notched phone, which is exactly when they matter.
+  /// Whether the side insets are honoured.
   final bool safeAreaHorizontal;
 
   /// What dragging does to an open keyboard.
-  /// [ScrollViewKeyboardDismissBehavior.onDrag] — the default — closes it as
-  /// soon as the user scrolls, which is what a form wants.
   final ScrollViewKeyboardDismissBehavior keyboardDismissBehavior;
 
   /// Adds the keyboard's height to the bottom padding, so the content can
   /// scroll clear of it.
-  ///
-  /// Leave this off inside a normal [Scaffold]: `resizeToAvoidBottomInset`
-  /// already shrinks the body, and doing both leaves a gap the height of the
-  /// keyboard. Turn it on in a bottom sheet, a dialog, or a Scaffold with
-  /// `resizeToAvoidBottomInset: false`.
   final bool avoidKeyboard;
 
   /// Stretches [child] to at least the height of the viewport, so a short page
-  /// can still push a footer down with a [Spacer] or an [Expanded] while a
-  /// tall one scrolls as usual.
-  ///
-  /// Costs an [IntrinsicHeight] pass over the child, so leave it off for a
-  /// page that is taller than the screen anyway.
+  /// can still push a footer down with a [Spacer] or an [Expanded] while a tall
+  /// one scrolls as usual.
   final bool fillViewport;
 
   /// Lets the view scroll — and so bounce, and so drive a [RefreshIndicator] —
-  /// even when the content is shorter than the viewport. Ignored when
-  /// [physics] is set.
+  /// even when the content is shorter than the viewport.
   final bool alwaysScrollable;
 
   final ScrollPhysics? physics;
@@ -8227,8 +7363,6 @@ class AppSingleScrollView extends StatelessWidget {
     if (fillViewport) {
       scrollView = LayoutBuilder(
         builder: (context, constraints) {
-          // Nested inside another scrollable there is no viewport height to
-          // fill, so the child just takes the height it asks for.
           final available = constraints.hasBoundedHeight
               ? (constraints.maxHeight - resolvedPadding.vertical)
                   .clamp(0.0, double.infinity)
@@ -8237,9 +7371,7 @@ class AppSingleScrollView extends StatelessWidget {
           return _scrollView(
             ConstrainedBox(
               constraints: BoxConstraints(minHeight: available),
-              // A minimum alone leaves the child's height unbounded, and an
-              // Expanded inside it would throw; this gives it a height to
-              // divide up.
+              // A minimum height alone leaves an Expanded child unbounded, and it throws.
               child: IntrinsicHeight(child: child),
             ),
             resolvedPadding,
@@ -8255,8 +7387,7 @@ class AppSingleScrollView extends StatelessWidget {
       bottom: safeAreaBottom,
       left: safeAreaHorizontal,
       right: safeAreaHorizontal,
-      // Without this the bottom inset collapses the moment the keyboard opens,
-      // and the content jumps by the height of the home indicator.
+      // Otherwise the bottom inset collapses when the keyboard opens and the content jumps.
       maintainBottomViewPadding: true,
       child: scrollView,
     );
@@ -8273,14 +7404,9 @@ import '../../../core/utils/extensions.dart';
 import '../inputs/app_input_style.dart';
 
 /// Shape of [AppStepIndicator].
-///
-/// - [dots]: a row of dots — compact, for carousels and onboarding.
-/// - [bars]: filled segments — reads as progress, best for wizards.
-/// - [numbered]: numbered circles with optional captions, for named steps.
 enum AppStepIndicatorType { dots, bars, numbered }
 
-/// Shows where the user is in a multi-step flow. Steps before [currentStep]
-/// render as done, the current one is highlighted, and later steps stay muted.
+/// Shows where the user is in a multi-step flow.
 class AppStepIndicator extends StatelessWidget {
   const AppStepIndicator({
     super.key,
@@ -8295,8 +7421,7 @@ class AppStepIndicator extends StatelessWidget {
   final int currentStep;
   final int stepCount;
 
-  /// Per-step captions. Only used by [AppStepIndicatorType.numbered]; a short
-  /// or empty list just means fewer captions, never an error.
+  /// Per-step captions.
   final List<String> labels;
   final AppStepIndicatorType type;
   final AppInputVariant? variant;
@@ -8323,8 +7448,6 @@ class AppStepIndicator extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: AppConstants.duration200,
                   height: AppConstants.space8,
-                  // The active dot stretches rather than growing, so the row
-                  // keeps its rhythm.
                   width: i == currentStep
                       ? AppConstants.space24
                       : AppConstants.space8,
@@ -8353,9 +7476,6 @@ class AppStepIndicator extends StatelessWidget {
             ],
           ],
         ),
-      // Every step takes an equal share of the row and draws half of each
-      // connector beside its circle, so a caption gets the whole share to
-      // wrap in rather than a fixed slot it breaks a word to fit.
       AppStepIndicatorType.numbered => Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -8414,9 +7534,6 @@ class _NumberedStep extends StatelessWidget {
     final isCurrent = index == currentStep;
     final reached = isDone || isCurrent;
 
-    // The accent can be any variant color, so the label inside the filled
-    // circle is picked from the accent's own brightness rather than assuming
-    // onPrimary.
     final onAccent = accent.computeLuminance() > 0.179
         ? Colors.black
         : Colors.white;
@@ -8454,8 +7571,6 @@ class _NumberedStep extends StatelessWidget {
               ),
               child: isDone
                   ? Icon(Icons.check, size: 14, color: onAccent)
-                  // Scaled down rather than spilling out of the fixed circle
-                  // when the system text size is large.
                   : FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
@@ -8477,8 +7592,6 @@ class _NumberedStep extends StatelessWidget {
             padding: const EdgeInsets.symmetric(
               horizontal: AppConstants.space4,
             ),
-            // One word too wide for its share (large text, a long word) is
-            // scaled down whole; Text would break it mid-word instead.
             child: caption.contains(' ')
                 ? captionText
                 : FittedBox(fit: BoxFit.scaleDown, child: captionText),
@@ -8514,19 +7627,11 @@ class _NumberedStep extends StatelessWidget {
 '''
         : '';
 
-    final toggleDoc = withDark
-        ? '\n/// Toggle light/dark using the icon in the app bar.'
-        : '';
-
     final themeConfig = withDark
         ? '''      themeMode: _mode,
-      // The app's real themes, so what this screen previews is what ships —
-      // edit config/theme/app_theme.dart and every widget below follows.
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,'''
-        : '''      // The app's real theme, so what this screen previews is what ships —
-      // edit config/theme/app_theme.dart and every widget below follows.
-      theme: AppTheme.light,''';
+        : '''      theme: AppTheme.light,''';
 
     final toggleAction = withDark
         ? '''
@@ -8567,8 +7672,6 @@ class _NumberedStep extends StatelessWidget {
         ? '''
 
 
-  /// Stands in for a bloc's `state.status`, so the four screens
-  /// [AppStatusView] draws can be stepped through here.
   AppStatus get _previewStatus => switch (_asyncState) {
     1 => AppStatus.loading,
     2 => AppStatus.failure,
@@ -8577,8 +7680,6 @@ class _NumberedStep extends StatelessWidget {
         : '''
 
 
-  /// Stands in for `ref.watch(someNotifierProvider)`, so the four states
-  /// [AppAsyncView] draws can be stepped through here.
   AsyncValue<List<String>> get _previewAsync => switch (_asyncState) {
     1 => const AsyncValue<List<String>>.loading(),
     2 => AsyncValue<List<String>>.error(
@@ -8590,8 +7691,7 @@ class _NumberedStep extends StatelessWidget {
   };''';
 
     final asyncViewSection = isBloc
-        ? r"""              // ── AppStatusView ────────────────────────────────────
-              _Section(
+        ? r"""              _Section(
                 title: 'AppStatusView',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -8609,15 +7709,10 @@ class _NumberedStep extends StatelessWidget {
                       child: AppStatusView(
                         status: _previewStatus,
                         message: 'No internet connection.',
-                        // In a real screen this is `state.items.isEmpty`; the
-                        // status stays success either way.
                         isEmpty: _asyncState == 3,
                         emptyTitle: 'Nothing to show',
                         emptyMessage: 'Rows will appear here once there are any.',
                         onRetry: () => setState(() => _asyncState = 0),
-                        // The shape the skeleton is traced from: the same rows,
-                        // with fake text in them. Fake rows, not an empty list
-                        // — there has to be something there to shimmer.
                         skeleton: (context) => Column(
                           children: [
                             for (var i = 0; i < 3; i++)
@@ -8640,8 +7735,7 @@ class _NumberedStep extends StatelessWidget {
               ),
 
 """
-        : r"""              // ── AppAsyncView ──────────────────────────────────────────────
-              _Section(
+        : r"""              _Section(
                 title: 'AppAsyncView',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -8662,9 +7756,6 @@ class _NumberedStep extends StatelessWidget {
                         emptyTitle: 'Nothing to show',
                         emptyMessage: 'Rows will appear here once there are any.',
                         onRetry: () => setState(() => _asyncState = 0),
-                        // The shape the skeleton is traced from: the same list,
-                        // with placeholder rows in it. Fake rows, not an empty
-                        // list — there has to be something there to shimmer.
                         skeleton: (context) => Column(
                           children: [
                             for (var i = 0; i < 3; i++)
@@ -8759,14 +7850,8 @@ import '../widgets/overlays/app_bottom_sheet_scaffold.dart';
 import '../widgets/overlays/app_confirm_dialog.dart';
 import '../widgets/overlays/app_toast.dart';
 
-/// Design system preview screen.
-/// Shows all shared widgets rendered with your current theme.$toggleDoc
-///
-/// Add to your router temporarily:
-///   GoRoute(
-///     path: '/design-system',
-///     builder: (_, _) => const DesignSystemView(),
-///   )
+/// Every shared widget in the current theme; route to it while you tune the
+/// theme.
 class DesignSystemView extends StatefulWidget {
   const DesignSystemView({super.key});
 
@@ -8813,8 +7898,6 @@ class _DesignSystemViewState extends State<DesignSystemView> {$themeState
     super.dispose();
   }
 
-  /// Stands in for a notifier's `loadMore`: a fake feed of 36 rows, paged in
-  /// by 12. The third page fails once, so the retry row can be seen.
   Future<void> _previewLoadMore() async {
     if (_pagedLoading || _pagedCount >= 36) return;
     setState(() {
@@ -8836,8 +7919,6 @@ class _DesignSystemViewState extends State<DesignSystemView> {$themeState
 
   int _railIndex = 0;$asyncStateField$previewAsync
 
-  /// One destination list behind the bottom bar, the rail and the drawer —
-  /// which is the whole point of them sharing [AppNavDestination].
   static const List<AppNavDestination> _navDestinations = [
     AppNavDestination(
       icon: Icons.home_outlined,
@@ -8857,8 +7938,6 @@ class _DesignSystemViewState extends State<DesignSystemView> {$themeState
     ),
   ];
 $toggleMethod
-  /// [style] is forced by two of the buttons so one device can preview the
-  /// platform shape it is not running on.
   Future<void> _showActionSheet(
     BuildContext context, {
     AppActionSheetStyle style = AppActionSheetStyle.adaptive,
@@ -8895,8 +7974,6 @@ $toggleMethod
 $themeConfig
       home: Builder(
         builder: (context) => Scaffold(
-          // The screen's own chrome is AppAppBar, so this doubles as its
-          // preview — subtitle, actions and all.
           appBar: ${withDark ? '' : 'const '}AppAppBar(
             title: 'Design System',
             subtitle: 'Every shared widget, in your theme',
@@ -8908,7 +7985,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
           body: ListView(
             padding: AppConstants.paddingPage,
             children: [
-              // ── Colors ────────────────────────────────────────────────────
               _Section(
                 title: 'Color Scheme',
                 child: Builder(builder: (context) {
@@ -8916,10 +7992,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                   return Wrap(
                     spacing: AppConstants.space8,
                     runSpacing: AppConstants.space8,
-                    // Grouped by the 60-30-10 rule AppConstants is laid out by:
-                    // the background, the structure around the content, the
-                    // one accent — then the colors kept for meaning or
-                    // illustration.
                     children: [
                       _ColorChip(label: '60 · surface', color: cs.surface, onColor: cs.onSurface),
                       _ColorChip(label: '30 · containerLowest', color: cs.surfaceContainerLowest, onColor: cs.onSurface),
@@ -8935,7 +8007,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 }),
               ),
 
-              // ── Typography ────────────────────────────────────────────────
               _Section(
                 title: 'Typography',
                 child: Builder(builder: (context) {
@@ -8967,7 +8038,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 }),
               ),
 
-              // ── Spacing ───────────────────────────────────────────────────
               const _Section(
                 title: 'Spacing Scale',
                 child: Column(
@@ -8984,7 +8054,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── Border Radius ─────────────────────────────────────────────
               const _Section(
                 title: 'Border Radius',
                 child: Wrap(
@@ -9000,14 +8069,11 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppButton ─────────────────────────────────────────────────
               _Section(
                 title: 'AppButton',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Variant sets the color, type sets the fill — every
-                    // combination is valid.
                     for (final variant in AppButtonVariant.values) ...[
                       for (final type in AppButtonType.values) ...[
                         AppButton(
@@ -9058,14 +8124,10 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── Inputs ────────────────────────────────────────────────────
               _Section(
                 title: 'AppInput — label modes',
                 child: Column(
                   children: [
-                    // Whichever of these you like, set it once as
-                    // AppInputConfig.defaults.labelMode and every input in the
-                    // app follows — these four override it per field.
                     for (final mode in AppInputLabelMode.values) ...[
                       AppInput(
                         label: 'Label mode: \${mode.name}',
@@ -9083,8 +8145,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 title: 'AppInput — formats',
                 child: Column(
                   children: [
-                    // Each format brings its own keyboard, live formatting and
-                    // validation rule — type into them to see it.
                     for (final format in AppInputFormat.values) ...[
                       AppInput(
                         label: format.name,
@@ -9128,7 +8188,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       ),
                       const SizedBox(height: AppConstants.space12),
                     ],
-                    // Variant, type and shape compose freely.
                     const AppInput(
                       label: 'secondary + underline',
                       hint: 'Composed',
@@ -9197,8 +8256,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Short list, so it stays a menu. `onCleared` is what puts
-                    // the × in the field.
                     AppDropdownInput<String>(
                       label: 'Dropdown',
                       items: const ['a', 'b', 'c'],
@@ -9210,8 +8267,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       onCleared: () => setState(() => _selectedDropdown = null),
                     ),
                     const SizedBox(height: AppConstants.space12),
-                    // Long enough to cross AppInputConfig.searchableThreshold,
-                    // so it opens the search sheet without being told to.
                     AppDropdownInput<int>(
                       label: 'Auto-searchable',
                       required: true,
@@ -9228,7 +8283,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppCheckbox ───────────────────────────────────────────────
               _Section(
                 title: 'AppCheckbox / AppCheckboxLabel',
                 child: Column(
@@ -9245,8 +8299,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         onChanged: (v) =>
                             setState(() => _checkboxValues[variant] = v),
                       ),
-                    // `required` makes it the accept-the-terms box: the form
-                    // below refuses to submit until it is ticked.
                     AppCheckboxLabel(
                       label: 'Accept the terms (required)',
                       value: _accepted,
@@ -9259,10 +8311,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       value: false,
                       onChanged: null,
                     ),
-                    // Directly under the disabled row on purpose: the two are
-                    // easy to confuse until you see them together. This one
-                    // keeps every color it would have had — the tick is real
-                    // and worth reading — and only stops answering.
                     const AppCheckboxLabel(
                       label: 'Read-only row (ticked, and staying that way)',
                       value: true,
@@ -9272,7 +8320,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppLeadingIcon ────────────────────────────────────────────
               _Section(
                 title: 'AppLeadingIcon',
                 child: Column(
@@ -9325,7 +8372,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppConfirmDialog ──────────────────────────────────────────
               _Section(
                 title: 'AppConfirmDialog',
                 child: AppButton(
@@ -9351,7 +8397,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppActionSheet ────────────────────────────────────────────
               _Section(
                 title: 'AppActionSheet',
                 child: Wrap(
@@ -9362,8 +8407,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       onPressed: () => _showActionSheet(context),
                       child: const Text('Adaptive'),
                     ),
-                    // Both shapes are forced here so one device can preview
-                    // the platform it is not.
                     OutlinedButton(
                       onPressed: () => _showActionSheet(
                         context,
@@ -9382,7 +8425,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── Loading ───────────────────────────────────────────────────
               const _Section(
                 title: 'AppLoadingData',
                 child: SizedBox(
@@ -9391,7 +8433,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── ErrorView ─────────────────────────────────────────────────
               _Section(
                 title: 'ErrorView',
                 child: SizedBox(
@@ -9403,7 +8444,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── Cards ─────────────────────────────────────────────────────
               _Section(
                 title: 'Cards',
                 child: Column(
@@ -9437,7 +8477,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── Chips ─────────────────────────────────────────────────────
               _Section(
                 title: 'Chips',
                 child: Wrap(
@@ -9452,7 +8491,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── Dialogs & Snackbars ───────────────────────────────────────
               _Section(
                 title: 'Dialogs & Snackbars',
                 child: Wrap(
@@ -9492,7 +8530,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── Bottom Sheet ──────────────────────────────────────────────
               _Section(
                 title: 'Bottom Sheet',
                 child: OutlinedButton(
@@ -9527,7 +8564,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppButton — states ────────────────────────────────────────
               _Section(
                 title: 'AppButton — loading & disabled',
                 child: Column(
@@ -9550,9 +8586,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       onPressed: null,
                     ),
                     const SizedBox(height: AppConstants.space8),
-                    // The same end state reached the other way round: the
-                    // handler stays visible and a condition decides whether it
-                    // may run.
                     AppButton(
                       variant: AppButtonVariant.primary,
                       label: 'Disabled (isDisabled: true)',
@@ -9570,7 +8603,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppSwitch ─────────────────────────────────────────────────
               _Section(
                 title: 'AppSwitch',
                 child: Column(
@@ -9589,9 +8621,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text('Managed by your administrator'),
-                        // Full-strength colors, no response: the setting is
-                        // on, and it is not this screen's to turn off. No
-                        // onChanged to invent — readOnly is the whole of it.
                         AppSwitch(value: true, readOnly: true),
                       ],
                     ),
@@ -9599,7 +8628,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppSegmented ──────────────────────────────────────────────
               _Section(
                 title: 'AppSegmented',
                 child: AppSegmented<int>(
@@ -9610,7 +8638,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppChoiceChip ─────────────────────────────────────────────
               _Section(
                 title: 'AppChoiceChip',
                 child: Wrap(
@@ -9633,7 +8660,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppRadioGroup ─────────────────────────────────────────────
               _Section(
                 title: 'AppRadioGroup',
                 child: AppRadioGroup<int>(
@@ -9645,7 +8671,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppSlider ─────────────────────────────────────────────────
               _Section(
                 title: 'AppSlider',
                 child: AppSlider(
@@ -9656,7 +8681,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppListTile ───────────────────────────────────────────────
               _Section(
                 title: 'AppListTile',
                 child: Column(
@@ -9692,7 +8716,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppPagedList ──────────────────────────────────────────────
               _Section(
                 title: 'AppPagedList',
                 child: SizedBox(
@@ -9716,7 +8739,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppCard ───────────────────────────────────────────────────
               _Section(
                 title: 'AppCard',
                 child: Column(
@@ -9737,12 +8759,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppSingleScrollView ───────────────────────────────────────
               _Section(
                 title: 'AppSingleScrollView',
                 child: SizedBox(
-                  // Boxed and safe-area-free only so it can be previewed
-                  // inside this list; on a real screen it is the whole body.
                   height: 160,
                   child: AppCard(
                     padding: EdgeInsets.zero,
@@ -9759,7 +8778,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppTag & AppBadge ─────────────────────────────────────────
               const _Section(
                 title: 'AppTag & AppBadge',
                 child: Column(
@@ -9800,7 +8818,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppOtpInput ───────────────────────────────────────────────
               _Section(
                 title: 'AppOtpInput',
                 child: AppOtpInput(
@@ -9811,7 +8828,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppSignaturePad ───────────────────────────────────────────
               _Section(
                 title: 'AppSignaturePad',
                 child: Column(
@@ -9826,7 +8842,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppToast ──────────────────────────────────────────────────
               _Section(
                 title: 'AppToast',
                 child: Wrap(
@@ -9855,8 +8870,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       onPressed: () => AppToast.info(context, 'For your info'),
                       child: const Text('Info'),
                     ),
-                    // The long form: a title over the detail, and an action
-                    // that dismisses the toast before it runs.
                     OutlinedButton(
                       onPressed: () => AppToast.show(
                         context,
@@ -9882,7 +8895,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppSkeletonList ───────────────────────────────────────────
               const _Section(
                 title: 'AppSkeletonList',
                 child: SizedBox(
@@ -9894,7 +8906,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppScreenLock ─────────────────────────────────────────────
               _Section(
                 title: 'AppScreenLock (PopScope + AbsorbPointer)',
                 child: AppScreenLock(
@@ -9923,15 +8934,11 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppBottomNav ──────────────────────────────────────────────
               _Section(
                 title: 'AppBottomNav',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Style says how the selection is marked, floating says
-                    // whether the bar is a band or a card — every combination
-                    // is valid, and they all drive the one index.
                     for (final style in AppBottomNavStyle.values) ...[
                       Text('\${style.name}:'),
                       const SizedBox(height: AppConstants.space8),
@@ -9944,9 +8951,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       ),
                       const SizedBox(height: AppConstants.space16),
                     ],
-                    // Where the names are written is its own question: the pill
-                    // stacks over its label instead of opening sideways, and
-                    // the dot picks up a label it does not have by itself.
                     const Text('pill / labels below:'),
                     const SizedBox(height: AppConstants.space8),
                     AppBottomNav(
@@ -9969,8 +8973,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       destinations: _navDestinations,
                     ),
                     const SizedBox(height: AppConstants.space16),
-                    // The fill behind the selection takes a corner of its own,
-                    // whichever one the style would have picked.
                     const Text('pill / labels below / square pill:'),
                     const SizedBox(height: AppConstants.space8),
                     AppBottomNav(
@@ -9994,9 +8996,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       destinations: _navDestinations,
                     ),
                     const SizedBox(height: AppConstants.space16),
-                    // Floating, in each corner it can be cut with. The surface
-                    // behind them is the point: a floating bar is meant to have
-                    // content passing under its margin.
                     for (final shape in AppBottomNavShape.values) ...[
                       Text('pill / floating / \${shape.name}:'),
                       const SizedBox(height: AppConstants.space8),
@@ -10015,11 +9014,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       ),
                       const SizedBox(height: AppConstants.space16),
                     ],
-                    // How wide that card is, is its own question: hug sizes it
-                    // to the destinations instead of the screen, which is the
-                    // answer to a two-tab bar spread across a phone. The border
-                    // is what gives a flat theme an edge where the shadow
-                    // under the card cannot be seen.
                     const Text('pill / floating / hug + border:'),
                     const SizedBox(height: AppConstants.space8),
                     ColoredBox(
@@ -10039,8 +9033,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       ),
                     ),
                     const SizedBox(height: AppConstants.space16),
-                    // Material's own bar hugs too, by a width worked out from
-                    // its labels rather than one it reports.
                     const Text('material / floating / hug:'),
                     const SizedBox(height: AppConstants.space8),
                     ColoredBox(
@@ -10058,9 +9050,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       ),
                     ),
                     const SizedBox(height: AppConstants.space16),
-                    // A capped bar is centered in what it was given — the width
-                    // a fill bar takes on a tablet, where the whole window is
-                    // too far for a thumb to travel.
                     const Text('material / floating / max width 320:'),
                     const SizedBox(height: AppConstants.space8),
                     ColoredBox(
@@ -10078,10 +9067,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       ),
                     ),
                     const SizedBox(height: AppConstants.space16),
-                    // The modern floating bar: a quiet fill behind the
-                    // selection, a hairline around the card — and the same bar
-                    // with its labels folded away, as it is while the content
-                    // is scrolled down.
                     for (final collapsed in [false, true]) ...[
                       Text(
                         'tonal / floating / border'
@@ -10106,8 +9091,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       ),
                       const SizedBox(height: AppConstants.space16),
                     ],
-                    // Docked, the same color moves to the line between the bar
-                    // and the content above it.
                     const Text('classic / docked / border:'),
                     const SizedBox(height: AppConstants.space8),
                     AppBottomNav(
@@ -10122,7 +9105,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── Bottom Sheet (with drag handle) ───────────────────────────
               _Section(
                 title: 'AppBottomSheetScaffold',
                 child: OutlinedButton(
@@ -10154,7 +9136,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppIconButton ─────────────────────────────────────────────
               _Section(
                 title: 'AppIconButton',
                 child: Column(
@@ -10232,7 +9213,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppTextButton ─────────────────────────────────────────────
               _Section(
                 title: 'AppTextButton',
                 child: Column(
@@ -10253,8 +9233,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       ],
                     ),
                     const SizedBox(height: AppConstants.space16),
-                    // The neutral variant is the one the louder controls do not
-                    // have: the action offered without being urged.
                     const Text('Variants (plain):'),
                     const SizedBox(height: AppConstants.space8),
                     Wrap(
@@ -10304,8 +9282,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           variant: AppTextButtonVariant.secondary,
                           onPressed: () {},
                         ),
-                        // Loading keeps the label's exact width, so nothing in
-                        // the row moves while it spins.
                         const AppTextButton(label: 'Resending…', isLoading: true),
                         const AppTextButton(
                           label: 'Disabled',
@@ -10329,8 +9305,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       ],
                     ),
                     const SizedBox(height: AppConstants.space16),
-                    // Bare drops the button box; the alignment claims the width
-                    // it needs to push the label to the edge.
                     const Text('Bare + aligned right — just the link:'),
                     const SizedBox(height: AppConstants.space8),
                     AppTextButton(
@@ -10345,7 +9319,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppHeading ────────────────────────────────────────────────
               _Section(
                 title: 'AppHeading — sizes',
                 child: Column(
@@ -10406,7 +9379,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppRichText ───────────────────────────────────────────────
               _Section(
                 title: 'AppRichText',
                 child: Column(
@@ -10483,8 +9455,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       ],
                     ),
                     const SizedBox(height: AppConstants.space16),
-                    // The sentence comes from one translatable string; the
-                    // translator moves {placeholders} and the styling follows.
                     const Text('A sentence from {placeholders}:'),
                     const SizedBox(height: AppConstants.space8),
                     AppRichText(
@@ -10504,7 +9474,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       ),
                     ),
                     const SizedBox(height: AppConstants.space16),
-                    // Reads the query typed into AppSearchField above.
                     const Text('Search highlighting:'),
                     const SizedBox(height: AppConstants.space8),
                     AppRichText(
@@ -10525,7 +9494,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppSearchField ────────────────────────────────────────────
               _Section(
                 title: 'AppSearchField',
                 child: Column(
@@ -10551,7 +9519,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppStepper ────────────────────────────────────────────────
               _Section(
                 title: 'AppStepper',
                 child: Row(
@@ -10568,7 +9535,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppCheckbox ───────────────────────────────────────────────
               _Section(
                 title: 'AppCheckbox — shapes',
                 child: Row(
@@ -10590,7 +9556,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── Date & time inputs ────────────────────────────────────────
               _Section(
                 title: 'AppDateInput / AppTimeInput',
                 child: Column(
@@ -10612,7 +9577,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppSectionHeader ──────────────────────────────────────────
               _Section(
                 title: 'AppSectionHeader',
                 child: AppSectionHeader(
@@ -10623,7 +9587,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppCardTile ───────────────────────────────────────────────
               _Section(
                 title: 'AppCardTile',
                 child: Column(
@@ -10652,7 +9615,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppExpansionTile ──────────────────────────────────────────
               const _Section(
                 title: 'AppExpansionTile',
                 child: AppCard(
@@ -10681,7 +9643,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppBanner ─────────────────────────────────────────────────
               _Section(
                 title: 'AppBanner',
                 child: Column(
@@ -10727,7 +9688,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppProgressBar ────────────────────────────────────────────
               _Section(
                 title: 'AppProgressBar',
                 child: Column(
@@ -10757,7 +9717,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppStepIndicator ──────────────────────────────────────────
               _Section(
                 title: 'AppStepIndicator',
                 child: Column(
@@ -10804,7 +9763,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppAvatar & AppImage ──────────────────────────────────────
               const _Section(
                 title: 'AppAvatar & AppImage',
                 child: Column(
@@ -10852,7 +9810,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── EmptyView ─────────────────────────────────────────────────
               _Section(
                 title: 'EmptyView',
                 child: SizedBox(
@@ -10866,7 +9823,6 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-              // ── AppLoadingActionOverlay ───────────────────────────────────
               _Section(
                 title: 'AppLoadingActionOverlay',
                 child: AppLoadingActionOverlay(
@@ -10893,8 +9849,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
-$asyncViewSection              // ── AppPhoneInput ─────────────────────────────────────────────
-              _Section(
+$asyncViewSection              _Section(
                 title: 'AppPhoneInput',
                 child: AppPhoneInput(
                   label: 'Phone',
@@ -10904,7 +9859,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppMultiSelectInput ───────────────────────────────────────
               _Section(
                 title: 'AppMultiSelectInput',
                 child: Column(
@@ -10921,7 +9875,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                       onChanged: (ids) => setState(() => _selectedTags = ids),
                     ),
                     const SizedBox(height: AppConstants.space12),
-                    // The same selection, summarised instead of chipped.
                     AppMultiSelectInput<String>(
                       label: 'Same field, counted',
                       items: const ['a', 'b', 'c', 'd', 'e'],
@@ -10936,7 +9889,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppDateRangeInput ─────────────────────────────────────────
               _Section(
                 title: 'AppDateRangeInput',
                 child: AppDateRangeInput(
@@ -10949,22 +9901,17 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppCalendar ───────────────────────────────────────────────
               _Section(
                 title: 'AppCalendar',
                 child: AppCalendar(
                   selected: _calendarDay,
                   canChangeFormat: true,
-                  // Whatever time the data carries, the dot lands on the day.
                   events: {
                     DateTime.now(): 1,
                     DateTime.now().add(const Duration(days: 2)): 3,
                     DateTime.now().subtract(const Duration(days: 3)): 2,
-                    // Past three, the last dot becomes a +N.
                     DateTime.now().add(const Duration(days: 9)): 6,
                   },
-                  // A day that names its colors draws those instead of the
-                  // accent, one dot per color.
                   eventColors: {
                     DateTime.now().add(const Duration(days: 5)): [
                       Theme.of(context).colorScheme.tertiary,
@@ -10975,7 +9922,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppCountryPicker ──────────────────────────────────────────
               _Section(
                 title: 'AppCountryPicker',
                 child: AppCountryPicker(
@@ -10987,7 +9933,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppTable ──────────────────────────────────────────────────
               _Section(
                 title: 'AppTable',
                 child: AppTable(
@@ -11013,7 +9958,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppDragSection ────────────────────────────────────────────
               _Section(
                 title: 'AppDragSection (hold an item to move it)',
                 child: AppDragSection(
@@ -11028,8 +9972,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                           ),
                         ),
                       ),
-                    // Pinned: it keeps the last slot however the rest are
-                    // shuffled, and nothing can be dropped past it.
                     const AppDragItem(
                       id: '_add',
                       draggable: false,
@@ -11048,14 +9990,12 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppAudioPlayer ────────────────────────────────────────────
               const _Section(
                 title: 'AppAudioPlayer',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // A short public-domain clip, so the preview has something
-                    // real to scrub. Point it at your own audio.
+                    // A public-domain sample: point it at your own audio.
                     AppAudioPlayer(
                       source: AppAudioSource.url(
                         'https://file-examples.com/storage/fe0b4b1a2f/file_example_MP3_700KB.mp3',
@@ -11066,8 +10006,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                       showRemaining: true,
                     ),
                     SizedBox(height: AppConstants.space12),
-                    // The same widget as a voice note: one row, nothing to
-                    // skip, no speed.
                     AppAudioPlayer(
                       source: AppAudioSource.url(
                         'https://file-examples.com/storage/fe0b4b1a2f/file_example_MP3_700KB.mp3',
@@ -11081,7 +10019,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppRating ─────────────────────────────────────────────────
               _Section(
                 title: 'AppRating',
                 child: Column(
@@ -11097,7 +10034,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                       onChanged: (v) => setState(() => _rating = v),
                     ),
                     const SizedBox(height: AppConstants.space12),
-                    // No onChanged — the same widget as a read-only score.
                     AppRating(
                       value: _rating,
                       allowHalf: true,
@@ -11108,15 +10044,12 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppFilePickerField ────────────────────────────────────────
               _Section(
                 title: 'AppFilePickerField',
                 child: AppFilePickerField(
                   label: 'Attachments',
                   files: _attachments,
                   maxFiles: 3,
-                  // A real screen calls its own picker here; this stands one in
-                  // so the field can be tried without a plugin.
                   onPick: () async => const [
                     AppPickedFile(name: 'invoice.pdf', sizeBytes: 184320),
                   ],
@@ -11124,7 +10057,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppFab ────────────────────────────────────────────────────
               _Section(
                 title: 'AppFab',
                 child: Wrap(
@@ -11132,8 +10064,7 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                   runSpacing: AppConstants.space16,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    // Two FABs on one screen need distinct hero tags — Flutter
-                    // animates same-tag heroes into each other.
+                    // Two FABs on one screen need distinct hero tags.
                     AppFab(
                       icon: Icons.add,
                       heroTag: 'preview-fab',
@@ -11166,7 +10097,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppTabs ───────────────────────────────────────────────────
               _Section(
                 title: 'AppTabs',
                 child: SizedBox(
@@ -11185,7 +10115,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppTimeline ───────────────────────────────────────────────
               const _Section(
                 title: 'AppTimeline',
                 child: AppTimeline(
@@ -11209,7 +10138,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppCarousel ───────────────────────────────────────────────
               _Section(
                 title: 'AppCarousel',
                 child: AppCarousel(
@@ -11231,7 +10159,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
                 ),
               ),
 
-              // ── AppNavRail & AppDrawer ────────────────────────────────────
               _Section(
                 title: 'AppNavRail / AppDrawer',
                 child: SizedBox(
@@ -11270,8 +10197,6 @@ $asyncViewSection              // ── AppPhoneInput ────────�
     );
   }
 }
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
 
 class _Section extends StatelessWidget {
   const _Section({required this.title, required this.child});

@@ -13,50 +13,11 @@ import '../../../core/constants/app_constants.dart';
 /// How much of the month [AppCalendar] shows at once.
 enum AppCalendarFormat { month, twoWeeks, week }
 
-/// The column a week starts in. Monday outside the US, Sunday inside it,
-/// Saturday across much of the Middle East.
+/// The column a week starts in.
 enum AppCalendarWeekStart { monday, saturday, sunday }
 
 /// An inline month calendar — the sibling of `AppDateInput`, which opens the
 /// platform picker instead of showing the grid.
-///
-/// Use it when the month itself is the content — an agenda, a booking screen.
-/// Use `AppDateInput` when a date is one answer in a form.
-///
-/// ```dart
-/// AppCalendar(
-///   selected: _day,
-///   onSelected: (day) => setState(() => _day = day),
-/// )
-/// ```
-///
-/// With events, and loading them as the month turns:
-///
-/// ```dart
-/// AppCalendar(
-///   selected: _day,
-///   events: {for (final a in appointments) a.startsAt: 1},
-///   onSelected: (day) => setState(() => _day = day),
-///   onMonthChanged: (first, last) => ref.read(p.notifier).load(first, last),
-/// )
-/// ```
-///
-/// Dots are the accent color. Name a day in [eventColors] instead and it
-/// draws one dot per color, so a month can say what kind of day each one is
-/// rather than only how busy it was:
-///
-/// ```dart
-/// AppCalendar(
-///   selected: _day,
-///   eventColors: {
-///     for (final a in appointments) a.startsAt: [a.status.color],
-///   },
-///   onSelected: (day) => setState(() => _day = day),
-/// )
-/// ```
-///
-/// Leaving [onSelected] null makes it a read-only display — an availability
-/// month with nothing to tap.
 class AppCalendar extends StatefulWidget {
   const AppCalendar({
     super.key,
@@ -78,45 +39,21 @@ class AppCalendar extends StatefulWidget {
     this.readOnly = false,
   });
 
-  /// The day drawn as selected. Null selects nothing.
+  /// The day drawn as selected.
   final DateTime? selected;
 
-  /// Called with the tapped day. Null makes the calendar read-only.
+  /// Called with the tapped day.
   final ValueChanged<DateTime>? onSelected;
 
   /// Day → how many dots to draw under it in the accent color.
-  /// [eventColors] is the same thing for a day whose dots differ.
-  ///
-  /// Three markers fit under a day. A day with more spends its last one on a
-  /// `+N` instead, so four events never looks the same as three.
-  ///
-  /// The keys are re-keyed to the day they fall on, so you can hand this map
-  /// whatever `DateTime` your data already carries — two appointments at
-  /// 09:00 and 14:00 count as two dots on one day rather than missing the
-  /// grid entirely, which is what a raw `DateTime` key does.
   final Map<DateTime, int> events;
 
-  /// Day → the color of each dot under it, for the days whose dots are not
-  /// all the same thing — a status, a calendar they came from, a category.
-  ///
-  /// Alongside [events] rather than instead of it: a day named here takes
-  /// both its dots and how many of them from this list, and [events] still
-  /// speaks for every day that is not named. Re-keyed the same way, so two
-  /// entries at 09:00 and 14:00 put two dots on one day.
-  ///
-  /// An empty list does not count as naming a day: `{day: []}` says nothing
-  /// and leaves the day to [events], the same way a count of zero there says
-  /// nothing. Neither map can blank a day the other filled — to clear one,
-  /// drop its key from both.
-  ///
-  /// A color repeated is a dot repeated: `{day: [red, red]}` is two red dots,
-  /// not one, and past three the last marker becomes the `+N` count.
+  /// Day → the color of each dot under it, for the days whose dots are not all
+  /// the same thing — a status, a calendar they came from, a category.
   final Map<DateTime, List<Color>> eventColors;
 
-  /// Called with the first and last day now on screen, whenever the page
-  /// turns or the format changes — the range to fetch [events] for. For
-  /// [AppCalendarFormat.month] that is the month's own bounds, not the six
-  /// weeks drawn around it.
+  /// Called with the first and last day now on screen, whenever the page turns
+  /// or the format changes — the range to fetch [events] for.
   final void Function(DateTime first, DateTime last)? onMonthChanged;
 
   /// Defaults to five years back.
@@ -125,15 +62,14 @@ class AppCalendar extends StatefulWidget {
   /// Defaults to five years on.
   final DateTime? lastDate;
 
-  /// The month to open on. Defaults to [selected], then today.
+  /// The month to open on.
   final DateTime? focusedMonth;
 
-  /// How much is shown at once. The calendar remembers what the user swipes
-  /// to from here, so this is the starting point rather than a fixed setting.
+  /// How much is shown at once.
   final AppCalendarFormat format;
 
   /// Shows the format button and lets a vertical swipe collapse the month to
-  /// two weeks or one. Off by default: most screens want one shape.
+  /// two weeks or one.
   final bool canChangeFormat;
 
   final AppCalendarWeekStart weekStart;
@@ -142,22 +78,13 @@ class AppCalendar extends StatefulWidget {
   /// dates, weekends on a business calendar.
   final bool Function(DateTime day)? selectableDay;
 
-  /// Colors the selected day, today's ring and the event dots. Null follows
-  /// [AppInputConfig.defaults], like every other field in the kit.
+  /// Colors the selected day, today's ring and the event dots.
   final AppInputVariant? variant;
 
   /// Shows the month at full strength but refuses to change the selection.
-  ///
-  /// The one control in the kit that does not reach for [ReadOnlyGate]: paging
-  /// to another month does not change the value, so there is no reason to stop
-  /// it. Only the day tap goes. Dropping [onSelected] instead would do the
-  /// same, but says the calendar has no owner rather than that it is frozen.
   final bool readOnly;
 
-  /// A locale tag such as `'pt_PT'`. Null uses the app's.
-  ///
-  /// Anything other than `en_US` needs
-  /// `initializeDateFormatting()` from `package:intl` called once at startup.
+  /// A locale tag such as `'pt_PT'`.
   final String? locale;
 
   final double rowHeight;
@@ -166,25 +93,17 @@ class AppCalendar extends StatefulWidget {
   State<AppCalendar> createState() => _AppCalendarState();
 }
 
-/// One marker under a day: a dot in [color] — null meaning the accent, which
-/// is not known until `build` has a context — or, when [overflow] is not
-/// zero, the `+N` standing for the events that did not fit.
 typedef _Marker = ({Color? color, int overflow});
 
 class _AppCalendarState extends State<AppCalendar> {
   static const double _todayFill = 0.12;
   static const double _disabledOpacity = 0.38;
 
-  /// Markers a day can hold — dots and the `+N` counter together, not dots
-  /// alone, which is what keeps the row inside the cell.
   static const int _maxDots = 3;
   static const double _dotSize = 5;
   static const double _overflowFontSize = 9;
   static const EdgeInsets _dotMargin = EdgeInsets.symmetric(horizontal: 1);
 
-  /// The shape of one dot, in one place: `CalendarStyle` draws the accent
-  /// ones and `singleMarkerBuilder` the colored ones, and a team that wants
-  /// pills or a glow should only have to say so once.
   static BoxDecoration _dotDecoration(Color color) =>
       BoxDecoration(color: color, shape: BoxShape.circle);
 
@@ -201,9 +120,6 @@ class _AppCalendarState extends State<AppCalendar> {
   @override
   void didUpdateWidget(AppCalendar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // A selection made from outside — a "jump to today" button, a restored
-    // draft — has to bring the page with it, or it lands on a month that is
-    // not on screen.
     final selected = widget.selected;
     if (selected != null && !isSameDay(selected, oldWidget.selected)) {
       _focused = selected;
@@ -215,13 +131,6 @@ class _AppCalendarState extends State<AppCalendar> {
     if (widget.format != oldWidget.format) _format = widget.format;
   }
 
-  /// [AppCalendar.events] and [AppCalendar.eventColors] re-keyed to the day
-  /// each entry falls on, as one list element per dot — null standing for the
-  /// accent, which is not known until `build` has a context.
-  ///
-  /// Two `DateTime`s in the same day are not equal, so a map keyed on the
-  /// instants the data carries never matches the midnight key the grid looks
-  /// up. Entries on the same day stack rather than the last one winning.
   Map<DateTime, List<Color?>> get _markers {
     final colored = <DateTime, List<Color?>>{};
     widget.eventColors.forEach((day, colors) {
@@ -234,8 +143,6 @@ class _AppCalendarState extends State<AppCalendar> {
     widget.events.forEach((day, count) {
       if (count <= 0) return;
       final key = DateTime.utc(day.year, day.month, day.day);
-      // A day that named its colors already said how many dots it has by
-      // saying what they are; counting it again would draw the row twice.
       if (colored.containsKey(key)) return;
       (byDay[key] ??= <Color?>[]).addAll(List<Color?>.filled(count, null));
     });
@@ -254,8 +161,6 @@ class _AppCalendarState extends State<AppCalendar> {
     return DateTime(day.year, day.month, day.day - offset);
   }
 
-  /// The first and last day on screen for the current format — what
-  /// [AppCalendar.onMonthChanged] reports.
   (DateTime, DateTime) _visibleRange(DateTime focused) {
     switch (_format) {
       case AppCalendarFormat.month:
@@ -323,8 +228,6 @@ class _AppCalendarState extends State<AppCalendar> {
       rowHeight: widget.rowHeight,
       startingDayOfWeek: _tableWeekStart,
       calendarFormat: _tableFormat,
-      // A vertical swipe is what changes the format, so it is only offered
-      // when the format can change at all.
       availableGestures: widget.canChangeFormat
           ? AvailableGestures.all
           : AvailableGestures.horizontalSwipe,
@@ -343,10 +246,6 @@ class _AppCalendarState extends State<AppCalendar> {
         if (colors.length <= _maxDots) {
           return [for (final color in colors) (color: color, overflow: 0)];
         }
-        // A fourth event has to look different from three, or a busy day
-        // quietly under-reports itself. The count takes the last dot's place
-        // rather than sitting after a full row, so the markers cannot outgrow
-        // a cell on a narrow screen — and dots plus count still add up.
         return [
           for (final color in colors.take(_maxDots - 1))
             (color: color, overflow: 0),
@@ -361,8 +260,7 @@ class _AppCalendarState extends State<AppCalendar> {
             }
           : null,
       onPageChanged: (focusedDay) {
-        // Not setState: TableCalendar has already moved, and rebuilding here
-        // fights its own page animation.
+        // Not setState: TableCalendar has already moved, and rebuilding fights its page animation.
         _focused = focusedDay;
         _reportRange();
       },
@@ -406,11 +304,7 @@ class _AppCalendarState extends State<AppCalendar> {
       ),
       calendarStyle: CalendarStyle(
         isTodayHighlighted: true,
-        // The greyed-out spill from the neighbouring months reads as tappable
-        // when it is not; the grid is easier to scan without it.
         outsideDaysVisible: false,
-        // The extra bottom margin is the dots' row, so they sit under the
-        // day's circle rather than on its edge.
         cellMargin: const EdgeInsets.fromLTRB(
           AppConstants.space4,
           AppConstants.space4,
@@ -441,8 +335,7 @@ class _AppCalendarState extends State<AppCalendar> {
         markerDecoration: _dotDecoration(accent),
         markersMaxCount: _maxDots,
         markerSize: _dotSize,
-        // Auto-alignment centers the dots on the circle's edge, where a
-        // selected day's fill swallows them; it also overrides the alignment.
+        // Auto-alignment centers the dots on the circle's edge, where a selected day's fill hides them.
         markersAutoAligned: false,
         markersAlignment: Alignment.bottomCenter,
         markerMargin: _dotMargin,
@@ -458,18 +351,11 @@ class _AppCalendarState extends State<AppCalendar> {
                   color: colorScheme.onSurfaceVariant,
                   fontSize: _overflowFontSize,
                   fontWeight: FontWeight.w600,
-                  // The line box is pinned to the dot's height so a day with
-                  // a counter does not sit lower than one without; the glyph
-                  // paints past it, which is what `canMarkersOverflow`
-                  // already allows.
                   height: _dotSize / _overflowFontSize,
                 ),
               ),
             );
           }
-          // A null color hands the dot straight back to `markerDecoration`
-          // above, so a calendar that never mentions colors draws what it
-          // always drew.
           final color = marker.color;
           if (color == null) return null;
           return Container(

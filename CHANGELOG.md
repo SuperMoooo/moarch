@@ -2,6 +2,22 @@
 
 All notable changes to this package are documented in this file, newest first.
 
+## 11.7.1
+
+### Changed
+
+- **Generated code carries almost no comments.** Comments that repeated the
+  code or explained a design are gone; what is left is one line each, for a
+  fact the code cannot say (a platform quirk, a workaround, an anchor such as
+  `// moarch:routes`). Doc comments (`///`) on public classes and members are
+  one sentence. Nothing a generated project does has changed. Run
+  `moarch update all` to refresh the files you have not edited.
+- **The agent guide teaches the same rule.** `AGENTS.md` ("Comments near
+  zero") and the `moarch-make-readable` skill now tell agents to delete a
+  comment that restates the code, turn one that explains it into a name, move
+  a design note to `docs/`, and keep only the one-line facts above. Refresh
+  them with `moarch update ai`.
+
 ## 11.7.0
 
 ### Added

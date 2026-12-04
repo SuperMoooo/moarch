@@ -179,7 +179,7 @@ class ${cls}RemoteDataSource {
     );
   }
 
-  /// Live updates. Errors arrive as AppException, like every other call here.
+  /// Live updates.
   Stream<List<${cls}Model>> watchAll() {
     return safeFirebaseStream(
       () => _collection.snapshots().map(
@@ -380,7 +380,7 @@ sealed class ${cls}Event extends Equatable {
   List<Object?> get props => const [];
 }
 
-/// Loads the screen. Dispatched when it opens, and again to refresh or retry.
+/// Loads the screen.
 final class ${cls}Started extends ${cls}Event {
   const ${cls}Started();
 }

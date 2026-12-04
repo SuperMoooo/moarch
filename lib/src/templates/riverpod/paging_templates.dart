@@ -28,33 +28,8 @@ import '../network/paginated.dart';
       r'''
 
 /// "Load more" for an [AsyncNotifier] whose state holds a [PagedList].
-///
-/// ```dart
-/// class OrdersNotifier extends AsyncNotifier<OrdersState>
-///     with PagedNotifierMixin<OrdersState, OrderModel> {
-///   final _repo = getIt<OrdersRepository>();
-///
-///   @override
-///   Future<OrdersState> build() async =>
-///       OrdersState(orders: PagedList.first(await _repo.fetchOrders()));
-///
-///   @override
-///   Future<Paginated<OrderModel>> fetchPage(Object? next) =>
-///       _repo.fetchOrders(next: next);
-///
-///   @override
-///   PagedList<OrderModel> pagedOf(OrdersState state) => state.orders;
-///
-///   @override
-///   OrdersState withPaged(OrdersState state, PagedList<OrderModel> paged) =>
-///       state.copyWith(orders: paged);
-/// }
-/// ```
-///
-/// The view passes [loadMore] to `AppPagedList.onLoadMore`, and
-/// `() => ref.refresh(ordersNotifierProvider.future)` to its `onRefresh`.
 mixin PagedNotifierMixin<S, T> on AsyncNotifier<S> {
-  /// Loads the page after the one keyed [next]. Usually the repository call.
+  /// Loads the page after the one keyed [next].
   Future<Paginated<T>> fetchPage(Object? next);
 
   /// The paged list inside [state].
@@ -63,10 +38,7 @@ mixin PagedNotifierMixin<S, T> on AsyncNotifier<S> {
   /// [state] holding [paged] instead.
   S withPaged(S state, PagedList<T> paged);
 
-  /// Appends the next page. Also the retry after a failed one.
-  ///
-  /// Does nothing while a page or a refresh is loading, or after the last
-  /// page — so the list can call it on every scroll without guarding.
+  /// Appends the next page.
   Future<void> loadMore() async {
     if (state.isLoading) return;
     final current = state.value;
@@ -86,8 +58,6 @@ mixin PagedNotifierMixin<S, T> on AsyncNotifier<S> {
       settled = loading.failed('Unknown error');
     }
 
-    // Refreshed or disposed while the page loaded: it belongs to a list that
-    // is gone.
     if (!ref.mounted || state.isLoading) return;
     final latest = state.value;
     if (latest == null || !identical(pagedOf(latest), loading)) return;

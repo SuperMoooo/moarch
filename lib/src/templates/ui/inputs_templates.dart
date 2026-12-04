@@ -14,31 +14,10 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
 /// How a multi-select field shows what is in it.
-///
-/// - [chips]: a removable chip per selection, spilling into "+N" past
-///   [AppMultiSelectInput.maxVisibleChips].
-/// - [labels]: the labels on one line, comma-separated and ellipsized.
-/// - [count]: "3 selected" — for a field whose picks are long or many.
 enum AppMultiSelectDisplay { chips, labels, count }
 
-/// [AppDropdownInput]'s plural: the same id/label item list, any number of
-/// them selected, picked in a [SearchPickerSheet] with a checkbox per row.
-///
-/// ```dart
-/// AppMultiSelectInput<TagModel>(
-///   label: 'Tags',
-///   items: tags,
-///   idOf: (t) => t.id,
-///   labelOf: (t) => t.name,
-///   selectedIds: _tagIds,
-///   required: true,
-///   maxSelected: 3,
-///   onChanged: (ids) => setState(() => _tagIds = ids),
-/// )
-/// ```
-///
-/// The caller owns the selection — [onChanged] hands back the whole new list,
-/// so the field never holds a second copy of the truth.
+/// [AppDropdownInput]'s plural: the same id/label item list, any number of them
+/// selected, picked in a [SearchPickerSheet] with a checkbox per row.
 class AppMultiSelectInput<T> extends StatelessWidget {
   const AppMultiSelectInput({
     super.key,
@@ -77,8 +56,7 @@ class AppMultiSelectInput<T> extends StatelessWidget {
   final String label;
   final List<T> items;
 
-  /// Extract the id from an item. Ids are what the selection is made of, so
-  /// they must be unique across [items] — a duplicate trips an assert.
+  /// Extract the id from an item.
   final String Function(T item) idOf;
 
   /// Extract the display label from an item.
@@ -86,9 +64,7 @@ class AppMultiSelectInput<T> extends StatelessWidget {
 
   /// Called with the complete new selection, in the order the items appear in
   /// [items] — not in the order they were ticked, which no caller wants to
-  /// store. A field the user can pick in needs this or [onSelected] — either
-  /// is enough; only a [readOnly] field may leave out both, its sheet never
-  /// opening.
+  /// store.
   final ValueChanged<List<String>>? onChanged;
 
   /// The current selection.
@@ -100,38 +76,32 @@ class AppMultiSelectInput<T> extends StatelessWidget {
   final String hint;
   final bool enabled;
 
-  /// Shows the selection at full strength but refuses to reopen the sheet —
-  /// see [ReadOnlyGate]. The chips lose their delete buttons with it, since a
-  /// chip that cannot be removed should not offer an X.
+  /// Shows the selection at full strength but refuses to reopen the sheet — see
+  /// [ReadOnlyGate].
   final bool readOnly;
 
   /// Marks the label, and — unless [validator] replaces the rule — rejects an
   /// empty selection when the form validates.
   final bool required;
 
-  /// Floor and ceiling on how many may be picked. [maxSelected] is enforced in
-  /// the sheet as well: past it the unticked rows stop responding rather than
-  /// letting the user pick something the form will reject.
+  /// Floor and ceiling on how many may be picked.
   final int? minSelected;
   final int? maxSelected;
 
-  /// Replaces the built-in rule entirely. Receives the selected ids.
-  /// Call [AppMultiSelectInput.validate] from inside it to add a rule on top
-  /// instead of dropping the required, min and max checks.
+  /// Replaces the built-in rule entirely.
   final String? Function(List<String> ids)? validator;
 
-  /// When the field validates itself. Null follows the config.
+  /// When the field validates itself.
   final AutovalidateMode? autovalidateMode;
 
   final AppMultiSelectDisplay display;
 
-  /// How many chips are drawn before the rest become a "+N" chip. Only read by
-  /// [AppMultiSelectDisplay.chips].
+  /// How many chips are drawn before the rest become a "+N" chip.
   final int maxVisibleChips;
 
   final String searchHint;
 
-  /// Heading over the sheet. Defaults to [label].
+  /// Heading over the sheet.
   final String? searchTitle;
 
   /// Optional leading widget per row in the sheet.
@@ -141,7 +111,7 @@ class AppMultiSelectInput<T> extends StatelessWidget {
   final String Function(T item)? trailingLabelOf;
 
   /// Replaces the sheet's default filter, a case-insensitive `contains` over
-  /// [labelOf]. Returns the rows to show in the order to show them.
+  /// [labelOf].
   final List<T> Function(List<T> items, String query)? filter;
 
   /// Shown in the sheet in place of the list when there is nothing to show.
@@ -160,8 +130,7 @@ class AppMultiSelectInput<T> extends StatelessWidget {
   final AppInputSize? size;
 
   /// The default rule: a required field holds at least one id, and the
-  /// selection sits inside [min] and [max]. Exposed so a custom [validator]
-  /// can layer on top of it.
+  /// selection sits inside [min] and [max].
   static String? validate(
     List<String> ids, {
     bool required = false,
@@ -169,8 +138,6 @@ class AppMultiSelectInput<T> extends StatelessWidget {
     int? max,
   }) {
     if (required && ids.isEmpty) return AppInputStyle.config.requiredMessage;
-    // An empty optional field is not "fewer than min" — it is untouched, and
-    // saying "pick at least 2" to someone who picked none is noise.
     if (min != null && ids.isNotEmpty && ids.length < min) {
       return 'Pick at least $min';
     }
@@ -178,7 +145,6 @@ class AppMultiSelectInput<T> extends StatelessWidget {
     return null;
   }
 
-  /// The items the selection points at, in [items] order.
   List<T> get _selected => [
     for (final item in items)
       if (selectedIds.contains(idOf(item))) item,
@@ -219,16 +185,12 @@ class AppMultiSelectInput<T> extends StatelessWidget {
               : 'Nothing matches that search'),
       variant: variant,
     );
-    // Null is a dismissed sheet, which leaves the selection alone. An empty
-    // list is a confirmed "none of them", which does not.
     if (picked == null) return;
     _report(picked, state);
   }
 
   void _report(List<T> picked, FormFieldState<List<String>> state) {
     final ids = [for (final item in picked) idOf(item)];
-    // Marks the field as interacted with, so a form set to validate on
-    // interaction clears its error the moment a selection lands.
     state.didChange(ids);
     onChanged?.call(ids);
     onSelected?.call(picked);
@@ -243,8 +205,6 @@ class AppMultiSelectInput<T> extends StatelessWidget {
     ], state);
   }
 
-  /// What sits at the end of the field: the caller's suffix, else the clear
-  /// button once there is something to clear, ahead of the chevron.
   Widget? _trailing(FormFieldState<List<String>> state) {
     if (suffixIcon != null) return suffixIcon;
     if (!enabled) return null;
@@ -293,9 +253,7 @@ class AppMultiSelectInput<T> extends StatelessWidget {
         enabled: enabled,
         autovalidateMode:
             autovalidateMode ?? AppInputStyle.config.autovalidateMode,
-        // Judged on [selectedIds] rather than on the value this FormField holds:
-        // the caller owns the selection, so its answer is the true one even
-        // before a rebuild has reached here.
+        // Judged on [selectedIds]: the caller owns the selection, even before a rebuild reaches here.
         validator: (_) => _validate(selectedIds),
         builder: (state) => ReadOnlyGate(
           readOnly: readOnly,
@@ -377,12 +335,8 @@ class AppMultiSelectInput<T> extends StatelessWidget {
       runSpacing: AppConstants.space4,
       children: [
         for (final item in shown)
-          // The chip's own delete button is the shortest path to dropping one
-          // pick, and it keeps the sheet for the case where several change.
           InputChip(
             label: Text(labelOf(item)),
-            // Null in each of these leaves the chip to `chipTheme`; a variant
-            // paints it in the same color the field around it is wearing.
             labelStyle: accent == null
                 ? null
                 : context.textTheme.bodySmall?.copyWith(color: accent),
@@ -424,18 +378,6 @@ import '../../../core/utils/extensions.dart';
 
 /// A read-only field holding a start and an end date, opening the calendar
 /// range picker.
-///
-/// ```dart
-/// AppDateRangeInput(
-///   label: 'Period',
-///   initialValue: _period,
-///   onChanged: (range) => setState(() => _period = range),
-/// )
-/// ```
-///
-/// Unlike [AppDateInput] this does not switch pickers per platform — Cupertino
-/// has no range wheel. [firstDate] / [lastDate] and [maxDays] are enforced
-/// here rather than left to the picker.
 class AppDateRangeInput extends StatefulWidget {
   const AppDateRangeInput({
     super.key,
@@ -465,24 +407,19 @@ class AppDateRangeInput extends StatefulWidget {
 
   final String label;
 
-  /// The range the field starts on. The caller keeps ownership of the value
-  /// after that — [onChanged] reports every pick.
+  /// The range the field starts on.
   final DateTimeRange? initialValue;
 
   final String? hint;
 
-  /// What goes between the two dates. An en dash by default, which is what a
-  /// range is written with.
+  /// What goes between the two dates.
   final String separator;
 
-  /// The selectable window. Null is a century either side of today, matching
-  /// [AppDateInput].
+  /// The selectable window.
   final DateTime? firstDate;
   final DateTime? lastDate;
 
-  /// Longest range the field accepts, in days, inclusive of both ends. A pick
-  /// wider than this is rejected with a message rather than silently trimmed —
-  /// the user chose two dates and deserves to know which rule refused them.
+  /// Longest range the field accepts, in days, inclusive of both ends.
   final int? maxDays;
 
   final bool enabled;
@@ -495,9 +432,7 @@ class AppDateRangeInput extends StatefulWidget {
   /// empty field when the form validates.
   final bool required;
 
-  /// Replaces the built-in rule entirely. Receives the current range.
-  /// Call [AppDateRangeInput.validate] from inside it to add a rule on top
-  /// instead of dropping the required and [maxDays] checks.
+  /// Replaces the built-in rule entirely.
   final String? Function(DateTimeRange? range)? validator;
 
   final AutovalidateMode? autovalidateMode;
@@ -552,8 +487,6 @@ class _AppDateRangeInputState extends State<AppDateRangeInput> {
   @override
   void didUpdateWidget(AppDateRangeInput oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // The caller cleared or moved the range from outside — a reset button on
-    // the form, a value arriving from a fetch.
     if (widget.initialValue != oldWidget.initialValue) {
       _range = widget.initialValue;
     }
@@ -581,8 +514,6 @@ class _AppDateRangeInputState extends State<AppDateRangeInput> {
       firstDate: _firstDate,
       lastDate: _lastDate,
       builder: (context, child) => MediaQuery(
-        // A range picker is two dates wide already; letting the system text
-        // scale grow it as well is what pushes the calendar off the screen.
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
         child: child!,
       ),
@@ -642,8 +573,6 @@ class _AppDateRangeInputState extends State<AppDateRangeInput> {
       variant: widget.variant,
       size: widget.size,
       textAlign: widget.textAlign,
-      // A FormField rather than a TextFormField: the value is a range, and a
-      // controller holding its printed form would make the text the truth.
       field: FormField<DateTimeRange>(
         initialValue: _range,
         enabled: widget.enabled,
@@ -658,8 +587,6 @@ class _AppDateRangeInputState extends State<AppDateRangeInput> {
               onTap: widget.enabled && !widget.readOnly
                   ? () async {
                       await _pick();
-                      // Clears the error the moment a range lands, on a form
-                      // that validates as it is filled in.
                       if (mounted) state.didChange(_range);
                     }
                   : null,
@@ -725,16 +652,12 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
 /// One attachment held by an [AppFilePickerField].
-///
-/// Deliberately not a `file_picker` or `image_picker` type — nothing here
-/// imports a picker package, so the widget adds no dependency.
 class AppPickedFile {
   const AppPickedFile({required this.name, this.path, this.sizeBytes});
 
   final String name;
 
-  /// Where the bytes are, when they are on disk. A file chosen on the web has
-  /// no path, and the field simply shows no preview for it.
+  /// Where the bytes are, when they are on disk.
   final String? path;
 
   final int? sizeBytes;
@@ -773,22 +696,6 @@ class AppPickedFile {
 
 /// A field whose value is a list of attachments: an area that opens the app's
 /// own picker, and a row per file with a thumbnail and a remove button.
-///
-/// The picking belongs to the caller — this is the field, not the plugin.
-///
-/// ```dart
-/// AppFilePickerField(
-///   label: 'Documents',
-///   files: _files,
-///   maxFiles: 3,
-///   required: true,
-///   onPick: () async {
-///     final picked = await getIt<MediaService>().pickFiles();
-///     return [for (final f in picked) AppPickedFile(name: f.name, path: f.path)];
-///   },
-///   onChanged: (files) => setState(() => _files = files),
-/// )
-/// ```
 class AppFilePickerField extends StatelessWidget {
   const AppFilePickerField({
     super.key,
@@ -812,42 +719,31 @@ class AppFilePickerField extends StatelessWidget {
 
   final String label;
 
-  /// The attachments held right now. The caller owns them, as with every other
-  /// field in the family.
+  /// The attachments held right now.
   final List<AppPickedFile> files;
 
   /// Opens whatever picker the app uses and resolves to what was chosen.
-  /// Returning null or an empty list leaves the field alone, so a cancelled
-  /// picker costs nothing. Only a [readOnly] field may leave it out — it draws
-  /// no add area to open one from.
   final Future<List<AppPickedFile>?> Function()? onPick;
 
-  /// Called with the complete new list, added or removed. Only a [readOnly]
-  /// field may leave it out — nothing can be added to or removed from one.
+  /// Called with the complete new list, added or removed.
   final ValueChanged<List<AppPickedFile>>? onChanged;
 
   /// Copy on the add area.
   final String hint;
 
-  /// Ceiling on how many may be held. At the limit the add area disappears
-  /// rather than offering a pick the field would have to throw away.
+  /// Ceiling on how many may be held.
   final int? maxFiles;
 
   final bool enabled;
 
   /// Shows the attachments without letting them be changed.
-  ///
-  /// Unlike the rest of the kit this is not a [ReadOnlyGate]: an add area that
-  /// still looks tappable and does nothing is worse than no add area, so a
-  /// read-only field drops it along with the remove buttons. The files
-  /// themselves keep every colour they had — the point is to read them.
   final bool readOnly;
 
   /// Marks the label, and — unless [validator] replaces the rule — rejects an
   /// empty field when the form validates.
   final bool required;
 
-  /// Replaces the built-in rule entirely. Receives the current files.
+  /// Replaces the built-in rule entirely.
   final String? Function(List<AppPickedFile> files)? validator;
 
   final AutovalidateMode? autovalidateMode;
@@ -886,15 +782,12 @@ class AppFilePickerField extends StatelessWidget {
 
   Future<void> _add(FormFieldState<List<AppPickedFile>> state) async {
     final pick = onPick;
-    // Unreachable while there is no add area to tap, which is the only state
-    // that leaves this null — but read as a local it stays non-null below.
+    // Never null here; the local keeps it non-null below.
     if (pick == null) return;
     HapticFeedback.selectionClick();
     final picked = await pick();
     if (picked == null || picked.isEmpty) return;
 
-    // Trims at the ceiling rather than refusing the whole pick: someone who
-    // selected five images for three slots meant to attach three.
     final next = [...files, ...picked];
     final limited = maxFiles == null ? next : next.take(maxFiles!).toList();
     state.didChange(limited);
@@ -943,8 +836,6 @@ class AppFilePickerField extends StatelessWidget {
                 ),
               if (enabled && !readOnly && !_atLimit)
                 _addArea(context, state, error != null),
-              // Flush with the rows it explains, the way the fields built on
-              // [InputDecoration] draw theirs.
               if (error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: AppConstants.space4),
@@ -957,8 +848,6 @@ class AppFilePickerField extends StatelessWidget {
     );
   }
 
-  /// The tappable area that opens the picker. Dashed-looking rather than a
-  /// filled field: it is an action, and it should not read as a value.
   Widget _addArea(
     BuildContext context,
     FormFieldState<List<AppPickedFile>> state,
@@ -967,8 +856,6 @@ class AppFilePickerField extends StatelessWidget {
     final config = AppInputStyle.config;
     final accent = AppInputStyle.accentOrNull(context, variant);
     final theme = context.theme;
-    // With no variant the area wears the theme's own outline over the same
-    // fill a filled AppInput takes, so it sits in a form as one of the fields.
     final edge = accent ?? theme.colorScheme.outline;
     final borderColor = hasError
         ? theme.colorScheme.error
@@ -1005,7 +892,6 @@ class AppFilePickerField extends StatelessWidget {
               Icon(
                 Icons.attach_file,
                 size: AppInputStyle.configOf(size).iconSize,
-                // Null leaves the glyph to the theme's icon color.
                 color: accent,
               ),
               Text(
@@ -1025,7 +911,6 @@ class AppFilePickerField extends StatelessWidget {
   }
 }
 
-/// One attachment: thumbnail or type icon, name, size, and a remove button.
 class _FileRow extends StatelessWidget {
   const _FileRow({required this.file, required this.onRemove, this.variant});
 
@@ -1087,8 +972,6 @@ class _FileRow extends StatelessWidget {
       return Image.file(
         File(path),
         fit: BoxFit.cover,
-        // A file that has been moved or deleted since it was picked is not a
-        // reason to break the row.
         errorBuilder: (context, error, stackTrace) => _icon(context, accent),
       );
     }
@@ -1114,11 +997,6 @@ import '../../../core/utils/extensions.dart';
 
 /// A star rating, both ways round: tappable when [onChanged] is given, a
 /// read-only score when it is not.
-///
-/// ```dart
-/// AppRating(value: _score, onChanged: (v) => setState(() => _score = v))
-/// AppRating(value: product.rating, allowHalf: true)   // display only
-/// ```
 class AppRating extends StatelessWidget {
   const AppRating({
     super.key,
@@ -1140,14 +1018,14 @@ class AppRating extends StatelessWidget {
     this.readOnly = false,
   });
 
-  /// The score, from 0 to [count]. Halves are only drawn when [allowHalf].
+  /// The score, from 0 to [count].
   final double value;
 
   /// Pass null for a display-only rating: no taps, no haptics, and no place in
   /// a form.
   final ValueChanged<double>? onChanged;
 
-  /// Shown above the stars, like any other field's label. Null draws none.
+  /// Shown above the stars, like any other field's label.
   final String? label;
 
   final int count;
@@ -1163,7 +1041,7 @@ class AppRating extends StatelessWidget {
   /// validate at 0.
   final bool required;
 
-  /// Replaces the built-in rule entirely. Receives the current score.
+  /// Replaces the built-in rule entirely.
   final String? Function(double value)? validator;
 
   final AutovalidateMode? autovalidateMode;
@@ -1177,8 +1055,7 @@ class AppRating extends StatelessWidget {
 
   final IconData icon;
 
-  /// The unfilled star. Null derives an outline from [icon] where one is known,
-  /// and otherwise reuses [icon] at a lower opacity.
+  /// The unfilled star.
   final IconData? emptyIcon;
 
   /// Null follows [AppInputConfig.defaults].
@@ -1186,30 +1063,20 @@ class AppRating extends StatelessWidget {
   final AppInputLabelMode? labelMode;
 
   /// Freezes the score without taking the rating out of the form — see
-  /// [ReadOnlyGate]. Dropping [onChanged] instead makes it display-only, which
-  /// looks the same but stops it being validated at all; this keeps a
-  /// `required: true` rating answerable for itself while it cannot be changed.
+  /// [ReadOnlyGate].
   final bool readOnly;
 
   /// The rule applied when no [validator] is given: a required rating is not 0.
   static String? validate(double value, {bool required = false}) =>
       required && value <= 0 ? 'Please choose a rating' : null;
 
-  /// Whether the rating belongs to a form at all — a display-only one does
-  /// not, while a read-only one still does: its score is a real answer, and a
-  /// `required` one that is still 0 has to be able to say so.
   bool get _enabled => onChanged != null || readOnly;
 
-  /// Whether a tap on it does anything. Narrower than [_enabled]: a read-only
-  /// rating is still the form's, it simply cannot be scored from here.
   bool get _interactive => _enabled && !readOnly;
 
   double get _starSize =>
       starSize ?? AppInputStyle.configOf(AppInputSize.large).iconSize;
 
-  /// The score a tap at [dx] within a star of [_starSize] means. The left half
-  /// of a star is the half score, which is how every rating widget worth using
-  /// behaves — and is why a half needs no separate control.
   double _scoreFor(int index, double dx) {
     if (!allowHalf) return index + 1;
     return dx < _starSize / 2 ? index + 0.5 : index + 1;
@@ -1217,8 +1084,6 @@ class AppRating extends StatelessWidget {
 
   void _report(double next) {
     HapticFeedback.selectionClick();
-    // Tapping the score you already gave takes it back, when the field allows
-    // an empty answer at all.
     onChanged?.call(allowClear && next == value ? 0 : next);
   }
 
@@ -1259,8 +1124,6 @@ class AppRating extends StatelessWidget {
       ),
     );
 
-    // A display-only rating is not a form field, and wrapping it in one would
-    // put it in the way of `Form.validate()` with nothing to say.
     if (!_enabled) return row;
 
     return SelectionFormField<double>(
@@ -1293,13 +1156,10 @@ class AppRating extends StatelessWidget {
 
     if (!_interactive) return star;
 
-    // A tap has to be located inside the star to tell a half from a whole, so
-    // this reads the position rather than taking an onTap.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (details) => _report(_scoreFor(index, details.localPosition.dx)),
       child: Padding(
-        // Widens the target to the 48px minimum without widening the star.
         padding: EdgeInsets.symmetric(
           vertical: (AppConstants.touchTarget - _starSize).clamp(0, 24) / 2,
         ),
@@ -1308,8 +1168,6 @@ class AppRating extends StatelessWidget {
     );
   }
 
-  /// The outline twin of the filled star icons, so the default pairing needs no
-  /// second argument from the caller.
   static IconData _outlineOf(IconData icon) => switch (icon) {
     Icons.star_rounded => Icons.star_outline_rounded,
     Icons.star => Icons.star_border,

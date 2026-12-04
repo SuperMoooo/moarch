@@ -81,21 +81,18 @@ abstract final class InjectorTemplates {
     return '''
 $imports
 
-/// The service locator. Registrations live in one file per layer:
-///
+/// The service locator.
 $layers
 ///
 $holderNote
 final getIt = GetIt.instance;
 
-/// Called from `main()` before `runApp`. In tests, `getIt.reset()` and
-/// register fakes instead.
+/// Called from `main()` before `runApp`.
 Future<void> setupInjector() async {
   registerExternals();
   registerCoreServices();
   registerDataLayer();${withFeatureModule ? '\n  registerFeatureServices();' : ''}${isBloc ? '\n  registerBlocs();' : ''}
 
-  // Needed once you register an async singleton.
   await getIt.allReady();
 }
 ''';
@@ -144,7 +141,6 @@ Future<void> setupInjector() async {
       '    ..registerLazySingleton<TokenStorage>(\n      () => TokenStorage(getIt<FlutterSecureStorage>()),\n    )',
       if (withDio && withAuthFeature && !withFirebaseAuthFeature)
         '''
-    // One client for the whole app, so the auth interceptor sees every call.
     ..registerLazySingleton<Dio>(
       () => buildDioClient(
         getIt<TokenStorage>(),
@@ -154,7 +150,6 @@ Future<void> setupInjector() async {
     )'''
       else if (withDio)
         '''
-    // One client for the whole app, so the auth interceptor sees every call.
     ..registerLazySingleton<Dio>(() => buildDioClient(getIt<TokenStorage>()))''',
       if (withLocalCache)
         '    ..registerLazySingleton<AppDatabase>(\n'
@@ -295,7 +290,6 @@ ${_cascade(entries)}}
   /// [PreferencesService] is the one async registration: it reads the stored
   /// values once, and `setupInjector()` waits for that through `allReady()`.
   static const String _preferencesEntry =
-      '    // Async: loaded before runApp, so the first frame has saved values.\n'
       '    ..registerSingletonAsync<PreferencesService>(PreferencesService.create)';
 
   /// `lib/config/di/feature_module.dart` — the long-lived services a feature
@@ -311,18 +305,8 @@ import 'package:get_it/get_it.dart';
 import 'injector.dart';
 
 /// Long-lived services owned by one feature (a chat socket, a sync worker),
-/// from `lib/features/<feature>/data/services/`. Give anything holding a
-/// connection a `dispose`:
-///
-/// ```dart
-/// getIt.registerLazySingleton<ChatSocket>(
-///   () => ChatSocket(getIt<TokenStorage>()),
-///   dispose: (socket) => socket.close(),
-/// );
-/// ```
-void registerFeatureServices() {
-  // Nothing yet — register a feature's long-lived services here.
-}
+/// from `lib/features/<feature>/data/services/`.
+void registerFeatureServices() {}
 
 // ── Scopes ────────────────────────────────────────────────────────────────────
 // For what one flow owns (a call's audio engine, a checkout's cart): opened
@@ -337,13 +321,13 @@ void registerFeatureServices() {
 //
 //   await closeScope('call');
 
-/// Opens the scope [name] with what [init] registers. No-op if already open.
+/// Opens the scope [name] with what [init] registers.
 void openScope(String name, void Function(GetIt scope) init) {
   if (getIt.hasScope(name)) return;
   getIt.pushNewScope(scopeName: name, init: init);
 }
 
-/// Drops the scope [name] and disposes what is in it. No-op if not open.
+/// Drops the scope [name] and disposes what is in it.
 Future<void> closeScope(String name) async {
   if (!getIt.hasScope(name)) return;
   await getIt.dropScope(name);
@@ -465,8 +449,7 @@ ${_body(entries, _dataAnchor)}}
     return DartSource.format('''
 $imports
 
-/// The blocs. Feature blocs are factories (one per screen); session-wide ones
-/// (auth, locale) are singletons.
+/// The blocs.
 void registerBlocs() {
 ${_body(entries, _holderAnchor)}}
 ''');
@@ -591,7 +574,6 @@ ${_body(entries, _holderAnchor)}}
       '    ..registerLazySingleton<TokenStorage>(\n      () => TokenStorage(getIt<FlutterSecureStorage>()),\n    )',
       if (withDio && withAuthFeature && !withFirebaseAuthFeature)
         '''
-    // One client for the whole app, so the auth interceptor sees every call.
     ..registerLazySingleton<Dio>(
       () => buildDioClient(
         getIt<TokenStorage>(),
@@ -601,7 +583,6 @@ ${_body(entries, _holderAnchor)}}
     )'''
       else if (withDio)
         '''
-    // One client for the whole app, so the auth interceptor sees every call.
     ..registerLazySingleton<Dio>(() => buildDioClient(getIt<TokenStorage>()))''',
     ];
 
@@ -685,15 +666,13 @@ $imports
 $holderNote
 final getIt = GetIt.instance;
 
-/// Called from `main()` before `runApp`. In tests, `getIt.reset()` and
-/// register fakes instead.
+/// Called from `main()` before `runApp`.
 Future<void> setupInjector() async {
   getIt${section('Externals', externals)}${section('Services', services)}${section('Features', auth)};
 
   ${InjectorUtils.anchor} — `moarch create feature` inserts above this
   // line. Keep it.
 
-  // Needed once you register an async singleton.
   await getIt.allReady();
 }
 ''';

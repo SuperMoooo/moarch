@@ -97,9 +97,7 @@ abstract final class ScopeTemplates {
 
     final parentDoc = parent == null
         ? ''
-        : '\n///\n/// Nested in [${parent.className}]: that screen\'s blocs travel '
-              'with these\n/// and are provided around them, so what opens from '
-              'here reads both.';
+        : '\n/// Nested in [${parent.className}], whose blocs travel with these.';
 
     return '''
 import 'package:material_ui/material_ui.dart';
@@ -108,32 +106,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 ${imports.map((i) => "import '$i';").join('\n')}
 
 /// The blocs the $name screen shares with what it opens on top of it — a
-/// pushed route, a bottom sheet, a dialog.
-///
-/// Those are siblings of the screen in the Navigator, not children, so they
-/// cannot `context.read` what it provides. Take the scope where the blocs are
-/// ([$cls.of]) and provide the same instances again where they are needed
-/// ([provide]): one state shared by every screen, and still closed by the
-/// screen that created it — which always goes after the ones on top of it.$parentDoc
-///
-/// ```dart
-/// // A sheet or a dialog — the extension below does the carrying:
-/// context.show${name}Sheet((_) => const EditNoteSheet());
-///
-/// // A pushed route — hand it over, and provide it in the route's builder:
-/// context.push(AppRoutes.x, extra: $cls.of(context));
-/// GoRoute(
-///   path: AppRoutes.x,
-///   builder: (context, state) =>
-///       (state.extra! as $cls).provide(child: const XPage()),
-/// )
-/// ```
-///
-/// For routes nested under the $name screen, prefer a GoRouter `ShellRoute`
-/// whose builder provides these blocs above every child route: `extra` is not
-/// part of the URL, so a deep link, a notification tap or a web refresh opens
-/// the route with no scope at all. Keep the scope for sheets, dialogs and the
-/// routes a shell cannot reach.
+/// pushed route, a bottom sheet, a dialog.$parentDoc
 class $cls {
   const $cls({
 $ctorParams
@@ -194,8 +167,7 @@ extension ${cls}X on BuildContext {
         .join('\n');
     return '''
 ShellRoute(
-  // Provided above every route below, so each reads the same blocs with
-  // context.read — and a deep link straight to a child route still has them.
+  // Provided above every child route, so a deep link straight to one still has them.
   builder: (context, state, child) => MultiBlocProvider(
     providers: [
 $providers

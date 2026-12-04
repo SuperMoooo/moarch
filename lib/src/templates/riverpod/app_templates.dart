@@ -65,8 +65,6 @@ class AppTemplates {
       runAppCall =
           '''runApp(
     MoAdapt(
-      // The design frame every dimension scales from. Tune with scaleMode /
-      // minScale / maxScale.
       designSize: const Size(412, 924),
       child: EasyLocalization(
         supportedLocales: const [Locale('en'), Locale('pt')],
@@ -90,8 +88,6 @@ class AppTemplates {
       // The whole tree is const, so the const keyword moves to MoAdapt.
       runAppCall = '''runApp(
     const MoAdapt(
-      // The design frame every dimension scales from. Tune with scaleMode /
-      // minScale / maxScale.
       designSize: Size(412, 924),
       child: ProviderScope(child: App()),
     ),
@@ -119,8 +115,6 @@ class AppTemplates {
 
     final notificationsBootstrap = withAnyNotifications
         ? '''
-/// Failures are logged and the app carries on without notifications.
-/// Permission is asked later, via `requestPermissions()` after onboarding.${withFirebaseNotifications ? '\n/// On iOS FCM has no token until that is accepted.' : ''}
 Future<void> _initNotifications() async {
 ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notifications'), if (withFirebaseNotifications) _guardedInit('FirebaseNotificationsService', 'FCM')].join('\n\n')}
 }
@@ -140,8 +134,7 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
     final firebaseInit = needsFirebaseInit
         ? '''
 
-  // Run `flutterfire configure`, then pass the generated options:
-  // Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)
+  // Run `flutterfire configure`, then pass DefaultFirebaseOptions.currentPlatform.
   await Firebase.initializeApp();${withCrashlytics ? '''
 
   // Only report crashes from release builds.
@@ -165,12 +158,10 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
     final sentryInit = withSentry
         ? '''
 
-  // Errors go to Sentry from release builds, when the DSN is given at build
-  // time: --dart-define=SENTRY_DSN=https://… An empty DSN turns Sentry off.
+  // Off unless the DSN is given at build time: --dart-define=SENTRY_DSN=https://…
   await SentryFlutter.init((options) {
     options
       ..dsn = kReleaseMode ? const String.fromEnvironment('SENTRY_DSN') : ''
-      // A share of the calls traced; their trace headers reach the backend.
       ..tracesSampleRate = 0.1
       // AppException reports every failed call once, with its request ID.
       ..captureFailedRequests = false;
@@ -188,9 +179,7 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
         ? '''
       locale: context.locale,
       supportedLocales: context.supportedLocales,
-      // The Material, Cupertino and Widgets delegates come from material_ui
-      // now; easy_localization still bundles the framework's, which the
-      // material_ui widgets cannot read.
+      // easy_localization still bundles the framework's delegates, which material_ui cannot read.
       localizationsDelegates: [
         EasyLocalization.of(context)!.delegate,
         ...GlobalMaterialLocalizations.delegates,
@@ -202,7 +191,6 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
       supportedLocales: L10n.all,
       localizationsDelegates: const [
         AppLocalizations.delegate,
-        // Material, Cupertino and Widgets, from material_ui.
         ...GlobalMaterialLocalizations.delegates,
       ],
 '''
@@ -216,7 +204,6 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
         : withLocalization
         ? '''
 final locale = ref.watch(languageProvider).locale;
-//final l10n = AppLocalizations.of(context);
 '''
         : '';
 
@@ -249,7 +236,6 @@ final locale = ref.watch(languageProvider).locale;
       darkTheme: AppTheme.dark,
       themeMode: ${withThemeMode ? 'ref.watch(themeModeProvider)' : 'ThemeMode.system'},'''
         : '''
-      // One brand theme. `moarch create theme --dark` adds the dark half.
       theme: AppTheme.light,''';
 
     // Inside `builder`, so it wraps the Navigator rather than sitting in a
@@ -280,8 +266,6 @@ final locale = ref.watch(languageProvider).locale;
     final syncStart = withSync
         ? '''
 
-  // Sends what was saved offline: now, on reconnect, on resume, and from the
-  // background task (docs/SYNC_SETUP.md).
   getIt<SyncService>().start();
   await registerBackgroundSync();
 '''
@@ -291,8 +275,6 @@ final locale = ref.watch(languageProvider).locale;
     final reconnectHook = withOfflineGate
         ? '''
 
-  // Runs each time the device comes back online (not on start): sync what was
-  // saved offline, retry what failed.
   getIt<ConnectivityService>().onReconnect(() async {
     // TODO: sync what changed while offline.
   });
@@ -312,7 +294,6 @@ import 'config/theme/app_theme.dart';
 import 'config/router/app_router.dart';
 
 Future<void> main() async {
-  // Preserve the splash before anything else runs.
   WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 $easyLocalizationInit$firebaseInit$sentryInit
@@ -335,8 +316,6 @@ $easyLocalizationInit$firebaseInit$sentryInit
     return const Scaffold(body: ErrorView());
   };
 
-  // Registers every repository, datasource and service. Firebase is up by
-  // this point, so the locator can hand out its instances.
   await setupInjector();
 $notificationInit$reconnectHook$syncStart
   $runAppCall
@@ -367,8 +346,7 @@ $localizationConfig      routerConfig: router,
         final systemScaler = MediaQuery.textScalerOf(context);
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(
-            // Follows the system font size up to 2x, the bar WCAG sets for
-            // resizable text; the kit's controls grow with their labels.
+            // WCAG's bar for resizable text: up to 2x.
             textScaler: systemScaler.clamp(maxScaleFactor: 2),
             alwaysUse24HourFormat: true,
           ),
@@ -393,7 +371,6 @@ import 'shared/widgets/error_view.dart';$maintenanceImport$moAdaptImport
 import 'config/theme/app_theme.dart';
 
 Future<void> main() async {
-  // Preserve the splash before anything else runs.
   WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 $easyLocalizationInit$firebaseInit$sentryInit
@@ -416,8 +393,6 @@ $easyLocalizationInit$firebaseInit$sentryInit
     return const Scaffold(body: ErrorView());
   };
 
-  // Registers every repository, datasource and service. Firebase is up by
-  // this point, so the locator can hand out its instances.
   await setupInjector();
 $notificationInit$reconnectHook$syncStart
   $runAppCall
@@ -446,8 +421,7 @@ $localizationConfig      debugShowCheckedModeBanner: false,
         final systemScaler = MediaQuery.textScalerOf(context);
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(
-            // Follows the system font size up to 2x, the bar WCAG sets for
-            // resizable text; the kit's controls grow with their labels.
+            // WCAG's bar for resizable text: up to 2x.
             textScaler: systemScaler.clamp(maxScaleFactor: 2),
             alwaysUse24HourFormat: true,
           ),
@@ -489,21 +463,8 @@ abstract interface class ActionState<T> {
 }
 
 /// Shared loading/error handling for AsyncNotifier actions.
-///
-/// ```dart
-/// class MyNotifier extends AsyncNotifier<MyState>
-///     with ActionNotifierMixin<MyState> {
-///   Future<void> doSomething() => runAction((current) async {
-///     await getIt<MyRepository>().doSomething();
-///     return current.copyWith(success: 'Done!');
-///   });
-/// }
-/// ```
 mixin ActionNotifierMixin<S extends ActionState<S>> on AsyncNotifier<S> {
   /// Runs [action] with shared loading/error handling.
-  ///
-  /// [action] receives the pre-action state — build the next state from that,
-  /// not from `state.value`, which carries the loading flag while it runs.
   Future<void> runAction(Future<S> Function(S current) action) async {
     final current = state.value;
     if (current == null) return;
@@ -603,8 +564,6 @@ mixin ActionNotifierMixin<S extends ActionState<S>> on AsyncNotifier<S> {
 
   static const String _riverpodVerify = r'''
 
-  // Signed in, but the address is not verified yet: held on the verify
-  // screen, which moves on by itself once it is.
   final verified = auth.value?.emailVerified ?? true;
   final onVerify = state.matchedLocation == AppRoutes.verifyEmail;
   final signedInHome = verified
@@ -620,7 +579,6 @@ mixin ActionNotifierMixin<S extends ActionState<S>> on AsyncNotifier<S> {
   static const String _authGuard = r'''
 
 
-/// Re-runs [_redirect] whenever the auth state changes.
 class _AuthRefresh extends ChangeNotifier {
   _AuthRefresh(Ref ref) {
     ref.listen(authNotifierProvider, (_, _) => notifyListeners());
@@ -630,10 +588,8 @@ class _AuthRefresh extends ChangeNotifier {
 String? _redirect(Ref ref, GoRouterState state) {
   final auth = ref.read(authNotifierProvider);
   final onSplash = state.matchedLocation == AppRoutes.splash;
-  // Where the user was headed (a deep link), carried through login as `?from=`.
   final from = _fromOf(state);
 
-  // Session restore still running: hold on splash.
   if (auth.isLoading) {
     return onSplash ? null : _withFrom(AppRoutes.splash, state.uri.toString());
   }
@@ -653,13 +609,11 @@ String? _redirect(Ref ref, GoRouterState state) {
   return null;
 }
 
-/// [path], carrying [from] as the place to continue to once it is left.
 String _withFrom(String path, String? from) =>
     from == null || from == AppRoutes.home
     ? path
     : Uri(path: path, queryParameters: {'from': from}).toString();
 
-/// The `from` query, if it is a path inside the app.
 String? _fromOf(GoRouterState state) {
   final from = state.uri.queryParameters['from'];
   if (from == null || !from.startsWith('/') || from.startsWith('//')) {
@@ -689,8 +643,6 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     navigatorKey: rootNavigatorKey,
 $options
-    // Debug builds only: the route log is noise in release, and the
-    // locations it prints can carry path parameters worth not logging.
     debugLogDiagnostics: kDebugMode,
     routes: [
 $authRoutes      GoRoute(
@@ -699,8 +651,7 @@ $authRoutes      GoRoute(
             const Scaffold(body: Center(child: Text('Home — replace me!'))),
       ),
 
-      // `moarch create feature` adds each feature's route above the next
-      // line — keep it.
+      // `moarch create feature` adds each feature's route above the next line — keep it.
       // moarch:routes
 
       // Path parameter — build the location with AppRoutes.featureDetailOf(id).

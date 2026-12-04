@@ -11,27 +11,13 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
 /// Color role of [AppTextButton] — what the action is about, not how it is
-/// drawn. Mirrors [AppButtonVariant]: [primary] is the accent, [secondary]
-/// and [tertiary] are neutral tones (`onSurface`, `onSurfaceVariant`).
-///
-/// [neutral] follows the theme's `onSurface`, for actions that are offered
-/// without being urged: "Skip", "Not now", "Cancel".
+/// drawn.
 enum AppTextButtonVariant { primary, secondary, tertiary, danger, neutral }
 
-/// How the [AppTextButtonVariant] color is applied. Orthogonal to variant and
-/// size — any combination works.
-///
-/// - [plain]: bare colored label, the quietest.
-/// - [underlined]: the inline-link look, for an action inside a sentence —
-///   pair it with `bare: true` to drop the button box around it.
-/// - [tonal]: label on a soft tinted pill, findable at a glance.
+/// How the [AppTextButtonVariant] color is applied.
 enum AppTextButtonType { plain, underlined, tonal }
 
-/// Corner shape of the [AppTextButtonType.tonal] pill. Ignored by the other
-/// two types, which paint no container to shape.
-///
-/// [rounded] and [pill] follow `AppConstants.corners`; [square] is square in
-/// any app.
+/// Corner shape of the [AppTextButtonType.tonal] pill.
 enum AppTextButtonShape { square, rounded, pill }
 
 enum AppTextButtonSize { small, medium, large }
@@ -43,19 +29,7 @@ typedef _TextButtonSizeConfig = ({
   EdgeInsets padding,
 });
 
-/// A text-first action: the label *is* the button. [AppButton]'s quiet
-/// sibling, for the choice that shouldn't compete with the screen's main one.
-///
-/// ```dart
-/// AppTextButton(
-///   label: 'Forgot password?',
-///   variant: AppTextButtonVariant.primary,
-///   type: AppTextButtonType.underlined,
-///   bare: true,
-///   alignment: Alignment.centerRight,
-///   onPressed: () => context.push('/reset'),
-/// )
-/// ```
+/// A text-first action: the label *is* the button.
 class AppTextButton extends StatelessWidget {
   const AppTextButton({
     super.key,
@@ -80,20 +54,19 @@ class AppTextButton extends StatelessWidget {
 
   final String label;
 
-  /// Tap handler. Pass null to render the button in its disabled state.
+  /// Tap handler; null disables the button.
   final VoidCallback? onPressed;
   final AppTextButtonVariant variant;
   final AppTextButtonType type;
 
-  /// Only read by [AppTextButtonType.tonal] — the other types have no
-  /// container to shape.
+  /// Only read by [AppTextButtonType.tonal] — the other types have no container
+  /// to shape.
   final AppTextButtonShape shape;
   final AppTextButtonSize size;
   final IconData? prefixIcon;
   final IconData? suffixIcon;
 
-  /// Replaces the label with a spinner and ignores taps. The button keeps the
-  /// exact width the label gave it, so a row of actions doesn't reflow.
+  /// Replaces the label with a spinner and ignores taps.
   final bool isLoading;
 
   /// Overrides [variant]'s color — the escape hatch for a tint the variant
@@ -104,32 +77,24 @@ class AppTextButton extends StatelessWidget {
   /// something tappable rather than as more text.
   final FontWeight? fontWeight;
 
-  /// Lines the label may wrap onto before it ellipsizes. One by default.
+  /// Lines the label may wrap onto before it ellipsizes.
   final int maxLines;
 
-  /// Stretches the button across its parent. Off by default: a text action
-  /// normally takes only the room its label needs.
+  /// Stretches the button across its parent.
   final bool expand;
 
-  /// Where the label sits. Setting it also gives the button the parent's width
-  /// to align inside of, so `Alignment.centerRight` puts the label on the right
-  /// of the row or column it sits in rather than only inside its own box.
-  /// Defaults to centered.
+  /// Where the label sits.
   final Alignment? alignment;
 
-  /// Drops the 48dp touch target and the padding, for an action that has to
-  /// sit tight against something else. Keep it for already-tappable rows.
+  /// Drops the 48dp touch target and the padding, for an action that has to sit
+  /// tight against something else.
   final bool dense;
 
   /// Drops the button itself — no padding, no minimum size, no ripple, no
-  /// container — leaving the label and its tap handler. What an underlined
-  /// link needs to sit inline with the text around it, where a button's box
-  /// would show. Makes [dense], [shape] and the [AppTextButtonType.tonal] fill
-  /// moot: there is nothing left to pad, shape or paint.
+  /// container — leaving the label and its tap handler.
   final bool bare;
 
-  /// Long-press label. Worth setting when the label is abbreviated by
-  /// [maxLines] on a narrow screen.
+  /// Long-press label.
   final String? tooltip;
 
   static const double _tonalFillOpacity = 0.12;
@@ -166,12 +131,9 @@ class AppTextButton extends StatelessWidget {
           ),
       };
 
-  /// The variant's color and the color that reads on top of it.
   (Color, Color) _colorsOf(ThemeData theme) {
     final override = color;
     if (override != null) {
-      // No colorScheme pair exists for an arbitrary color, so pick whichever
-      // of black/white keeps a tonal fill legible.
       return (
         override,
         override.computeLuminance() > 0.179 ? Colors.black : Colors.white,
@@ -208,8 +170,6 @@ class AppTextButton extends StatelessWidget {
     final (accent, _) = _colorsOf(theme);
     final enabled = onPressed != null && !isLoading;
 
-    // Variant chooses the color; type only decides how that color is applied.
-    // Only the tonal type paints anything behind the label.
     final background = switch (type) {
       AppTextButtonType.tonal => Color.alphaBlend(
           accent.withValues(alpha: _tonalFillOpacity),
@@ -219,7 +179,6 @@ class AppTextButton extends StatelessWidget {
         Colors.transparent,
     };
 
-    // A disabled button stays its variant, just faded — never a generic grey.
     final foreground =
         enabled ? accent : accent.withValues(alpha: _disabledOpacity);
     final resolvedBackground = enabled
@@ -241,9 +200,7 @@ class AppTextButton extends StatelessWidget {
           fontWeight: fontWeight ?? _defaultWeight,
         );
 
-    // The alignment has to reach the row and the label too: a row that always
-    // centers, holding a label that always centers, pins the text to the middle
-    // of a stretched button whatever the button's own alignment says.
+    // The row and the label must align too, or a stretched button pins the text to the middle.
     final resolvedAlignment = alignment ?? Alignment.center;
     final (rowAlignment, textAlign) = switch (resolvedAlignment.x) {
       < 0 => (MainAxisAlignment.start, TextAlign.left),
@@ -259,8 +216,6 @@ class AppTextButton extends StatelessWidget {
           Icon(prefixIcon, size: sizeConfig.iconSize, color: foreground),
           const SizedBox(width: AppConstants.space4),
         ],
-        // Flexible + ellipsis so a label wider than the room it is given
-        // truncates instead of overflowing the row it sits in.
         Flexible(
           child: Text(
             label,
@@ -285,8 +240,6 @@ class AppTextButton extends StatelessWidget {
         : null;
 
     final child = isLoading
-        // Stacked under a transparent copy of the label so the button keeps
-        // the exact width it had, and the row around it doesn't jump.
         ? Stack(
             alignment: resolvedAlignment,
             children: [
@@ -302,15 +255,11 @@ class AppTextButton extends StatelessWidget {
           )
         : content;
 
-    // Nothing around the label: no padding to fake away, no minimum size, no
-    // ripple, no shape — the label is the whole widget, and the tap is on it.
     if (bare) {
       final bareButton = MouseRegion(
         cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
         child: GestureDetector(
-          // Only the label takes the tap. An opaque box would take the whole
-          // width a stretched parent hands down, so a tap far to the side of a
-          // short link would still fire it.
+          // Opaque would take a stretched parent's whole width, so a tap beside a short link fires it.
           behavior: HitTestBehavior.deferToChild,
           onTap: handleTap,
           child: child,
@@ -328,8 +277,6 @@ class AppTextButton extends StatelessWidget {
         disabledForegroundColor: foreground,
         padding: dense ? EdgeInsets.zero : sizeConfig.padding,
         alignment: resolvedAlignment,
-        // A dense button gives up its 48dp target for the layout's sake; every
-        // other one keeps a target a finger can actually land on.
         minimumSize: dense ? Size.zero : Size(0, sizeConfig.minHeight),
         tapTargetSize:
             dense ? MaterialTapTargetSize.shrinkWrap : MaterialTapTargetSize.padded,
@@ -347,15 +294,9 @@ class AppTextButton extends StatelessWidget {
     return _wrap(button);
   }
 
-  /// Gives [button] the width [expand] and [alignment] ask for, then the
-  /// tooltip. Shared by the bare label and the real button.
   Widget _wrap(Widget button) {
     final sized =
         expand ? SizedBox(width: double.infinity, child: button) : button;
-    // A button only as wide as its label has nothing to align inside of, so an
-    // alignment claims the width the parent offers to align against. In an
-    // unbounded parent — a Row, a scrolling Column — Align shrink-wraps, so
-    // this costs nothing where there is no room to move into.
     final aligned = alignment != null && !expand
         ? Align(alignment: alignment!, child: sized)
         : sized;
@@ -375,26 +316,10 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
 /// Color role of one [AppSpan] — the four app roles plus [neutral] for body
-/// text and [muted] for what is said more quietly. Null inherits.
+/// text and [muted] for what is said more quietly.
 enum AppSpanVariant { primary, secondary, tertiary, danger, neutral, muted }
 
 /// One run inside an [AppRichText]: its text, its style, and its tap handler.
-///
-/// Style is layered, each beating the last: the paragraph's base style, then
-/// [variant], then the shorthands, then [color], then [style]. Null inherits,
-/// so a span only states what it changes.
-///
-/// ```dart
-/// AppRichText(
-///   spans: [
-///     const AppSpan('By continuing you agree to our '),
-///     AppSpan.link('Terms', onTap: () => context.push('/terms')),
-///     const AppSpan(' and '),
-///     AppSpan.link('Privacy Policy', onTap: () => context.push('/privacy')),
-///     const AppSpan('.'),
-///   ],
-/// )
-/// ```
 @immutable
 class AppSpan {
   /// A run of plain text, styled by whichever of the arguments you pass.
@@ -434,7 +359,7 @@ class AppSpan {
         child = null;
 
   /// A tappable run: variant-colored and underlined, recognizer and cursor
-  /// handled for you. Pass `underline: false` to color links instead.
+  /// handled for you.
   const AppSpan.link(
     this.text, {
     required this.onTap,
@@ -474,7 +399,6 @@ class AppSpan {
         background = null;
 
   /// Any widget, inline in the paragraph — a chip, an avatar, a countdown.
-  /// The escape hatch for the part that isn't text at all.
   const AppSpan.widget(
     this.child, {
     this.onTap,
@@ -495,7 +419,7 @@ class AppSpan {
   /// A hard line break, for the sentence that has to start on its own line.
   static const AppSpan lineBreak = AppSpan('\n');
 
-  /// The run's text. Null on the icon and widget spans.
+  /// The run's text.
   final String? text;
 
   /// Drawn inline instead of [text], by [AppSpan.icon].
@@ -504,11 +428,11 @@ class AppSpan {
   /// Drawn inline instead of [text], by [AppSpan.widget].
   final Widget? child;
 
-  /// Merged last, over everything else — for what the shorthands don't name
-  /// (a font family, letter spacing, a shadow).
+  /// Merged last, over everything else — for what the shorthands don't name (a
+  /// font family, letter spacing, a shadow).
   final TextStyle? style;
 
-  /// Color role. Null keeps the surrounding text's color.
+  /// Color role.
   final AppSpanVariant? variant;
 
   /// An exact color, beating [variant].
@@ -529,15 +453,10 @@ class AppSpan {
   /// Painted behind the run — the highlight over a search match.
   final Color? background;
 
-  /// Tap handler. [AppRichText] owns the recognizer's whole lifecycle, and a
-  /// tappable span is announced as a link to a screen reader.
+  /// Tap handler; a tappable span is announced as a link.
   final VoidCallback? onTap;
 
   /// Long-press handler — "hold to copy".
-  ///
-  /// A [TextSpan] carries one recognizer, so a run wanting *both* gestures is
-  /// drawn as an inline widget and no longer breaks across lines. Keep those
-  /// spans short.
   final VoidCallback? onLongPress;
 
   /// What a screen reader says instead of [text] — for a run that reads as
@@ -546,10 +465,6 @@ class AppSpan {
 
   bool get _isTappable => onTap != null || onLongPress != null;
 
-  /// The recognizer this run needs, or null when it needs none — because it is
-  /// not tappable, because it is drawn as an inline widget ([AppSpan.icon],
-  /// [AppSpan.widget]), or because it wants both gestures and so is promoted to
-  /// one.
   _SpanGestureKind? get _gestureKind {
     if (text == null) return null;
     if (onTap != null && onLongPress != null) return null;
@@ -562,20 +477,6 @@ class AppSpan {
 
   /// Fills `{name}` placeholders in [pattern] with the spans in [values], and
   /// wraps everything between them in plain spans.
-  ///
-  /// The one way to build a styled sentence that survives translation — the
-  /// translator moves `{terms}` and the link goes with it, where concatenating
-  /// spans by hand pins English word order into the layout. An unknown key is
-  /// left as literal text, so a typo shows up rather than dropping a word.
-  ///
-  /// ```dart
-  /// AppRichText(
-  ///   spans: AppSpan.template(
-  ///     context.l10n.agreeToTerms, // 'By continuing you accept the {terms}.'
-  ///     {'terms': AppSpan.link('Terms', onTap: _openTerms)},
-  ///   ),
-  /// )
-  /// ```
   static List<AppSpan> template(String pattern, Map<String, AppSpan> values) {
     final spans = <AppSpan>[];
     var index = 0;
@@ -594,10 +495,6 @@ class AppSpan {
 
   /// Splits [text] so that every occurrence of [query] is its own emphasized
   /// span — the search result with the typed words picked out of it.
-  ///
-  /// ```dart
-  /// AppRichText(spans: AppSpan.highlight(result.title, query: _query))
-  /// ```
   static List<AppSpan> highlight(
     String text, {
     required String query,
@@ -639,9 +536,6 @@ class AppSpan {
         AppSpanVariant.muted => theme.colorScheme.onSurfaceVariant,
       };
 
-  /// The run's own style, resolved against the paragraph's [base]. `copyWith`
-  /// keeps [base]'s value wherever this span passes null, which is what lets a
-  /// span state only what it changes.
   TextStyle _resolveStyle(TextStyle base, ThemeData theme) {
     final baseSize = base.fontSize ?? AppConstants.fontSize14;
     final scaled = scale == null ? null : baseSize * scale!;
@@ -657,9 +551,6 @@ class AppSpan {
         .merge(style);
   }
 
-  /// Wraps an inline widget in the gestures it asked for. Only the icon and
-  /// widget spans come through here — a text run is tapped through its
-  /// recognizer instead, so that it can still wrap across lines.
   Widget _wrapGestures(Widget content, {required bool haptics}) {
     if (!_isTappable) return content;
     return MouseRegion(
@@ -711,9 +602,7 @@ class AppSpan {
       );
     }
 
-    // A TextSpan holds one recognizer, so a run wanting both a tap and a long
-    // press is drawn as an inline widget — which cannot break across lines.
-    // Baseline-aligned so it still sits on the line of the words around it.
+    // A TextSpan holds one recognizer, so a run with both gestures is an inline widget.
     if (onTap != null && onLongPress != null) {
       return WidgetSpan(
         alignment: PlaceholderAlignment.baseline,
@@ -732,27 +621,10 @@ class AppSpan {
     );
   }
 
-  /// An inline icon reads as part of the sentence at a shade above the text
-  /// size, not at it — glyphs sit inside their em box, icons fill theirs.
   static const double _iconScale = 1.15;
 }
 
 /// A paragraph whose parts are styled, and tapped, one at a time.
-///
-/// It owns the [TextSpan] tree and the gesture recognizers a tappable span
-/// needs — the reason tappable text normally drags a StatefulWidget with it.
-///
-/// ```dart
-/// AppRichText(
-///   style: context.theme.textTheme.bodyLarge,
-///   spans: [
-///     const AppSpan('Signed in as '),
-///     AppSpan.bold(user.email, variant: AppSpanVariant.neutral),
-///     const AppSpan(' · '),
-///     AppSpan.link('Switch account', onTap: _switchAccount),
-///   ],
-/// )
-/// ```
 class AppRichText extends StatefulWidget {
   const AppRichText({
     super.key,
@@ -766,11 +638,10 @@ class AppRichText extends StatefulWidget {
     this.haptics = true,
   });
 
-  /// The runs, in reading order. Each one carries its own style and its own
-  /// tap handler; see [AppSpan].
+  /// The runs, in reading order.
   final List<AppSpan> spans;
 
-  /// The style every span starts from. Defaults to the theme's `bodyMedium`.
+  /// The style every span starts from.
   final TextStyle? style;
 
   final TextAlign textAlign;
@@ -778,13 +649,10 @@ class AppRichText extends StatefulWidget {
   final TextOverflow overflow;
   final bool softWrap;
 
-  /// Lets the text be selected and copied. Tappable spans keep working — the
-  /// paragraph is wrapped in a [SelectionArea] rather than swapped for a
-  /// SelectableText, which would drop the recognizers.
+  /// Lets the text be selected and copied.
   final bool selectable;
 
   /// Buzzes when a span is tapped, the way the rest of the kit's controls do.
-  /// Turn it off for text that is tapped often enough for that to nag.
   final bool haptics;
 
   @override
@@ -792,8 +660,6 @@ class AppRichText extends StatefulWidget {
 }
 
 class _AppRichTextState extends State<AppRichText> {
-  /// One entry per tappable text span, in order. Kept across rebuilds rather
-  /// than rebuilt with the span list — see [_SpanGesture].
   final List<_SpanGesture> _gestures = [];
 
   @override
@@ -805,8 +671,6 @@ class _AppRichTextState extends State<AppRichText> {
     super.dispose();
   }
 
-  /// The gesture at [index], created on first use. A span that changed which
-  /// gesture it wants gets a new recognizer, since the two are different types.
   _SpanGesture _gestureAt(int index, _SpanGestureKind kind) {
     while (_gestures.length <= index) {
       _gestures.add(_SpanGesture(kind));
@@ -817,7 +681,6 @@ class _AppRichTextState extends State<AppRichText> {
     return _gestures[index] = _SpanGesture(kind);
   }
 
-  /// Drops the recognizers left over from a longer span list.
   void _trimGestures(int used) {
     while (_gestures.length > used) {
       _gestures.removeLast().dispose();
@@ -834,9 +697,6 @@ class _AppRichTextState extends State<AppRichText> {
     final children = <InlineSpan>[];
     var gestureIndex = 0;
     for (final span in widget.spans) {
-      // Only text runs are driven by a recognizer. An icon span, a widget span
-      // and a run that wants both gestures are drawn as inline widgets, and
-      // carry their own GestureDetector instead.
       GestureRecognizer? recognizer;
       final kind = span._gestureKind;
       if (kind != null) {
@@ -871,21 +731,8 @@ class _AppRichTextState extends State<AppRichText> {
   }
 }
 
-/// Which recognizer a text run is driven by.
-///
-/// Only these two, plus a double tap, are recognizers a [TextSpan] can carry:
-/// they are the ones `RenderParagraph` knows how to turn into semantics, so a
-/// screen reader announces the run as a link, or as long-pressable. Anything
-/// else is rejected outright in debug.
 enum _SpanGestureKind { tap, longPress }
 
-/// One tappable span's gesture wiring.
-///
-/// The recognizer is built once and only its callback is repointed on rebuild.
-/// Rebuilding the recognizer itself would work until the paragraph rebuilt
-/// mid-press — a form rebuilding on every keystroke, a stream ticking — at
-/// which point the recognizer under the finger would be disposed and the press
-/// swallowed.
 class _SpanGesture {
   _SpanGesture(this.kind) {
     recognizer = switch (kind) {
@@ -932,21 +779,14 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/extensions.dart';
 
 /// Visual weight of an [AppHeading] — how much of the screen the title claims.
-///
-/// - [display]: the screen's own title, hero-sized.
-/// - [large]: a major section that opens a new context.
-/// - [medium]: the everyday heading above a list or a form block.
-/// - [small]: a sub-heading inside a section.
-/// - [label]: the small uppercased eyebrow over a settings group.
 enum AppHeadingSize { display, large, medium, small, label }
 
-/// Color role of an [AppHeading] — the kit's four roles, plus [neutral] for
-/// the default `onSurface` (a heading is structure, not accent) and [muted]
-/// for the group label that should stay in the background.
+/// Color role of an [AppHeading] — the kit's four roles, plus [neutral] for the
+/// default `onSurface` (a heading is structure, not accent) and [muted] for the
+/// group label that should stay in the background.
 enum AppHeadingVariant { primary, secondary, tertiary, danger, neutral, muted }
 
-/// Where the heading sits in the width it is given. Moves the title, the
-/// subtitle and the icon together.
+/// Where the heading sits in the width it is given.
 enum AppHeadingAlign { start, center, end }
 
 typedef _HeadingSizeConfig = ({
@@ -956,21 +796,6 @@ typedef _HeadingSizeConfig = ({
 });
 
 /// The title before a thing — a page, a list, a settings group, a form block.
-///
-/// Typography only, announced as a header to screen readers. For the header
-/// *row* with a "See all" action there is [AppSectionHeader]; for the
-/// screen's chrome, [AppAppBar].
-///
-/// ```dart
-/// AppHeading(title: 'Settings', size: AppHeadingSize.large),
-/// // ...
-/// AppHeading(
-///   title: 'Notifications',
-///   size: AppHeadingSize.label,
-///   variant: AppHeadingVariant.muted,
-/// ),
-/// AppListTile(...),
-/// ```
 class AppHeading extends StatelessWidget {
   const AppHeading({
     super.key,
@@ -992,22 +817,22 @@ class AppHeading extends StatelessWidget {
 
   final String title;
 
-  /// Supporting line under the title. Quiet whatever the [variant] says —
-  /// only [subtitleColor] changes it.
+  /// Supporting line under the title.
   final String? subtitle;
 
   final AppHeadingSize size;
   final AppHeadingVariant variant;
 
-  /// The heading takes the full width it is offered, so [AppHeadingAlign.center]
-  /// and [AppHeadingAlign.end] always have room to act.
+  /// The heading takes the full width it is offered, so
+  /// [AppHeadingAlign.center] and [AppHeadingAlign.end] always have room to
+  /// act.
   final AppHeadingAlign align;
 
   /// Leading icon, sized to the title and painted its color.
   final IconData? icon;
 
-  /// Anything that belongs on the heading's right edge — an [AppIconButton],
-  /// a tag, a count. The title column keeps the rest of the width.
+  /// Anything that belongs on the heading's right edge — an [AppIconButton], a
+  /// tag, a count.
   final Widget? trailing;
 
   /// Overrides [variant]'s color — the escape hatch for a tint the variant
@@ -1020,25 +845,20 @@ class AppHeading extends StatelessWidget {
   /// Overrides [size]'s weight.
   final FontWeight? weight;
 
-  /// Null follows [size]: only [AppHeadingSize.label] capitalizes. Set it to
-  /// force either look at any size — caps bring letter spacing with them.
+  /// Null follows [size]: only [AppHeadingSize.label] capitalizes.
   final bool? uppercase;
 
-  /// Lines the title may take before it ellipsizes. Unlimited by default.
+  /// Lines the title may take before it ellipsizes.
   final int? maxLines;
 
-  /// Draws a hairline rule under the heading — the settings-page way of
-  /// marking where a group starts.
+  /// Draws a hairline rule under the heading — the settings-page way of marking
+  /// where a group starts.
   final bool divider;
 
   final EdgeInsetsGeometry padding;
 
-  /// Uppercase without tracking reads cramped, so caps at any size get at
-  /// least the label size's spacing.
   static const double _capsLetterSpacing = 0.8;
 
-  /// An icon next to text is drawn a shade larger than the glyphs — they sit
-  /// inside their em box while the icon fills its own.
   static const double _iconScale = 1.15;
 
   _HeadingSizeConfig _sizeConfig() => switch (size) {
@@ -1069,8 +889,6 @@ class AppHeading extends StatelessWidget {
           ),
       };
 
-  /// The theme role each size starts from, so the app's font family and any
-  /// theme-level tweaks flow through before the size metrics land on top.
   TextStyle? _baseStyle(TextTheme textTheme) => switch (size) {
         AppHeadingSize.display => textTheme.headlineLarge,
         AppHeadingSize.large => textTheme.headlineMedium,
@@ -1079,7 +897,6 @@ class AppHeading extends StatelessWidget {
         AppHeadingSize.label => textTheme.labelMedium,
       };
 
-  /// The subtitle's role, a step down from [_baseStyle].
   TextStyle? _subtitleStyle(TextTheme textTheme) => switch (size) {
         AppHeadingSize.display || AppHeadingSize.large => textTheme.bodyLarge,
         AppHeadingSize.medium || AppHeadingSize.small => textTheme.bodyMedium,
@@ -1188,8 +1005,6 @@ class AppHeading extends StatelessWidget {
       );
     }
 
-    // Full width so [align] has the room it aligns within — a heading paints
-    // no background, so the claim costs nothing.
     return Semantics(
       header: true,
       child: Padding(

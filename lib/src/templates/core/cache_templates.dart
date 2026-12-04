@@ -73,8 +73,6 @@ abstract final class CacheTemplates {
         ? '''
 
 
-  /// Opens the database encrypted with [DatabaseKey]. The key is read first,
-  /// so the connection waits for it.
   static QueryExecutor _openEncrypted() {
     return LazyDatabase(() async {
       final key = await DatabaseKey.obtain();
@@ -111,8 +109,6 @@ $share            setup: (db) {
         : '';
     final beforeOpen = withSync
         ? r'''
-        // Columns the queue gained after an app first created it. Added in
-        // place on every open, since the queue is never rebuilt.
         beforeOpen: (details) => _addMissingQueueColumns(),
 '''
         : '';
@@ -135,17 +131,13 @@ $share            setup: (db) {
   }'''
         : '';
     final upgrade = keepRecords
-        ? r'''          // Some features keep their records only on this device, with no
-          // API to refetch them from: nothing is dropped here. New tables are
-          // created; a changed one is migrated step by step, keyed on `from`
-          // (`fvm dart run drift_dev make-migrations`, docs/OFFLINE_FIRST.md).
+        ? r'''          // These records exist only on this device: migrate a changed table
+          // (`fvm dart run drift_dev make-migrations`), never drop it.
           for (final table in allTables) {
             if (await _tableExists(table.actualTableName)) continue;
             await m.createTable(table);
           }'''
-        : '''          // The cache and the feature tables are a copy of what the API has:
-          // start them over. A table you add that holds anything the API does
-          // not have needs a real migration: skip it here and migrate it.
+        : '''          // A table holding anything the API does not have needs a real migration: skip it here.
           for (final table in allTables) {$skipQueue
             await m.deleteTable(table.actualTableName);
             await m.createTable(table);
@@ -168,8 +160,8 @@ import 'package:drift_flutter/drift_flutter.dart';
 $tableImports$keyImport
 part 'app_database.g.dart';
 
-/// One row per cached record: its JSON, under the collection the feature
-/// caches it in (see LocalCache).
+/// One row per cached record: its JSON, under the collection the feature caches
+/// it in (see LocalCache).
 @DataClassName('CacheEntry')
 class CacheEntries extends Table {
   TextColumn get collection => text()();
@@ -197,7 +189,7 @@ class AppDatabase extends _\$AppDatabase {
               $open,
         );
 
-  /// Bump after changing a table. `moarch create table` bumps it for you.
+  /// Bump after changing a table.
   @override
   int get schemaVersion => $schemaVersion;
 
@@ -250,16 +242,11 @@ import 'package:path_provider/path_provider.dart';
 
 /// The key the local database is encrypted with: made on the first open and
 /// kept in the Keychain / Android Keystore, never in the app's files.
-///
-/// It does not travel with a backup. A database restored onto a device that
-/// never had its key cannot be read, so [obtain] deletes it and the app starts
-/// over: the cache refills from the API, but writes that were never sent are
-/// lost with it.
 abstract final class DatabaseKey {
   static const _storage = FlutterSecureStorage();
   static const _name = 'app_database_key';
 
-  /// Where the database lives. AppDatabase opens it here.
+  /// Where the database lives.
   static Future<String> databasePath() async {
     final directory = await getApplicationDocumentsDirectory();
     return '${directory.path}/app_cache.sqlite';
@@ -269,7 +256,6 @@ abstract final class DatabaseKey {
   static Future<String> obtain() async {
     final existing = await _storage.read(key: _name);
     if (existing != null) return existing;
-    // No key yet: a database already here was written with another one.
     final path = await databasePath();
     for (final suffix in ['', '-wal', '-shm', '-journal']) {
       final file = File('$path$suffix');
@@ -335,11 +321,6 @@ $_localCacheTail''';
 
   static const String _localCacheBody = r'''
 /// Each feature's records, stored as JSON under the feature's collection name.
-/// A feature's local datasource is the only caller.
-///
-/// [clearAll] runs whenever an account signs out, so the next one does not
-/// see its data. The generated auth repository calls it; anything else that
-/// switches accounts calls it too.
 class LocalCache {
   LocalCache(this._db);
 
@@ -362,8 +343,8 @@ class LocalCache {
     return _query(collection).watch().map((rows) => _decode(rows, fromJson));
   }
 
-  /// Replaces [collection] with [items], in one transaction: a watcher sees
-  /// the old list or the new one, never half of each.
+  /// Replaces [collection] with [items], in one transaction: a watcher sees the
+  /// old list or the new one, never half of each.
   Future<void> replaceAll<T>(
     String collection,
     List<T> items, {
@@ -386,7 +367,6 @@ class LocalCache {
                 cachedAt: now,
               ),
           ],
-          // An id the API sent twice keeps its last copy.
           mode: InsertMode.insertOrReplace,
         );
       });
@@ -473,7 +453,7 @@ class ${cls}LocalDataSource {
 
   final LocalCache _cache;
 
-  /// This feature's key in the cache. Changing it orphans what is stored.
+  /// This feature's key in the cache.
   static const String collection = '$name';
 
   Future<List<${cls}Model>> readAll() {
@@ -541,18 +521,14 @@ $importLines
 
 $exportLines
 
-/// ${cls}Model's table: one column per field, so offline the list can be
-/// filtered, sorted and joined in SQL. Its rows are ${cls}Model itself.
-///
-/// Written by `moarch create table $name` from the model. After changing the
-/// model's fields, run it again: it rewrites this file and bumps
-/// `schemaVersion`, and the upgrade starts the table over from the API.
+/// ${cls}Model's table, from `moarch create table $name`: run it again after
+/// changing the model's fields.
 @UseRowClass(${cls}Model)
 class $table extends Table {
 $columns
 
   /// Where the record was in the list it was saved with, so it reads back in
-  /// the API's order. Not a model field: drift leaves it out of the model.
+  /// the API's order.
   IntColumn get $order => integer()();
 
   @override
@@ -597,7 +573,7 @@ class ${cls}LocalDataSource {
 
   final AppDatabase _db;
 
-  /// This feature's key in the sync queue. Changing it orphans queued writes.
+  /// This feature's key in the sync queue.
   static const String collection = '$name';
 
   \$${table}Table get _table => _db.$getter;
@@ -617,7 +593,6 @@ class ${cls}LocalDataSource {
         batch.insertAll(
           _table,
           [for (final (index, item) in items.indexed) _row(item, index)],
-          // An id the API sent twice keeps its last copy.
           mode: InsertMode.insertOrReplace,
         );
       });
@@ -674,8 +649,6 @@ $values
     final ctor = withSync
         ? '''
   ${cls}Repository(this._remote, this._local, this._sync) {
-    // After a sync touches this collection, the server's list replaces what
-    // was written offline.
     _sync.refreshOnSync(${cls}LocalDataSource.collection, fetchAll);
   }'''
         : '  const ${cls}Repository(this._remote, this._local);';
@@ -685,7 +658,7 @@ $values
 
 
   /// Shown at once under a temporary negative id, sent when the connection
-  /// allows. The refetch after the sync brings the server's id.
+  /// allows.
   Future<void> create(${cls}Model item) async {
     final temporaryId = -DateTime.now().microsecondsSinceEpoch;
     await _local.save(item.copyWith(id: temporaryId));
@@ -720,8 +693,6 @@ $values
     // API's list would hide them until the sync sends them and refetches.
     final keepPending = withSync
         ? '''
-      // Unsent writes show only through the cache: keep it until the sync
-      // has sent them, then refetches.
       if (await _sync.hasPending(${cls}LocalDataSource.collection)) {
         return await _local.readAll();
       }
@@ -739,8 +710,7 @@ $ctor
   final ${cls}RemoteDataSource _remote;
   final ${cls}LocalDataSource _local;$syncField
 
-  /// The API's list, saved to the cache. Offline, the cached list — unless
-  /// there is none yet, when the NetworkException is the honest answer.
+  /// The API's list, saved to the cache.
   Future<List<${cls}Model>> fetchAll() async {
     try {
       final items = await _remote.fetchAll();
@@ -806,9 +776,7 @@ class ${cls}Repository {
     return '''
 
 
-  // Writes are described, not sent: the repository queues them and
-  // SyncService sends them (core/sync/). TODO: match your API's methods and
-  // bodies.
+  // TODO: match your API's methods and bodies.
   SyncRequest create(${cls}Model item) {
     return SyncRequest.post($endpoint, item.toJson()..remove('id'));
   }

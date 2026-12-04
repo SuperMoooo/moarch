@@ -13,19 +13,15 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/widgets.dart';
 
 /// What the app tells analytics: events, who is signed in, which screen.
-///
-/// Screens, notifiers and blocs call this, never the SDK: to change provider,
-/// implement it again and register the new class in `core_module.dart`.
 abstract interface class AnalyticsService {
   /// [name] in snake_case, at most 40 characters; [parameters] values are
   /// strings or numbers.
   Future<void> logEvent(String name, {Map<String, Object>? parameters});
 
-  /// Ties what follows to the account [id], or to nobody when null (sign
-  /// out). An opaque id, never an email or a name.
+  /// Ties what follows to the account [id], or to nobody when null (sign out).
   Future<void> setUser(String? id);
 
-  /// A screen view. [AnalyticsRouteObserver] logs one for every route.
+  /// A screen view.
   Future<void> logScreen(String name);
 }
 
@@ -50,11 +46,8 @@ class FirebaseAnalyticsService implements AnalyticsService {
   }
 }
 
-/// Logs a screen view each time a page is shown: pushed, replaced, or
-/// uncovered by a pop. Dialogs and sheets are not pages and are not logged.
-///
-/// GoRouter names a page after its route's `name`, else its path pattern
-/// (`/orders/:id`), so no id ends up in a screen name.
+/// Logs a screen view each time a page is shown: pushed, replaced, or uncovered
+/// by a pop.
 class AnalyticsRouteObserver extends NavigatorObserver {
   AnalyticsRouteObserver(this._analytics);
 

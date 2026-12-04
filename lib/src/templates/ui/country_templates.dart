@@ -28,30 +28,6 @@ enum AppCountryDisplay {
 }
 
 /// Picks one of the 238 countries in [AppCountries].
-///
-/// Two ways in. As a field, validating like the rest of the family:
-///
-/// ```dart
-/// AppCountryPicker(
-///   label: 'Country',
-///   selectedIso: _iso,
-///   required: true,
-///   onChanged: (country) => setState(() => _iso = country.iso),
-/// )
-/// ```
-///
-/// Or as a sheet on its own, for a country picked from somewhere that is not
-/// a form — a filter, a settings row, the prefix of a phone field:
-///
-/// ```dart
-/// final country = await AppCountryPicker.show(context, selectedIso: _iso);
-/// ```
-///
-/// [show] is the single place the country sheet is configured — the flag
-/// leading each row, the calling code trailing it, and the ranked search that
-/// makes `PT` find Portugal rather than the first country whose name happens
-/// to contain those letters. `AppPhoneInput` opens this same sheet for its
-/// prefix, so the two can never drift apart.
 class AppCountryPicker extends StatelessWidget {
   const AppCountryPicker({
     super.key,
@@ -80,50 +56,46 @@ class AppCountryPicker extends StatelessWidget {
   });
 
   /// Called with the whole country, not just its code — the caller usually
-  /// wants the dial code or the flag as well, and looking it back up by ISO
-  /// to get them is work this already did. Only a [readOnly] field may leave it
-  /// out — one whose sheet never opens has nothing to report.
+  /// wants the dial code or the flag as well, and looking it back up by ISO to
+  /// get them is work this already did.
   final ValueChanged<AppCountry>? onChanged;
 
   final String label;
 
-  /// The current selection, by ISO 3166-1 alpha-2. Unknown or null shows
-  /// [hint].
+  /// The current selection, by ISO 3166-1 alpha-2.
   final String? selectedIso;
 
   final String hint;
   final AppCountryDisplay display;
 
   /// Narrows the list — the countries you ship to, the ones you have numbers
-  /// for. Null offers all of [AppCountries.all].
+  /// for.
   final List<AppCountry>? countries;
 
   final bool enabled;
 
   /// Shows the country at full strength but refuses to reopen the sheet — see
-  /// [ReadOnlyGate]. For a country settled elsewhere and only shown here.
+  /// [ReadOnlyGate].
   final bool readOnly;
 
   /// Marks the label and, unless [validator] replaces the rule, rejects an
   /// empty selection when the form validates.
   final bool required;
 
-  /// Replaces the built-in rule. Receives the selected ISO code, or null.
+  /// Replaces the built-in rule.
   final String? Function(String? iso)? validator;
 
   final AutovalidateMode? autovalidateMode;
 
-  /// Shows `+351` at the end of each row in the sheet. Off for a plain
-  /// country list where the calling code is noise.
+  /// Shows `+351` at the end of each row in the sheet.
   final bool showDialCodeInSheet;
 
-  /// Heading over the sheet. Defaults to [label].
+  /// Heading over the sheet.
   final String? pickerTitle;
 
   final String searchHint;
 
-  /// Offers a clear button once something is selected. Without it the field
-  /// cannot be emptied again.
+  /// Offers a clear button once something is selected.
   final VoidCallback? onCleared;
 
   final Widget? prefixIcon;
@@ -142,8 +114,6 @@ class AppCountryPicker extends StatelessWidget {
 
   /// Opens the country sheet and resolves to the pick, or null if it was
   /// dismissed.
-  ///
-  /// The one configuration of the sheet, shared with `AppPhoneInput`.
   static Future<AppCountry?> show(
     BuildContext context, {
     String? selectedIso,
@@ -165,8 +135,6 @@ class AppCountryPicker extends StatelessWidget {
         country.flag,
         style: const TextStyle(fontSize: _flagSize),
       ),
-      // Ranked, so two letters find the country whose code they are rather
-      // than the first country whose name happens to contain them.
       filter: (countries, query) => AppCountries.search(query, within: countries),
       selectedId: selectedIso,
       variant: variant,
@@ -174,13 +142,6 @@ class AppCountryPicker extends StatelessWidget {
   }
 
   /// The rule applied when no [validator] is given.
-  ///
-  /// Exposed so a custom [validator] can layer onto it rather than replace
-  /// it:
-  ///
-  ///   validator: (iso) =>
-  ///       AppCountryPicker.validate(iso, required: true) ??
-  ///       (_blocked.contains(iso) ? 'We do not ship there yet' : null),
   static String? validate(String? iso, {bool required = false}) {
     if (required && (iso == null || iso.isEmpty)) {
       return AppInputStyle.config.requiredMessage;
@@ -241,9 +202,7 @@ class AppCountryPicker extends StatelessWidget {
         enabled: enabled,
         autovalidateMode:
             autovalidateMode ?? AppInputStyle.config.autovalidateMode,
-        // Judged on [selectedIso] rather than on the value this FormField
-        // happens to hold: the caller owns the selection, so its answer is
-        // the true one even before a rebuild has reached here.
+        // Judged on [selectedIso]: the caller owns the selection, even before a rebuild reaches here.
         validator: (_) {
           final rule = validator;
           return rule != null
@@ -253,8 +212,7 @@ class AppCountryPicker extends StatelessWidget {
         builder: (state) => ReadOnlyGate(
           readOnly: readOnly,
           child: MergeSemantics(
-            // An InkWell announces nothing on its own; without this a screen
-            // reader reads out the country and never says it can be opened.
+            // An InkWell announces nothing on its own.
             child: Semantics(
               button: true,
               enabled: enabled,
@@ -282,8 +240,6 @@ class AppCountryPicker extends StatelessWidget {
                       type: type,
                     ),
                   ),
-                  // Drives the hint and the floating label the way an empty
-                  // text field would.
                   isEmpty: country == null,
                   child: country == null
                       ? null
@@ -307,8 +263,6 @@ class AppCountryPicker extends StatelessWidget {
     );
   }
 
-  /// The chevron, or a clear button when there is something to clear and
-  /// somewhere to report it. A disabled field shows neither action.
   Widget _trailing(FormFieldState<String> state, AppCountry? country) {
     final clear = onCleared;
     if (clear == null || country == null || !enabled) {

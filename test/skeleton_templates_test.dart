@@ -31,12 +31,12 @@ void main() {
       );
     });
 
-    test('says how BoneMock sizes the bones', () {
+    test('fakes its text with BoneMock', () {
       expect(
         output,
         contains("import 'package:skeletonizer/skeletonizer.dart';"),
       );
-      expect(output, contains('`BoneMock.name`'));
+      expect(output, contains('`BoneMock`'));
       expect(output, contains('BoneMock.words(4)'));
     });
 

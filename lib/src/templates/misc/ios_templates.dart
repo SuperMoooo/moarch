@@ -95,17 +95,13 @@ files_to_add = ['GoogleService-Info.plist']
 target_group = project.main_group.find_subpath('Runner', false)
 
 files_to_add.each do |file_name|
-  # 1. Safe Clean up
   target.resources_build_phase.files.each do |build_file|
-    # Only check path if file_ref and path are present
     if build_file.file_ref && build_file.file_ref.path && build_file.file_ref.path.end_with?(file_name)
       target.resources_build_phase.remove_build_file(build_file)
       puts "Removed existing reference to #{file_name}"
     end
   end
 
-  # 2. Add fresh reference
-  # We check if the file exists on disk first to avoid adding a missing reference
   if File.exist?("ios/Runner/#{file_name}")
     file_ref = target_group.new_file(file_name)
     target.add_resources([file_ref])

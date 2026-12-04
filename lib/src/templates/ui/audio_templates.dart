@@ -15,12 +15,10 @@ import '../../../core/constants/app_constants.dart';
 /// Where an [AppAudioPlayer] reads its audio from — one type for the three
 /// things `just_audio` loads differently.
 class AppAudioSource {
-  /// A remote file, streamed. Progressive download — the player reports
-  /// buffered progress under the playhead.
+  /// A remote file, streamed.
   const AppAudioSource.url(this.path) : _kind = _AppAudioKind.url;
 
-  /// A file in the app bundle, e.g. `assets/audio/intro.mp3`. Remember the
-  /// `assets:` entry in pubspec.yaml.
+  /// A file in the app bundle, e.g. `assets/audio/intro.mp3`.
   const AppAudioSource.asset(this.path) : _kind = _AppAudioKind.asset;
 
   /// A file on the device, by absolute path — a recording, a download.
@@ -40,42 +38,14 @@ class AppAudioSource {
 enum _AppAudioKind { url, asset, file }
 
 /// How much of the player is drawn.
-///
-/// - [full]: artwork and titles above, progress, then a centered transport row
-///   — a screen's main player.
-/// - [compact]: one row — play/pause, progress, remaining. Drops into a list
-///   tile or a chat bubble.
 enum AppAudioPlayerStyle { full, compact }
 
 /// What repeats when the clip ends.
 enum AppAudioRepeat { off, one }
 
-/// An audio player built on
-/// [just_audio](https://pub.dev/packages/just_audio), configured rather than
-/// wired: it owns the `AudioPlayer`, loads the source, and disposes both.
-///
-/// ```dart
-/// AppAudioPlayer(
-///   source: const AppAudioSource.url('https://example.com/episode.mp3'),
-///   title: 'Episode 12',
-///   subtitle: 'The one about Flutter',
-/// )
-/// ```
-///
-/// Every part is switchable, so the same widget is a voice-note bubble:
-///
-/// ```dart
-/// AppAudioPlayer(
-///   source: AppAudioSource.file(recording.path),
-///   style: AppAudioPlayerStyle.compact,
-///   showSkip: false,       // a 6-second voice note has nothing to skip
-///   showSpeed: false,
-///   showTimes: true,
-/// )
-/// ```
-///
-/// It plays audio and nothing else. Lock-screen controls and audio-session
-/// handling are `just_audio_background`'s job.
+/// An audio player built on [just_audio](https://pub.dev/packages/just_audio),
+/// configured rather than wired: it owns the `AudioPlayer`, loads the source,
+/// and disposes both.
 class AppAudioPlayer extends StatefulWidget {
   const AppAudioPlayer({
     super.key,
@@ -108,71 +78,60 @@ class AppAudioPlayer extends StatefulWidget {
   final String? title;
   final String? subtitle;
 
-  /// Drawn beside the titles in [AppAudioPlayerStyle.full] — an `AppImage`,
-  /// an `AppAvatar`, an icon. Sized by whatever you pass.
+  /// Drawn beside the titles in [AppAudioPlayerStyle.full] — an `AppImage`, an
+  /// `AppAvatar`, an icon.
   final Widget? artwork;
 
   final AppAudioPlayerStyle style;
 
-  /// The transport row. Off leaves a progress bar that still scrubs — a
-  /// waveform-style read-only clip with a draggable playhead.
+  /// The transport row.
   final bool showControls;
 
   /// The two skip buttons either side of play/pause.
   final bool showSkip;
 
-  /// How far the back and forward buttons jump. Podcasts conventionally go
-  /// back further than they go forward, which is why these differ by default;
-  /// set them equal for a symmetric transport.
+  /// How far the back and forward buttons jump.
   final Duration skipBackward;
   final Duration skipForward;
 
   /// The progress bar.
   final bool showProgress;
 
-  /// Whether dragging the progress bar seeks. Off makes it a read-only
-  /// indicator that still shows position.
+  /// Whether dragging the progress bar seeks.
   final bool allowScrub;
 
   /// The `0:12 / 3:40` line under the bar.
   final bool showTimes;
 
-  /// Shows time left (`-3:28`) rather than total on the right. Position on
-  /// the left is unaffected.
+  /// Shows time left (`-3:28`) rather than total on the right.
   final bool showRemaining;
 
-  /// The speed button. Off is right for a voice note; on for anything long.
+  /// The speed button.
   final bool showSpeed;
 
   /// What the speed button cycles through, in order.
   final List<double> speeds;
 
-  /// Where the cycle starts. Need not be in [speeds] — the button moves to
-  /// the next value above it.
+  /// Where the cycle starts.
   final double initialSpeed;
 
   final AppAudioRepeat repeat;
 
-  /// Starts as soon as the source is loaded. Consider whether the screen has
-  /// earned that before turning it on.
+  /// Starts as soon as the source is loaded.
   final bool autoPlay;
 
   /// Called once each time playback reaches the end.
   final VoidCallback? onCompleted;
 
-  /// Called when the source fails to load or play. Without it the widget
-  /// shows its own inline error line.
+  /// Called when the source fails to load or play.
   final void Function(Object error)? onError;
 
-  /// Colors the playhead, the buffered track and the transport. Null follows
-  /// [AppInputConfig.defaults], like the rest of the kit.
+  /// Colors the playhead, the buffered track and the transport.
   final AppInputVariant? variant;
 
   final EdgeInsetsGeometry padding;
 
-  /// `1:05`, or `1:02:03` once there is an hour to show. Exposed because a
-  /// screen showing its own duration next to a player should format it the
-  /// same way.
+  /// `1:05`, or `1:02:03` once there is an hour to show.
   static String formatDuration(Duration duration) {
     final total = duration.isNegative ? Duration.zero : duration;
     final hours = total.inHours;
@@ -199,14 +158,8 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
 
   final AudioPlayer _player = AudioPlayer();
 
-  /// Held rather than streamed: the slider needs a maximum on every frame,
-  /// and nesting a second StreamBuilder for it would rebuild the whole
-  /// transport on each position tick.
   Duration _duration = Duration.zero;
 
-  /// Where the thumb is while a drag is in flight. Position keeps arriving
-  /// from the player during a scrub, and letting it win would drag the thumb
-  /// back out from under the finger.
   double? _scrubbing;
 
   double _speed = 1;
@@ -214,9 +167,6 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
 
   StreamSubscription<PlayerState>? _stateSubscription;
 
-  /// `completed` is a state the player *stays* in, not an event, so it
-  /// arrives on every rebuild until something seeks away from the end.
-  /// Without this latch [AppAudioPlayer.onCompleted] fires repeatedly.
   bool _reportedCompletion = false;
 
   @override
@@ -271,11 +221,9 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
         _AppAudioKind.file => await _player.setFilePath(widget.source.path),
       };
 
-      // The widget can be gone by the time a remote source resolves.
       if (!mounted) return;
       setState(() => _duration = duration ?? Duration.zero);
-      // `play()` completes when playback *finishes*, not when it starts, so
-      // awaiting it here would hold `_load` open for the length of the clip.
+      // `play()` completes when playback finishes, not when it starts.
       if (widget.autoPlay) unawaited(_player.play());
     } catch (error) {
       if (!mounted) return;
@@ -293,8 +241,6 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
   void _togglePlay(PlayerState state) {
     HapticFeedback.selectionClick();
     if (state.processingState == ProcessingState.completed) {
-      // A finished clip resumes from the start rather than sitting at the end
-      // doing nothing, which is what a second tap on play otherwise does.
       _player.seek(Duration.zero);
       _player.play();
       return;
@@ -362,8 +308,6 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
     );
   }
 
-  // ── Layouts ────────────────────────────────────────────────────────────────
-
   Widget _buildFull(BuildContext context, ThemeData theme, Color accent) {
     final heading = widget.title;
     final note = widget.subtitle;
@@ -409,8 +353,7 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
           ),
           const SizedBox(height: AppConstants.space12),
         ],
-        // Playback runs left to right in every locale (Material's rule for
-        // media), so the bar, the times and the transport never mirror.
+        // Playback runs left to right in every locale (Material's rule for media).
         Directionality(
           textDirection: TextDirection.ltr,
           child: Column(
@@ -431,7 +374,6 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
   }
 
   Widget _buildCompact(BuildContext context, ThemeData theme, Color accent) {
-    // Left to right in every locale, as in the full layout.
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Row(
@@ -459,8 +401,6 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
     );
   }
 
-  // ── Pieces ─────────────────────────────────────────────────────────────────
-
   Widget _progress(Color accent) {
     return StreamBuilder<Duration>(
       stream: _player.positionStream,
@@ -468,8 +408,6 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
         final maxMs = _duration.inMilliseconds.toDouble();
         final positionMs = (snapshot.data ?? Duration.zero).inMilliseconds
             .toDouble();
-        // Before the duration is known there is nothing to be a fraction of,
-        // so the bar sits at zero rather than jumping when it arrives.
         final value = _scrubbing ?? (maxMs <= 0 ? 0.0 : positionMs);
 
         return SliderTheme(
@@ -477,8 +415,6 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
             trackHeight: _trackHeight,
             activeTrackColor: accent,
             inactiveTrackColor: accent.withValues(alpha: _trackOpacity),
-            // The buffered position rides in the secondary track, which is
-            // what it is for.
             secondaryActiveTrackColor: accent.withValues(
               alpha: _bufferedOpacity,
             ),
@@ -595,15 +531,10 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
           color: accent,
           shape: const CircleBorder(),
           clipBehavior: Clip.antiAlias,
-          // The glyph flips between two actions, so the name has to flip with
-          // it — the skip and speed buttons beside this one name themselves
-          // the same way.
           child: Semantics(
             button: true,
             label: state.playing ? 'Pause' : 'Play',
             child: InkWell(
-              // Waiting is not disabled: a buffering clip is still pausable,
-              // and greying the only control out mid-stall reads as broken.
               onTap: () => _togglePlay(state),
               child: SizedBox.square(
                 dimension: dimension,
@@ -657,11 +588,7 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // Forward is the same arrow mirrored, so the pair matches.
               forward ? Transform.flip(flipX: true, child: arrow) : arrow,
-              // The number rides inside the arrow's ring, so one glyph serves
-              // any skip amount. The ring sits a little below the glyph's
-              // center, and the number shrinks to fit it at any text size.
               Padding(
                 padding: const EdgeInsets.only(top: iconSize / 12),
                 child: SizedBox.square(

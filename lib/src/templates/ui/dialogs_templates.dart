@@ -39,7 +39,6 @@ class AppDialogs implements IAppDialogs {
     return await showGeneralDialog<T>(
       context: context,
       barrierDismissible: dismissible,
-      // Null takes the theme's scrim, at the half strength dialogs use.
       barrierColor:
           barrierColor ??
           Theme.of(context).colorScheme.scrim.withValues(alpha: 0.5),
@@ -76,9 +75,7 @@ import '../buttons/app_button.dart';
 import '../icons/app_leading_icon.dart';
 import 'app_dialogs.dart';
 
-/// A confirm/cancel dialog built from [AppButton] and [AppLeadingIcon]. Pass
-/// it to [IAppDialogs.showAppDialog], or use [AppConfirmDialog.show] to do
-/// both in one call.
+/// A confirm/cancel dialog built from [AppButton] and [AppLeadingIcon].
 class AppConfirmDialog extends StatelessWidget {
   const AppConfirmDialog({
     super.key,
@@ -101,7 +98,7 @@ class AppConfirmDialog extends StatelessWidget {
   final String cancelLabel;
 
   /// Shows the dialog through [dialogs] and resolves to whether the user
-  /// confirmed. Dismissing without a choice resolves to `false`.
+  /// confirmed.
   static Future<bool> show(
     IAppDialogs dialogs, {
     required String title,
@@ -167,8 +164,6 @@ class AppConfirmDialog extends StatelessWidget {
               children: [
                 Expanded(
                   child: AppButton(
-                    // Neutral whatever the variant: the way out must not look
-                    // like the action it backs out of.
                     variant: AppButtonVariant.secondary,
                     type: AppButtonType.ghost,
                     label: cancelLabel,

@@ -19,7 +19,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'auth_tokens_model.freezed.dart';
 part 'auth_tokens_model.g.dart';
 
-/// The token pair as the API sends it. Keys are snake_case (`build.yaml`).
+/// The token pair as the API sends it.
 @freezed
 abstract class AuthTokensModel with _$AuthTokensModel {
   const factory AuthTokensModel({
@@ -40,8 +40,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'user_model.freezed.dart';
 part 'user_model.g.dart';
 
-/// The signed-in user, as `GET /auth/me` returns it. Keys are snake_case
-/// (`build.yaml`); add the fields your API sends.
+/// The signed-in user, as `GET /auth/me` returns it.
 @freezed
 abstract class UserModel with _$UserModel {
   const factory UserModel({
@@ -49,15 +48,14 @@ abstract class UserModel with _$UserModel {
     required String email,
     String? name,
 
-    /// The API's `email_verified`. True when it sends none, so an API without
-    /// email verification never holds anyone on the verify screen.
+    /// The API's `email_verified`.
     @Default(true) bool emailVerified,
   }) = _UserModel;
 
   factory UserModel.fromJson(Map<String, dynamic> json) =>
       _$UserModelFromJson(json);
 
-  /// A blank user, e.g. for test stubs. Keep it in step with the fields.
+  /// A blank user, e.g. for test stubs.
   factory UserModel.empty() => const UserModel(id: '', email: '');
 }
 ''';
@@ -95,11 +93,8 @@ abstract class UserModel with _$UserModel {
     final saveDeviceToken = withPushNotifications
         ? '''
 
-  /// Registers this device's push token against the signed-in user — the
-  /// access token on the request is what says who that is.
-  ///
-  /// Adapt the endpoint and the payload: most backends also want the platform,
-  /// a device id or the app version so they can clean up stale tokens.
+  /// Registers this device's push token against the signed-in user — the access
+  /// token on the request is what says who that is.
   Future<void> saveDeviceToken({required String token}) {
     return safeApiCall<void>(
       apiCall: () async {
@@ -125,9 +120,7 @@ class AuthRemoteDataSource {
 
   final Dio _dio;
 
-  // The paths live in ApiConstants, which is also where dio_client.dart reads
-  // the three that go out without an Authorization header. Payload keys are
-  // snake_case, like the models' — adjust them to your API contract.
+  // Payload keys are snake_case, like the models': adjust them to your API contract.
 
   Future<AuthTokensModel> login({
     required String email,
@@ -167,7 +160,6 @@ class AuthRemoteDataSource {
           data: {'refresh_token': refreshToken},
         );
         final data = response.data as Map<String, dynamic>;
-        // Without a rotated refresh token, keep the current one.
         return AuthTokensModel(
           accessToken: data['access_token'] as String,
           refreshToken: data['refresh_token'] as String? ?? refreshToken,
@@ -189,7 +181,6 @@ class AuthRemoteDataSource {
   Future<void> logout({required String refreshToken}) {
     return safeApiCall<void>(
       apiCall: () async {
-        // Lets the backend revoke the refresh token; local cleanup happens anyway.
         await _dio.post<dynamic>(
           ApiConstants.authLogout,
           data: {'refresh_token': refreshToken},
@@ -206,8 +197,7 @@ class AuthRemoteDataSource {
     );
   }
 
-  /// Asks the API to email [email] a reset code. It should answer the same
-  /// whether or not the address has an account, so it cannot be probed.
+  /// Asks the API to email [email] a reset code.
   Future<void> requestPasswordReset({required String email}) {
     return safeApiCall<void>(
       apiCall: () async {
@@ -248,23 +238,15 @@ $google$apple$saveDeviceToken}
 
   static const String _appleWebOptions = r"""
 
-/// Android and the web have no native Apple sheet: they sign in through
-/// Apple's website, which needs a Services ID and a redirect URL your backend
-/// serves (docs/AUTH.md). Null on iOS and macOS, where the native sheet is
-/// used.
+/// Apple's web sign-in for Android and the web (docs/AUTH.md); null on iOS
+/// and macOS.
 const WebAuthenticationOptions? kAppleWebAuthentication = null;
 """;
 
   static const String _googleOptions = r'''
 
-/// The OAuth client ids Google sign-in uses, from Google Cloud console →
-/// APIs & Services → Credentials.
-///
-/// [kGoogleServerClientId] is the **web** client id: Google issues the ID
-/// token for it, and your API must list it among the client ids it accepts
-/// (moarch-py: `GOOGLE_CLIENT_IDS`). [kGoogleIosClientId] is the iOS client
-/// id, also `GIDClientID` in Info.plist; Android needs none, it is matched by
-/// package name and signing certificate.
+/// The OAuth client ids Google sign-in uses, from Google Cloud console → APIs &
+/// Services → Credentials.
 const String? kGoogleServerClientId = null;
 
 /// See [kGoogleServerClientId].
@@ -277,9 +259,6 @@ const String? kGoogleIosClientId = null;
   static bool _googleReady = false;
 
   /// The Google sheet, then its ID token traded for a session.
-  ///
-  /// Your API verifies the token against Google's public keys and checks it
-  /// was issued to one of your client ids (see [kGoogleServerClientId]).
   Future<AuthTokensModel> signInWithGoogle() async {
     final google = GoogleSignIn.instance;
     if (!_googleReady) {
@@ -290,8 +269,7 @@ const String? kGoogleIosClientId = null;
       _googleReady = true;
     }
 
-    // google_sign_in has no interactive call on the web: render its own
-    // button there (see the package's web documentation) instead.
+    // google_sign_in has no interactive call on the web: render its own button there.
     if (!google.supportsAuthenticate()) {
       throw AppException.fromError(
         'Google sign-in needs the platform button on this target',
@@ -332,10 +310,6 @@ const String? kGoogleIosClientId = null;
   static const String _appleSignIn = r"""
 
   /// The Apple sheet, then its identity token traded for a session.
-  ///
-  /// Your API verifies the token against Apple's public keys
-  /// (https://appleid.apple.com/auth/keys). Apple sends the name on the first
-  /// sign-in only, so it travels with that request.
   Future<AuthTokensModel> signInWithApple() async {
     final AuthorizationCredentialAppleID credential;
     try {
@@ -393,8 +367,6 @@ const String? kGoogleIosClientId = null;
         ? '''
 
   /// Sign in with Google: the Google sheet, then a session like a login.
-  ///
-  /// Throws a `CancelledException` when the user dismisses the sheet.
   Future<UserModel> signInWithGoogle() async {
     final tokens = await _remote.signInWithGoogle();
     return _startSession(tokens);
@@ -404,9 +376,6 @@ const String? kGoogleIosClientId = null;
         ? '''
 
   /// Sign in with Apple: the Apple sheet, then a session like a login.
-  ///
-  /// Throws a `CancelledException` when the user dismisses the sheet —
-  /// nothing failed, so there is nothing to report.
   Future<UserModel> signInWithApple() async {
     final tokens = await _remote.signInWithApple();
     return _startSession(tokens);
@@ -437,7 +406,6 @@ const String? kGoogleIosClientId = null;
     final clearCacheOnStart = withLocalCache
         ? '''
 
-    // Whoever was signed in before, their cached data goes.
     await _cache.clearAll();'''
         : '';
 
@@ -455,16 +423,13 @@ const String? kGoogleIosClientId = null;
         ? '''
 
   /// Reads this device's push token and sends it to the backend, so it can
-  /// target the signed-in user. Safe to call repeatedly — the token only
-  /// changes when the install does.
+  /// target the signed-in user.
   Future<void> syncDeviceToken() async {
     final deviceToken = await _push.getDeviceToken();
     if (deviceToken == null) return;
     try {
       await _remote.saveDeviceToken(token: deviceToken);
     } on AppException catch (e) {
-      // Best effort: the session is valid either way, this device just goes
-      // without push until the next login or app start.
       appLogger.w('Device token not registered', error: e);
     }
   }
@@ -485,14 +450,12 @@ class AuthRepository {
   final AuthRemoteDataSource _remote;
   final TokenStorage _tokens;$pushField$cacheField
 
-  /// True when a session can be restored: a refresh token is stored and a
-  /// new access token could be obtained from it. Called by the auth bloc
-  /// when AuthStarted is dispatched at app start.
+  /// True when a session can be restored: a refresh token is stored and a new
+  /// access token could be obtained from it.
   Future<bool> isLoggedIn() async {
     final refreshToken = await _tokens.refreshToken;
     if (refreshToken == null) return false;
     try {
-      // Session restore: trade the stored refresh token for fresh tokens.
       await refresh();
       return true;
     } on NetworkException {
@@ -505,8 +468,8 @@ class AuthRepository {
     }
   }
 
-  /// Authenticates, saves the access and refresh tokens in secure storage,
-  /// and returns the signed-in user from `GET /auth/me`.
+  /// Authenticates, saves the access and refresh tokens in secure storage, and
+  /// returns the signed-in user from `GET /auth/me`.
   Future<UserModel> login({
     required String email,
     required String password,
@@ -528,8 +491,6 @@ class AuthRepository {
   /// The signed-in user, as `GET /auth/me` returns it.
   Future<UserModel> me() => _remote.me();
 
-  /// Saves [tokens], then fetches their user. A failed `GET /auth/me` undoes
-  /// the save.
   Future<UserModel> _startSession(AuthTokensModel tokens) async {$clearCacheOnStart
     await _tokens.saveSession(
       accessToken: tokens.accessToken,
@@ -543,8 +504,6 @@ class AuthRepository {
     }
   }
 
-  /// The refresh in flight, shared by concurrent 401s so the refresh token is
-  /// spent once.
   Future<void>? _refreshing;
 
   /// Exchanges the stored refresh token for a new access token.
@@ -571,7 +530,6 @@ class AuthRepository {
         await _remote.logout(refreshToken: refreshToken);
       }
     } on AppException catch (e) {
-      // Logout must always succeed locally, even if revocation fails.
       appLogger.w('Remote logout failed', error: e);
     } finally {
       await _tokens.clearSession();$clearCache
@@ -584,19 +542,17 @@ class AuthRepository {
     await _tokens.clearSession();$clearCacheOnDelete
   }
 $google$apple
-  /// Emails [email] a reset code. No session involved.
+  /// Emails [email] a reset code.
   Future<void> requestPasswordReset({required String email}) =>
       _remote.requestPasswordReset(email: email);
 
-  /// Sets [newPassword] with the emailed [code]. The user then signs in
-  /// with it.
+  /// Sets [newPassword] with the emailed [code].
   Future<void> resetPassword({
     required String code,
     required String newPassword,
   }) => _remote.resetPassword(code: code, newPassword: newPassword);
 
-  /// Sends the verification email again. Reload the user afterwards to see
-  /// whether the address has been verified.
+  /// Sends the verification email again.
   Future<void> resendVerificationEmail() => _remote.resendVerificationEmail();
 $syncDeviceToken}
 ''';
@@ -619,8 +575,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../data/models/user_model.dart';
 
-/// Whether the app has a session. The router holds on splash while
-/// [AuthInitial].
+/// Whether the app has a session.
 sealed class AuthState extends Equatable {
   const AuthState();
 
@@ -628,7 +583,7 @@ sealed class AuthState extends Equatable {
   List<Object?> get props => const [];
 }
 
-/// Session restore is still running. Nothing has been decided yet.
+/// Session restore is still running.
 final class AuthInitial extends AuthState {
   const AuthInitial();
 }
@@ -642,12 +597,10 @@ final class AuthLoading extends AuthState {
 final class AuthAuthenticated extends AuthState {
   const AuthAuthenticated({this.user});
 
-  /// The user from `GET /auth/me`. Null after an offline start, until
-  /// `AuthUserReloadRequested` succeeds.
+  /// The user from `GET /auth/me`.
   final UserModel? user;
 
-  /// Whether the address is verified. The router holds the user on the
-  /// verify screen until it is; reload the user to see the change.
+  /// Whether the address is verified.
   bool get emailVerified => {{email_verified}};
 
   @override
@@ -659,8 +612,7 @@ final class AuthUnauthenticated extends AuthState {
   const AuthUnauthenticated();
 }
 
-/// An attempt failed. A non-null [session] means the user is still signed in
-/// (a refused delete or reload); null means signed out.
+/// An attempt failed.
 final class AuthFailure extends AuthState {
   /// Each failure gets its own [id], so a repeated error is still emitted.
   AuthFailure(this.message, {this.session}) : id = ++_seq;
@@ -677,7 +629,7 @@ final class AuthFailure extends AuthState {
   /// The still-signed-in user, if there is one.
   UserModel? get user => session?.user;
 
-  /// Whether the session outlived the failure. Read by the router redirect.
+  /// Whether the session outlived the failure.
   bool get authenticated => session != null;
 
   @override
@@ -722,7 +674,7 @@ sealed class AuthEvent extends Equatable {
   List<Object?> get props => const [];
 }
 
-/// App start: restore the session. Dispatched by main.dart only.
+/// App start: restore the session.
 final class AuthStarted extends AuthEvent {
   const AuthStarted();
 }
@@ -761,7 +713,7 @@ final class AuthAccountDeleted extends AuthEvent {
   const AuthAccountDeleted();
 }
 
-/// Email [email] a reset code. Signed out; the screen confirms the send.
+/// Email [email] a reset code.
 final class AuthPasswordResetRequested extends AuthEvent {
   const AuthPasswordResetRequested({required this.email});
 
@@ -966,7 +918,7 @@ class RegisterView extends StatelessWidget {
       final user = await _repo.signInWithGoogle();${withPushNotifications ? '\n      unawaited(_repo.syncDeviceToken());' : ''}
       emit(AuthAuthenticated(user: user));
     } on CancelledException {
-      // Dismissing the Google sheet is not a failure worth showing.
+      // Dismissing the Google sheet is not a failure.
       emit(current);
     } on AppException catch (e) {
       emit(AuthFailure(e.message));
@@ -989,7 +941,7 @@ class RegisterView extends StatelessWidget {
       final user = await _repo.signInWithApple();${withPushNotifications ? '\n      unawaited(_repo.syncDeviceToken());' : ''}
       emit(AuthAuthenticated(user: user));
     } on CancelledException {
-      // Dismissing the Apple sheet is not a failure worth showing.
+      // Dismissing the Apple sheet is not a failure.
       emit(current);
     } on AppException catch (e) {
       emit(AuthFailure(e.message));
@@ -999,15 +951,13 @@ class RegisterView extends StatelessWidget {
     final syncOnRestore = withPushNotifications
         ? '''
 
-    // Opened on a session that was already signed in — the FCM token can have
-    // changed since (reinstall, restore, token rotation), so register it again.
+    // The FCM token can change across a reinstall, a restore or a rotation.
     unawaited(_repo.syncDeviceToken());
 '''
         : '';
 
     final syncAfterAuth = withPushNotifications
-        ? '\n      // Not awaited: registering the device must not hold up the UI.'
-              '\n      unawaited(_repo.syncDeviceToken());'
+        ? '\n      unawaited(_repo.syncDeviceToken());'
         : '';
 
     return '''
@@ -1022,7 +972,7 @@ import '../../data/repositories/auth_repository.dart';
 import 'auth_event.dart';
 import 'auth_state.dart';
 
-/// The session, as the whole app sees it. A singleton, unlike feature blocs.
+/// The session, as the whole app sees it.
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   AuthBloc(this._repo) : super(const AuthInitial()) {
     on<AuthStarted>(_onStarted);
@@ -1039,8 +989,6 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthRepository _repo;
 
   Future<void> _onStarted(AuthStarted event, Emitter<AuthState> emit) async {
-    // App start: restore the session. The router holds on splash until this
-    // leaves AuthInitial.
     try {
       final loggedIn = await _repo.isLoggedIn();
       if (!loggedIn) {
@@ -1048,8 +996,6 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         return;
       }
 $syncOnRestore
-      // The session survived (e.g. an offline start): the user stays null until
-      // AuthUserReloadRequested fills it in.
       UserModel? user;
       try {
         user = await _repo.me();
@@ -1058,7 +1004,6 @@ $syncOnRestore
       }
       emit(AuthAuthenticated(user: user));
     } on AppException catch (_) {
-      // A failed restore just means signed out.
       emit(const AuthUnauthenticated());
     }
   }
@@ -1075,7 +1020,6 @@ $syncOnRestore
       );$syncAfterAuth
       emit(AuthAuthenticated(user: user));
     } on AppException catch (e) {
-      // Still signed out, now with a reason the login screen can show.
       emit(AuthFailure(e.message));
     }
   }
@@ -1103,7 +1047,6 @@ $syncOnRestore
     final current = state;
     if (current is! AuthAuthenticated) return;
 
-    // No AuthLoading, for the reason given in _onDeleteAccount.
     try {
       emit(AuthAuthenticated(user: await _repo.me()));
     } on AppException catch (e) {
@@ -1115,7 +1058,6 @@ $syncOnRestore
     AuthLogoutRequested event,
     Emitter<AuthState> emit,
   ) async {
-    // Logout always succeeds locally, so there is no failure branch to draw.
     await _repo.logout();
     emit(const AuthUnauthenticated());
   }
@@ -1127,8 +1069,7 @@ $syncOnRestore
     final current = state;
     if (current is! AuthAuthenticated) return;
 
-    // No AuthLoading here: the router would read it as signed out. A failure
-    // carries the session, so the redirect keeps the user in.
+    // No AuthLoading: the router would read it as signed out.
     try {
       await _repo.deleteAccount();
       emit(const AuthUnauthenticated());
@@ -1136,10 +1077,6 @@ $syncOnRestore
       emit(AuthFailure(e.message, session: current));
     }
   }$appleHandler$googleHandler
-
-  // The three below do not change the session, so only a failure is a state;
-  // the screen confirms the send itself. A failure carries the session it
-  // found, so a signed-in user stays signed in.
 
   Future<void> _onPasswordReset(
     AuthPasswordResetRequested event,

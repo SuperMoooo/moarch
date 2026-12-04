@@ -98,9 +98,8 @@ void main() {
       }
     });
 
-    test('documents the 60-30-10 split and the pairs to check', () {
+    test('names the pairs to check', () {
       final light = CoreTemplates.appConstants();
-      expect(light, contains('60-30-10'));
       expect(light, contains('onPrimary on primary'));
     });
 

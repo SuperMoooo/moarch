@@ -113,8 +113,8 @@ abstract final class SkillsTemplates {
       'make-readable',
       'Make code in this moarch project easier to read without changing what '
           'it does: names that say what a variable, function or class is, '
-          'functions that do one thing, and comments that explain why '
-          'wherever the logic is not obvious. Use when asked to clean up, '
+          'functions that do one thing, and comments cut to the few facts '
+          'the code cannot carry. Use when asked to clean up, '
           'clarify, rename, document or comment code, or when code is hard '
           'to follow.',
     ),
@@ -405,25 +405,33 @@ only for a loop index (`i`) or a short lambda (`(e) => e.id`).
 
 ## 3. Comments
 
-Code says **what** happens. A comment says **why**, or what the code cannot
-show. Add one wherever a reader would stop and wonder:
+Aim for almost none: a comment is a claim nothing checks, and it drifts while
+the code moves on. Take each comment you touch through the first move that
+fits:
 
-| Comment here | Example |
+1. **Restates the code or narrates history** (`// loop over orders`,
+   `// now uses the cache`) → delete it.
+2. **Explains what the code does** → make the code say it (a name, a
+   widget, a constant), then delete it. A business rule becomes a named
+   function plus a test: `canShipAlone(order)`, not `// under 10 € ships
+   with another order`.
+3. **Explains a design** → move it to `docs/` if the docs lack it, then
+   delete it.
+4. **Vouches for the code** (`best approach`, `do not change`) → delete it;
+   when a real constraint stands behind it, write the test that fails when it
+   breaks.
+5. **Keep** one line only for what a reader would otherwise break:
+
+| Kept | Example |
 |---|---|
-| A business rule | `// Orders under 10 € ship only with another order.` |
-| An order that matters | `// Save before navigating: the next screen reads the cache.` |
-| Async and timing | `// mounted check: the user may have left during the request.` |
-| A workaround | `// The API sends "null" as a string (ticket #123).` |
-| A platform quirk | `// iOS ignores this below 15; Android needs the permission first.` |
-| A regex, a formula, a bit of math | `// Matches PT postcodes: 4 digits, dash, 3 digits.` |
-| A non-obvious choice | `// A Set, so a double tap cannot add the item twice.` |
+| A workaround for an outside bug | `// The API sends "null" as a string (ticket #123).` |
+| A platform or library quirk | `// iOS ignores this below 15.` |
+| A regex's format | `// PT postcode: 4 digits, a dash, 3 digits.` |
 
-- **Doc comments (`///`)** on every public class and public method you
-  touch: one sentence saying what it is for, then anything a caller must
-  know (what it throws, what null means, what it costs).
-- A `// TODO:` says what and why: `// TODO: page this once orders exceed 100.`
-- Never a comment that repeats the code (`i++; // add one to i`), and never
-  one that is no longer true — fix or delete it.
+- **Doc comments (`///`)**: one line on every public class and method,
+  saying what it is for or what a caller must know (what it throws, what
+  null means).
+- A `// TODO:` carries a ticket or a condition: `// TODO(#123): page past 100 orders.`
 
 ## 4. Report
 
@@ -431,7 +439,8 @@ Finish with:
 
 1. The renames, as `old → new`, with one line on why for any that is not
    obvious.
-2. What you split, moved or commented, by `path:line`.
+2. What you split or moved, and the comments you deleted, moved to docs or
+   kept, by `path:line`.
 3. Anything you left alone on purpose, and why (a public API, a generated
    file, a name the backend dictates).
 

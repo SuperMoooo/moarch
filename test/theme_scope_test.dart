@@ -120,10 +120,11 @@ void main() {
           ..._referenced(WidgetCatalog.sourceFor(spec, everything)),
       };
 
-      // radius4 is read by borderRadius4 inside the class, unprefixed, and
-      // the private corner scale only by the radii.
+      // radius4 and corners are read inside the class, unprefixed, and the
+      // private corner scale only by the radii.
       final unused = _declared(CoreTemplates.appConstants()).difference(used)
         ..remove('radius4')
+        ..remove('corners')
         ..remove('_cornerScale');
       expect(unused, isEmpty, reason: 'unused constants: $unused');
     });

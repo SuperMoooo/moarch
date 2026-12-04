@@ -12,11 +12,6 @@ import '../../../core/utils/extensions.dart';
 
 /// Where one [AppTimelineEntry] stands in the sequence — which is what its node
 /// is drawn from.
-///
-/// - [done]: behind us. A filled node.
-/// - [current]: where the thing is now. A ringed node, drawing the eye.
-/// - [pending]: still to come. A hollow, dimmed node.
-/// - [failed]: went wrong here. Error-colored, whatever the variant.
 enum AppTimelineStatus { done, current, pending, failed }
 
 /// One event on an [AppTimeline].
@@ -34,8 +29,7 @@ class AppTimelineEntry {
   final String title;
   final String? subtitle;
 
-  /// Shown under the subtitle, dimmed — "2 hours ago", "14:32", a date. Already
-  /// formatted: the timeline does not decide how an app writes its times.
+  /// Shown under the subtitle, dimmed — "2 hours ago", "14:32", a date.
   final String? timestamp;
 
   final AppTimelineStatus status;
@@ -49,23 +43,6 @@ class AppTimelineEntry {
 
 /// A vertical sequence of events, each on a node joined to the next by a line —
 /// an order's progress, an audit trail, a delivery status.
-///
-/// ```dart
-/// AppTimeline(
-///   entries: [
-///     AppTimelineEntry(title: 'Ordered', timestamp: 'Mon 09:12'),
-///     AppTimelineEntry(title: 'Shipped', timestamp: 'Tue 11:40'),
-///     AppTimelineEntry(
-///       title: 'Out for delivery',
-///       status: AppTimelineStatus.current,
-///     ),
-///     AppTimelineEntry(title: 'Delivered', status: AppTimelineStatus.pending),
-///   ],
-/// )
-/// ```
-///
-/// It sizes to its content, so it needs no height. For a list long enough to
-/// need lazy rows, [entryBuilder] gives you one row for a `ListView.builder`.
 class AppTimeline extends StatelessWidget {
   const AppTimeline({
     super.key,
@@ -80,23 +57,12 @@ class AppTimeline extends StatelessWidget {
   /// Null follows [AppInputConfig.defaults].
   final AppInputVariant? variant;
 
-  /// Diameter of a node. The connector's width and the gap to the text follow
-  /// it, so one number scales the rail.
+  /// Diameter of a node.
   final double nodeSize;
 
   final EdgeInsetsGeometry? padding;
 
   /// One row, for a caller building its own lazy list:
-  ///
-  /// ```dart
-  /// ListView.builder(
-  ///   itemCount: entries.length,
-  ///   itemBuilder: (context, i) => AppTimeline.entryBuilder(
-  ///     entries[i],
-  ///     isLast: i == entries.length - 1,
-  ///   ),
-  /// )
-  /// ```
   static Widget entryBuilder(
     AppTimelineEntry entry, {
     required bool isLast,
@@ -117,8 +83,6 @@ class AppTimeline extends StatelessWidget {
         for (var i = 0; i < entries.length; i++)
           _TimelineRow(
             entry: entries[i],
-            // The last node has nothing to join, and a line running off the
-            // bottom of a finished sequence reads as a missing step.
             isLast: i == entries.length - 1,
             variant: variant,
             nodeSize: nodeSize,
@@ -143,9 +107,6 @@ class _TimelineRow extends StatelessWidget {
   final double nodeSize;
   final AppInputVariant? variant;
 
-  /// The node's color: the variant for everything that has happened or is
-  /// happening, the theme's error for a step that failed, and a faded variant
-  /// for one that has not been reached.
   Color _colorOf(BuildContext context) {
     final accent = AppInputStyle.accentOf(context, variant);
     return switch (entry.status) {
@@ -164,9 +125,7 @@ class _TimelineRow extends StatelessWidget {
 
     return IntrinsicHeight(
       child: Row(
-        // Stretch is what lets the connector fill the row: without it the rail
-        // column is only as tall as its dot, and the line never reaches the
-        // next node.
+        // Without stretch the rail is only as tall as its dot, and the line never reaches the next node.
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
@@ -195,8 +154,7 @@ class _TimelineRow extends StatelessWidget {
               ),
               child: entry.onTap == null
                   ? content
-                  // The role has to be said out loud: an InkWell ripples but
-                  // announces nothing, so the entry would read as plain text.
+                  // An InkWell ripples but announces nothing.
                   : Semantics(
                       button: true,
                       child: InkWell(
@@ -221,8 +179,6 @@ class _TimelineRow extends StatelessWidget {
     final icon = entry.icon;
 
     return Container(
-      // Centers the dot on the first line of the title rather than on the row,
-      // which is what makes a two-line entry still look joined up.
       margin: const EdgeInsets.only(top: AppConstants.space4),
       width: nodeSize,
       height: nodeSize,
@@ -240,8 +196,6 @@ class _TimelineRow extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Icon(
                 icon,
-                // A filled node can be any color, so the glyph takes
-                // whichever of black / white reads on it.
                 color: hollow
                     ? color
                     : color.computeLuminance() > 0.179
@@ -294,8 +248,7 @@ class _TimelineRow extends StatelessWidget {
             ],
           ),
         ),
-        // An empty box rather than a null-aware element: this file has to
-        // compile in a project whose pubspec still asks for an older Dart.
+        // Not a null-aware element: this must compile on an older Dart.
         trailing ?? const SizedBox.shrink(),
       ],
     );
@@ -314,17 +267,6 @@ import '../../../core/constants/app_constants.dart';
 
 /// A swipeable row of pages with dots underneath — a product gallery, an
 /// onboarding sequence, a set of promo cards.
-///
-/// ```dart
-/// AppCarousel(
-///   aspectRatio: 16 / 9,
-///   autoPlay: const Duration(seconds: 5),
-///   children: [for (final url in photos) AppImage(url: url)],
-/// )
-/// ```
-///
-/// [autoPlay] advances on a timer and stops for good on the first user swipe.
-/// It never starts when the platform asks to reduce motion.
 class AppCarousel extends StatefulWidget {
   const AppCarousel({
     super.key,
@@ -359,8 +301,7 @@ class AppCarousel extends StatefulWidget {
 
   final bool showIndicator;
 
-  /// Whether the dots sit over the last of the page or under it. Over reads
-  /// better on photos, under on cards and text.
+  /// Whether the dots sit over the last of the page or under it.
   final bool indicatorInside;
 
   final ValueChanged<int>? onPageChanged;
@@ -386,8 +327,6 @@ class _AppCarouselState extends State<AppCarousel> {
   Timer? _timer;
   int _page = 0;
 
-  /// Set once the user swipes, and never unset: an auto-advance that resumes
-  /// after a moment is the version people complain about.
   bool _userTookOver = false;
 
   @override
@@ -399,9 +338,7 @@ class _AppCarouselState extends State<AppCarousel> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // MediaQuery is not readable in initState, and "reduce motion" can change
-    // while the app is open — so the timer is decided here, where a change in
-    // the setting reaches it.
+    // MediaQuery is not readable in initState, and "reduce motion" can change while the app is open.
     _syncTimer();
   }
 
@@ -429,8 +366,6 @@ class _AppCarouselState extends State<AppCarousel> {
   void _advance() {
     if (!_controller.hasClients) return;
     final next = _page + 1;
-    // Wrapping by animating all the way back reads as the sequence restarting,
-    // which is what it is — a jump would look like a glitch.
     if (next >= widget.children.length) {
       _controller.animateToPage(
         0,
@@ -467,7 +402,6 @@ class _AppCarouselState extends State<AppCarousel> {
   @override
   Widget build(BuildContext context) {
     final pages = NotificationListener<ScrollStartNotification>(
-      // A drag is the user taking the wheel; a programmatic animation is not.
       onNotification: (notification) {
         if (notification.dragDetails != null) _onUserScroll();
         return false;
@@ -539,8 +473,6 @@ class AppCarouselDots extends StatelessWidget {
           AnimatedContainer(
             duration: AppConstants.duration200,
             height: AppConstants.space8,
-            // The current page's dot stretches instead of only changing color,
-            // so the position reads at a glance and in a screenshot.
             width: i == index ? AppConstants.space24 : AppConstants.space8,
             decoration: BoxDecoration(
               color: i == index

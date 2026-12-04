@@ -23,13 +23,12 @@ import 'package:bloc/bloc.dart';
 
 import '../errors/app_exception.dart';
 
-/// Where a screen's load is. Shared by every screen so `AppStatusView` can
-/// draw it; a phase one screen alone has (submitting…) is a field on its state.
+/// Where a screen's load is.
 enum AppStatus {
   /// Nothing asked for yet.
   initial,
 
-  /// A first load is in flight. A refresh over shown data stays on [success].
+  /// A first load is in flight.
   loading,
 
   /// The screen has what it needs.
@@ -58,27 +57,8 @@ abstract interface class StatusState<S> {
 }
 
 /// Shared loading/error handling for bloc event handlers.
-///
-/// ```dart
-/// class MyBloc extends Bloc<MyEvent, MyState>
-///     with ActionBlocMixin<MyEvent, MyState> {
-///   Future<void> _onSaved(MySaved event, Emitter<MyState> emit) =>
-///       runAction(emit, (current) async {
-///         await _repo.save(event.item);
-///         return current.copyWith(successMessage: 'Saved');
-///       });
-/// }
-/// ```
 mixin ActionBlocMixin<E, S extends StatusState<S>> on Bloc<E, S> {
   /// Runs [action], which gets the current state and returns the next one.
-  ///
-  /// - Nothing on screen yet: emits [AppStatus.loading] first, and a failure
-  ///   lands on [AppStatus.failure]. A first load returns `status: success`.
-  /// - Data on screen: no loading is emitted, and a failure stays on
-  ///   [AppStatus.success] with only `errorMessage` set (a toast).
-  ///
-  /// Errors that are not an [AppException] show a generic message and go to
-  /// [addError].
   Future<void> runAction(
     Emitter<S> emit,
     Future<S> Function(S current) action,
@@ -112,26 +92,8 @@ import './empty_view.dart';
 import './error_view.dart';
 import '../../core/utils/app_status.dart';
 
-/// Draws a screen's [AppStatus] as a skeleton, a failure, an empty state or
-/// the body.
-///
-/// ```dart
-/// AppStatusView(
-///   status: state.status,
-///   message: state.errorMessage,
-///   onRetry: () => context.read<HomeBloc>().add(const HomeStarted()),
-///   isEmpty: state.items.isEmpty,
-///   onRefresh: () {
-///     context.read<HomeBloc>().add(const HomeStarted());
-///     return context.read<HomeBloc>().stream.first;
-///   },
-///   skeleton: (context) => const HomeSkeleton(),
-///   builder: (context) => _body(context, state),
-/// )
-/// ```
-///
-/// A refresh should stay on [AppStatus.success], or the body flickers to the
-/// skeleton.
+/// Draws a screen's [AppStatus] as a skeleton, a failure, an empty state or the
+/// body.
 class AppStatusView extends StatelessWidget {
   /// Creates the shell around a screen's [builder].
   const AppStatusView({
@@ -151,34 +113,33 @@ class AppStatusView extends StatelessWidget {
     this.onRetry,
   });
 
-  /// Which screen to draw. Usually `state.status`.
+  /// Which screen to draw.
   final AppStatus status;
 
   /// The body, drawn on [AppStatus.success].
   final WidgetBuilder builder;
 
-  /// Shimmered while the first load runs. Null shows a spinner.
+  /// Shimmered while the first load runs.
   final WidgetBuilder? skeleton;
 
   /// Whether a loaded screen has nothing to draw, e.g. `state.items.isEmpty`.
   final bool isEmpty;
 
-  /// Copy for the empty state. Null keeps [EmptyView]'s own wording.
+  /// Copy for the empty state.
   final String? emptyTitle;
   final String? emptyMessage;
   final IconData? emptyIcon;
   final String? emptyActionLabel;
   final VoidCallback? onEmptyAction;
 
-  /// Lets the empty state be pulled to reload. Usually re-dispatches the load
-  /// event and returns `bloc.stream.first`, so the spinner waits for it.
+  /// Lets the empty state be pulled to reload.
   final RefreshCallback? onRefresh;
 
-  /// Copy for the failed state. [message] is the state's `errorMessage`.
+  /// Copy for the failed state.
   final String? errorTitle;
   final String? message;
 
-  /// Shows a retry button on failure. Usually re-dispatches the load event.
+  /// Shows a retry button on failure.
   final VoidCallback? onRetry;
 
   @override

@@ -29,14 +29,8 @@ class SkeletonTemplates {
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 $modelImport
-/// The $cls screen while its first load runs.
-///
-/// The view passes it to `skeleton:`, which wraps it in a Skeletonizer. That
-/// shimmers the widgets it is given, so draw real widgets over fake data.
-/// `BoneMock` hands out fake strings sized like real ones (a text's length
-/// sets its bone's width): `BoneMock.name`, `BoneMock.title`,
-/// `BoneMock.words(3)`, `BoneMock.email`, `BoneMock.date`, `BoneMock.phone`,
-/// `BoneMock.paragraph`.
+/// The $cls screen while its first load runs: real widgets over `BoneMock`
+/// text.
 class ${cls}Skeleton extends StatelessWidget {
   const ${cls}Skeleton({super.key});
 

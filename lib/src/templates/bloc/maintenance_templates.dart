@@ -56,19 +56,11 @@ class MaintenanceTemplates {
   static const _status = r'''
 
 /// What the backend says about availability.
-///
-/// The wording lives on the backend on purpose: whoever turns the app off can
-/// say why, and change their mind, without waiting for a release. The copy in
-/// [MaintenanceView] is only what shows when they send none.
-///
-/// ```json
-/// { "active": true, "title": "Back at 14:00", "message": "Upgrading the database." }
-/// ```
 @immutable
 class MaintenanceStatus {
   const MaintenanceStatus({required this.isActive, this.title, this.message});
 
-  /// The app is available. Also what an unreadable flag resolves to.
+  /// The app is available.
   const MaintenanceStatus.up() : isActive = false, title = null, message = null;
 
   /// Reads the flag, failing open: anything unparseable is `active: false`, and
@@ -80,7 +72,6 @@ class MaintenanceStatus {
         message: _text(map['message']),
       );
 
-  /// The value as copy, or null if it is missing, not a string, or blank.
   static String? _text(Object? value) {
     if (value is! String) return null;
     final trimmed = value.trim();
@@ -100,26 +91,6 @@ class MaintenanceStatus {
 
   static const _firestoreCubit = r'''
 /// Watches the one `config/maintenance` document.
-///
-/// A live listener, so flipping the flag empties every open app within a
-/// second — no restart, no polling, one document read per change per device.
-///
-/// The rule for it has to allow **unauthenticated** reads:
-///
-/// ```
-/// match /config/maintenance {
-///   allow read: if true;
-///   allow write: if false;   // console or admin SDK only
-/// }
-/// ```
-///
-/// A rule requiring sign-in would hide the flag from signed-out users, who are
-/// exactly the ones you cannot afford to let through during an outage — and
-/// the denial fails open.
-///
-/// A Cubit, not a Bloc: it holds one flag and has no events. It lives beside
-/// the gate that owns it rather than in a `maintenance_cubit.dart` of its
-/// own — which is the naming rule waived below.
 // ignore: prefer_file_naming_conventions
 class MaintenanceCubit extends Cubit<MaintenanceStatus> {
   MaintenanceCubit(this._firestore) : super(const MaintenanceStatus.up()) {
@@ -136,8 +107,7 @@ class MaintenanceCubit extends Cubit<MaintenanceStatus> {
               : MaintenanceStatus.fromMap(data),
         );
       },
-      // Rules denied, offline, no such collection — every one of them leaves
-      // the app running. See [MaintenanceGate] on why this fails open.
+      // Fails open: see [MaintenanceGate].
       onError: (Object _) => emit(const MaintenanceStatus.up()),
     );
   }
@@ -146,8 +116,7 @@ class MaintenanceCubit extends Cubit<MaintenanceStatus> {
   late final StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>
       _subscription;
 
-  /// Re-reads the flag. A no-op on a live listener — it is already current —
-  /// and here so the retry button has something to call in every variant.
+  /// Re-reads the flag.
   Future<void> refresh() async {}
 
   @override
@@ -162,14 +131,10 @@ MaintenanceCubit _createMaintenanceCubit() =>
 ''';
 
   static const _dioCubit = r'''
-/// How often the flag is re-read while the app stays in the foreground.
 const _pollInterval = Duration(minutes: 5);
 
 /// Polls the availability endpoint, and again when the app returns to the
 /// foreground.
-///
-/// The endpoint must work **without a token**: add
-/// `ApiConstants.configMaintenance` to `_kPublicEndpoints` in `dio_client.dart`.
 // ignore: prefer_file_naming_conventions
 class MaintenanceCubit extends Cubit<MaintenanceStatus> {
   MaintenanceCubit(this._dio) : super(const MaintenanceStatus.up()) {
@@ -213,21 +178,7 @@ MaintenanceCubit _createMaintenanceCubit() => MaintenanceCubit(getIt<Dio>());
 ''';
 
   static const _stubCubit = r'''
-/// Where the flag comes from. Point this at whatever your backend already has
-/// — a config endpoint, a document, Remote Config — and the rest of the file
-/// needs no changes.
-///
-/// Emit on more than launch: the gate is meant to close on an app that is
-/// already running. Subscribe to a stream in the constructor, or poll on a
-/// `Timer.periodic` and on `AppLifecycleListener(onResume:)` — and cancel
-/// whichever you use in `close()`.
-///
-/// Whatever you put here, make it readable **without a token**: a signed-out
-/// user still has to be told the app is down.
-///
-/// A Cubit, not a Bloc: it holds one flag and has no events. It lives beside
-/// the gate that owns it rather than in a `maintenance_cubit.dart` of its
-/// own — which is the naming rule waived below.
+/// Where the flag comes from.
 // ignore: prefer_file_naming_conventions
 class MaintenanceCubit extends Cubit<MaintenanceStatus> {
   MaintenanceCubit() : super(const MaintenanceStatus.up());
@@ -243,26 +194,6 @@ MaintenanceCubit _createMaintenanceCubit() => MaintenanceCubit();
 
   static const _gate = r'''
 /// Replaces the whole app while the backend reports maintenance.
-///
-/// Mount it in `MaterialApp.builder`, not inside a route — `builder` wraps the
-/// Navigator, so the gate sits above every screen the router can reach,
-/// including anything pushed after the flag flips:
-///
-/// ```dart
-/// MaterialApp.router(
-///   builder: (context, child) => MaintenanceGate(child: child!),
-///   routerConfig: appRouter,
-/// )
-/// ```
-///
-/// It creates its own [MaintenanceCubit] and closes it with itself, so
-/// nothing has to be registered for the gate to work.
-///
-/// **It fails open.** While the first status is in flight, and if it cannot be
-/// read at all — offline, endpoint down, rules denied — the app runs normally.
-/// A fault in the check must not be able to lock out every user at once. The
-/// trade-off is the other direction: a backend that is completely unreachable
-/// shows your usual error states rather than this screen.
 class MaintenanceGate extends StatelessWidget {
   /// Wraps [child], which is the app.
   const MaintenanceGate({required this.child, super.key});
@@ -276,10 +207,8 @@ class MaintenanceGate extends StatelessWidget {
       create: (_) => _createMaintenanceCubit(),
       child: BlocBuilder<MaintenanceCubit, MaintenanceStatus>(
         builder: (context, status) {
-          // Starts at `up` and leaves it only on a flag it read (fail open).
           if (!status.isActive) return child;
 
-          // Replaces the Navigator, so nothing underneath can be reached.
           return MaintenanceView(status: status);
         },
       ),
@@ -287,7 +216,7 @@ class MaintenanceGate extends StatelessWidget {
   }
 }
 
-/// The screen shown in place of the app. Restyle it here.
+/// The screen shown in place of the app.
 class MaintenanceView extends StatelessWidget {
   /// Renders [status] full-screen.
   const MaintenanceView({required this.status, super.key});
@@ -306,7 +235,6 @@ class MaintenanceView extends StatelessWidget {
               status.message ??
               'The app is unavailable for a moment while we finish some work. '
                   'Please try again shortly.',
-          // Re-reads the flag.
           onRetry: () => context.read<MaintenanceCubit>().refresh(),
         ),
       ),

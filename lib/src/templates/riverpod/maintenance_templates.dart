@@ -47,19 +47,11 @@ class MaintenanceTemplates {
   static const _status = r'''
 
 /// What the backend says about availability.
-///
-/// The wording lives on the backend on purpose: whoever turns the app off can
-/// say why, and change their mind, without waiting for a release. The copy in
-/// [MaintenanceView] is only what shows when they send none.
-///
-/// ```json
-/// { "active": true, "title": "Back at 14:00", "message": "Upgrading the database." }
-/// ```
 @immutable
 class MaintenanceStatus {
   const MaintenanceStatus({required this.isActive, this.title, this.message});
 
-  /// The app is available. Also what an unreadable flag resolves to.
+  /// The app is available.
   const MaintenanceStatus.up() : isActive = false, title = null, message = null;
 
   /// Reads the flag, failing open: anything unparseable is `active: false`, and
@@ -71,7 +63,6 @@ class MaintenanceStatus {
         message: _text(map['message']),
       );
 
-  /// The value as copy, or null if it is missing, not a string, or blank.
   static String? _text(Object? value) {
     if (value is! String) return null;
     final trimmed = value.trim();
@@ -91,25 +82,6 @@ class MaintenanceStatus {
 
   static const _firestoreProvider = r'''
 /// Watches the one `config/maintenance` document.
-///
-/// A live listener, so flipping the flag empties every open app within a
-/// second — no restart, no polling, one document read per change per device.
-///
-/// The rule for it has to allow **unauthenticated** reads:
-///
-/// ```
-/// match /config/maintenance {
-///   allow read: if true;
-///   allow write: if false;   // console or admin SDK only
-/// }
-/// ```
-///
-/// A rule requiring sign-in would hide the flag from signed-out users, who are
-/// exactly the ones you cannot afford to let through during an outage — and
-/// the denial fails open.
-/// A Riverpod provider over a get_it dependency: the status is state, so it
-/// belongs to Riverpod, and Firestore is a dependency, so it comes out of the
-/// locator.
 final maintenanceStatusProvider = StreamProvider<MaintenanceStatus>((ref) {
   return getIt<FirebaseFirestore>()
       .collection('config')
@@ -124,14 +96,10 @@ final maintenanceStatusProvider = StreamProvider<MaintenanceStatus>((ref) {
 ''';
 
   static const _dioProvider = r'''
-/// How often the flag is re-read while the app stays in the foreground.
 const _pollInterval = Duration(minutes: 5);
 
 /// Polls the availability endpoint, and again when the app returns to the
 /// foreground.
-///
-/// The endpoint must work **without a token**: add
-/// `ApiConstants.configMaintenance` to `_kPublicEndpoints` in `dio_client.dart`.
 final maintenanceStatusProvider = StreamProvider<MaintenanceStatus>((ref) {
   final dio = getIt<Dio>();
   final controller = StreamController<MaintenanceStatus>();
@@ -154,8 +122,6 @@ final maintenanceStatusProvider = StreamProvider<MaintenanceStatus>((ref) {
   return controller.stream;
 });
 
-/// Never throws. A status that cannot be read is reported as "up" — see
-/// [MaintenanceGate] on why this fails open.
 Future<MaintenanceStatus> _fetchStatus(Dio dio) async {
   try {
     final response = await dio.get<Map<String, dynamic>>(
@@ -171,17 +137,7 @@ Future<MaintenanceStatus> _fetchStatus(Dio dio) async {
 ''';
 
   static const _stubProvider = r'''
-/// Where the flag comes from. Point this at whatever your backend already has
-/// — a config endpoint, a document, Remote Config — and the rest of the file
-/// needs no changes.
-///
-/// It is a `Stream` rather than a `Future` on purpose: the gate is meant to
-/// close on an app that is already running, not only at launch. If your source
-/// can only be polled, emit on a `Timer.periodic` and on
-/// `AppLifecycleListener(onResume:)`.
-///
-/// Whatever you put here, make it readable **without a token**: a signed-out
-/// user still has to be told the app is down.
+/// Where the flag comes from.
 final maintenanceStatusProvider = StreamProvider<MaintenanceStatus>((ref) {
   return Stream.value(const MaintenanceStatus.up());
 });
@@ -189,23 +145,6 @@ final maintenanceStatusProvider = StreamProvider<MaintenanceStatus>((ref) {
 
   static const _gate = r'''
 /// Replaces the whole app while the backend reports maintenance.
-///
-/// Mount it in `MaterialApp.builder`, not inside a route — `builder` wraps the
-/// Navigator, so the gate sits above every screen the router can reach,
-/// including anything pushed after the flag flips:
-///
-/// ```dart
-/// MaterialApp.router(
-///   builder: (context, child) => MaintenanceGate(child: child!),
-///   routerConfig: router,
-/// )
-/// ```
-///
-/// **It fails open.** While the first status is in flight, and if it cannot be
-/// read at all — offline, endpoint down, rules denied — the app runs normally.
-/// A fault in the check must not be able to lock out every user at once. The
-/// trade-off is the other direction: a backend that is completely unreachable
-/// shows your usual error states rather than this screen.
 class MaintenanceGate extends ConsumerWidget {
   /// Wraps [child], which is the app.
   const MaintenanceGate({required this.child, super.key});
@@ -222,12 +161,11 @@ class MaintenanceGate extends ConsumerWidget {
 
     if (!status.isActive) return child;
 
-    // Replaces the Navigator, so nothing underneath can be reached.
     return MaintenanceView(status: status);
   }
 }
 
-/// The screen shown in place of the app. Restyle it here.
+/// The screen shown in place of the app.
 class MaintenanceView extends ConsumerWidget {
   /// Renders [status] full-screen.
   const MaintenanceView({required this.status, super.key});
@@ -246,7 +184,6 @@ class MaintenanceView extends ConsumerWidget {
               status.message ??
               'The app is unavailable for a moment while we finish some work. '
                   'Please try again shortly.',
-          // Re-reads the flag.
           onRetry: () => ref.invalidate(maintenanceStatusProvider),
         ),
       ),

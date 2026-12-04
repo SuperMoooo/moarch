@@ -28,44 +28,8 @@ import '../network/paginated.dart';
       r'''
 
 /// "Load more" for a [Bloc] whose state holds a [PagedList].
-///
-/// ```dart
-/// class OrdersBloc extends Bloc<OrdersEvent, OrdersState>
-///     with
-///         ActionBlocMixin<OrdersEvent, OrdersState>,
-///         PagedBlocMixin<OrdersEvent, OrdersState, OrderModel> {
-///   OrdersBloc(this._repo) : super(const OrdersState()) {
-///     on<OrdersStarted>(
-///       (event, emit) => runAction(emit, (current) async {
-///         final page = await _repo.fetchOrders();
-///         return current.copyWith(
-///           status: AppStatus.success,
-///           orders: PagedList.first(page),
-///         );
-///       }),
-///     );
-///     on<OrdersMoreRequested>((event, emit) => loadMore(emit));
-///   }
-///
-///   final OrdersRepository _repo;
-///
-///   @override
-///   Future<Paginated<OrderModel>> fetchPage(Object? next) =>
-///       _repo.fetchOrders(next: next);
-///
-///   @override
-///   PagedList<OrderModel> pagedOf(OrdersState state) => state.orders;
-///
-///   @override
-///   OrdersState withPaged(OrdersState state, PagedList<OrderModel> paged) =>
-///       state.copyWith(orders: paged);
-/// }
-/// ```
-///
-/// The view's `AppPagedList.onLoadMore` adds `OrdersMoreRequested`, and its
-/// `onRefresh` adds `OrdersStarted` and returns `bloc.stream.first`.
 mixin PagedBlocMixin<E, S, T> on Bloc<E, S> {
-  /// Loads the page after the one keyed [next]. Usually the repository call.
+  /// Loads the page after the one keyed [next].
   Future<Paginated<T>> fetchPage(Object? next);
 
   /// The paged list inside [state].
@@ -74,10 +38,7 @@ mixin PagedBlocMixin<E, S, T> on Bloc<E, S> {
   /// [state] holding [paged] instead.
   S withPaged(S state, PagedList<T> paged);
 
-  /// Appends the next page. Also the retry after a failed one.
-  ///
-  /// Does nothing while a page is loading or after the last page — so the
-  /// list can dispatch it on every scroll without guarding.
+  /// Appends the next page.
   Future<void> loadMore(Emitter<S> emit) async {
     final paged = pagedOf(state);
     if (!paged.hasMore || paged.isLoadingMore) return;
@@ -95,8 +56,6 @@ mixin PagedBlocMixin<E, S, T> on Bloc<E, S> {
       settled = loading.failed('Unknown error');
     }
 
-    // Refreshed or closed while the page loaded: it belongs to a list that
-    // is gone.
     if (emit.isDone || !identical(pagedOf(state), loading)) return;
     emit(withPaged(state, settled));
   }

@@ -7,35 +7,25 @@ import 'package:flutter/foundation.dart';
 
 /// A country the phone field can be set to: ISO code, calling code and the
 /// shapes its national numbers take.
-///
-/// [masks] is a list, narrowest first, because plans are not all fixed-width —
-/// a field grows through them as the user types. Masks describe the
-/// *national* number only; the calling code lives in [dial].
 @immutable
 class AppCountry {
-  /// Creates a country entry. The shipped table is [AppCountries.all]; build
-  /// one of these directly only to add a country the table is missing.
+  /// Creates a country entry.
   const AppCountry(this.iso, this.dial, this.name, this.masks);
 
   /// ISO 3166-1 alpha-2, upper case: `PT`.
   final String iso;
 
   /// E.164 calling code without its `+`: `351`.
-  ///
-  /// Shared codes carry the full identifying prefix — the British Virgin
-  /// Islands is `1284`, not `1` — so [AppCountries.byDialCode] can tell them
-  /// apart.
   final String dial;
 
   /// English country name — what the picker lists and what [matches] searches.
   final String name;
 
-  /// National-number masks, one `#` per digit, narrowest first. Never empty.
+  /// National-number masks, one `#` per digit, narrowest first.
   final List<String> masks;
 
   /// The flag, derived from [iso] rather than stored: an ASCII letter maps onto
-  /// its regional indicator symbol, and a pair of those renders as a flag. No
-  /// image assets, and nothing to keep in sync with the table.
+  /// its regional indicator symbol, and a pair of those renders as a flag.
   String get flag => String.fromCharCodes([
     for (final unit in iso.toUpperCase().codeUnits) unit + _regionalIndicator,
   ]);
@@ -53,9 +43,6 @@ class AppCountry {
   int get maxDigits => _slotsIn(masks.last);
 
   /// The narrowest mask [digits] still fits in, else the widest.
-  ///
-  /// This is what lets a variable-length plan work: an Australian number wears
-  /// `#### ####` until the ninth digit arrives and it becomes `# #### ####`.
   String maskFor(String digits) {
     for (final mask in masks) {
       if (digits.length <= _slotsIn(mask)) return mask;
@@ -64,8 +51,7 @@ class AppCountry {
   }
 
   /// [digits] punctuated by the mask it fits; anything past [maxDigits] is
-  /// dropped. Separators are only written while a digit still needs a slot, so
-  /// a half-typed number never ends on a dangling bracket or space.
+  /// dropped.
   String format(String digits) {
     final numeric = _digitsOnly(digits);
     final mask = maskFor(numeric);
@@ -81,15 +67,11 @@ class AppCountry {
   /// match one of the plan's shapes exactly, not fall in a range.
   bool accepts(String digits) => lengths.contains(_digitsOnly(digits).length);
 
-  /// The E.164 form of [digits]: `+351912345678`. What you send to an API, and
-  /// what [AppCountries.split] reads back.
+  /// The E.164 form of [digits]: `+351912345678`.
   String e164(String digits) => '+$dial${_digitsOnly(digits)}';
 
   /// How well this country answers [query] — lower is better, negative is no
-  /// match. `+351`, `351`, `PT` and `portu` all find Portugal.
-  ///
-  /// Ranked rather than boolean because a plain `contains` puts Egypt above
-  /// Portugal for the query `PT`.
+  /// match.
   int matchRank(String query) {
     final needle = query.trim().toLowerCase();
     if (needle.isEmpty) return 0;
@@ -139,7 +121,8 @@ class AppPhoneNumber {
   /// The national part wearing its mask: `912 345 678`.
   String get formatted => country.format(national);
 
-  /// Whether this is a complete number for [country] — see [AppCountry.accepts].
+  /// Whether this is a complete number for [country] — see
+  /// [AppCountry.accepts].
   bool get isValid => national.isNotEmpty && country.accepts(national);
 
   /// Whether the user has typed nothing at all.
@@ -160,19 +143,12 @@ class AppPhoneNumber {
 }
 
 /// The shipped country table and the lookups over it.
-///
-/// Plans come from `flutter_multi_formatter` (MIT). They describe how numbers
-/// are *written*, not a substitute for libphonenumber — validate server-side
-/// too if you need carrier-level correctness.
 abstract final class AppCountries {
   /// The country a field starts on when it is given nothing else.
-  ///
-  /// Assign at startup to follow the SIM, the locale, or wherever your users
-  /// actually are: `AppCountries.initial = AppCountries.byIso('PT')!;`
   static AppCountry initial = byIso('US')!;
 
   /// Which country a *shared* calling code resolves to — `+1` is both the US
-  /// and Canada. Edit freely; an unlisted code falls back to the first match.
+  /// and Canada.
   static const Map<String, String> preferredForSharedDialCode = {
     '1': 'US',
     '7': 'RU',
@@ -186,7 +162,7 @@ abstract final class AppCountries {
     '590': 'GP',
   };
 
-  /// Look up by ISO 3166-1 alpha-2, case-insensitive. Null when unknown.
+  /// Look up by ISO 3166-1 alpha-2, case-insensitive.
   static AppCountry? byIso(String iso) => _byIso[iso.trim().toUpperCase()];
 
   /// Every country using [dial], with or without its `+`.
@@ -197,8 +173,7 @@ abstract final class AppCountries {
 
   /// The country a `+…` number belongs to, matched on the longest calling code
   /// that prefixes it — so `+1284…` resolves to the British Virgin Islands
-  /// rather than to the United States. Shared codes resolve through
-  /// [preferredForSharedDialCode]. Null when nothing matches.
+  /// rather than to the United States.
   static AppCountry? byDialCode(String phone) {
     final digits = _digitsOnly(phone);
     if (digits.isEmpty) return null;
@@ -218,10 +193,7 @@ abstract final class AppCountries {
     return null;
   }
 
-  /// Splits a number into its country and national digits. A `+`-prefixed
-  /// number goes through [byDialCode]; anything else pairs with [fallback].
-  ///
-  ///   AppCountries.split('+351912345678')  // (Portugal, '912345678')
+  /// Splits a number into its country and national digits.
   static AppPhoneNumber split(String phone, {AppCountry? fallback}) {
     final country = fallback ?? initial;
     final trimmed = phone.trim();
@@ -240,9 +212,6 @@ abstract final class AppCountries {
   }
 
   /// Countries matching [query], best match first — see [AppCountry.matchRank].
-  /// An empty query returns everything, untouched.
-  ///
-  /// Pass [within] to search a subset, such as the countries one form offers.
   static List<AppCountry> search(String query, {List<AppCountry>? within}) {
     final pool = within ?? all;
     final ranked = <({int rank, int index, AppCountry country})>[];
@@ -252,7 +221,6 @@ abstract final class AppCountries {
         ranked.add((rank: rank, index: index, country: pool[index]));
       }
     }
-    // Ties keep the order they came in, which is alphabetical for the table.
     ranked.sort(
       (a, b) =>
           a.rank != b.rank ? a.rank.compareTo(b.rank) : a.index.compareTo(b.index),
@@ -511,10 +479,8 @@ abstract final class AppCountries {
   ];
 }
 
-/// The mask character standing in for one digit.
 const String _slot = '#';
 
-/// `A` maps onto U+1F1E6, so an ISO letter pair renders as a flag.
 const int _regionalIndicator = 0x1F1E6 - 0x41;
 
 final RegExp _nonDigits = RegExp(r'\D');
@@ -541,16 +507,6 @@ export './app_country.dart';
 
 /// A phone field that masks what is typed for the country it is set to, with
 /// the country picker built into its prefix.
-///
-///   AppPhoneInput(
-///     initialCountry: 'PT',
-///     onChanged: (number) => _phone = number.e164,
-///   )
-///
-/// The field holds the *national* number and punctuates it as the user types.
-/// The calling code is never in the text, so it cannot be typed twice — read
-/// the joined-up value from [AppPhoneNumber.e164]. Switching country re-masks
-/// what is already there rather than clearing it.
 class AppPhoneInput extends StatefulWidget {
   /// Creates a phone field.
   const AppPhoneInput({
@@ -584,20 +540,16 @@ class AppPhoneInput extends StatefulWidget {
   /// Field label, shown wherever [AppInputConfig] puts labels.
   final String label;
 
-  /// Controls the *national* part. Its text is the masked number, so read a
-  /// clean value from [AppPhoneNumber] via [onChanged] rather than parsing it.
+  /// Controls the *national* part.
   final TextEditingController? controller;
 
-  /// Seeds the field. An E.164 value picks the country too — `+351912345678`
-  /// opens on Portugal — while a bare national number keeps [initialCountry].
+  /// Seeds the field.
   final String? initialValue;
 
-  /// ISO 3166-1 alpha-2 of the country to open on. Defaults to
-  /// [AppCountries.initial]. Ignored when [initialValue] carries a `+`.
+  /// ISO 3166-1 alpha-2 of the country to open on.
   final String? initialCountry;
 
-  /// The countries the picker offers. Defaults to [AppCountries.all]; pass a
-  /// subset to restrict a form to where you actually operate.
+  /// The countries the picker offers.
   final List<AppCountry>? countries;
 
   /// Called on every keystroke and on every country change.
@@ -606,8 +558,7 @@ class AppPhoneInput extends StatefulWidget {
   /// Called when the keyboard's action key is pressed.
   final ValueChanged<AppPhoneNumber>? onSubmitted;
 
-  /// Placeholder. Defaults to the country's own mask, so an empty field
-  /// already shows the shape it wants.
+  /// Placeholder.
   final String? hint;
 
   /// Marks the label and rejects an empty value.
@@ -615,8 +566,7 @@ class AppPhoneInput extends StatefulWidget {
 
   final bool enabled;
 
-  /// Shows the value without letting it be edited. The country picker is
-  /// disabled too — a read-only number cannot change country.
+  /// Shows the value without letting it be edited.
   final bool readOnly;
 
   final bool autoFocus;
@@ -624,13 +574,12 @@ class AppPhoneInput extends StatefulWidget {
   final TextInputAction? textInputAction;
 
   /// Replaces the built-in rule, which checks the number is complete for its
-  /// country. Receives the masked national text.
+  /// country.
   final FormFieldValidator<String>? validator;
 
   final AutovalidateMode? autovalidateMode;
 
-  /// Whether the prefix shows `+351` next to the flag. Turn off for a narrow
-  /// field where the flag alone carries it.
+  /// Whether the prefix shows `+351` next to the flag.
   final bool showDialCode;
 
   /// Title over the country picker sheet.
@@ -646,8 +595,7 @@ class AppPhoneInput extends StatefulWidget {
   final AppInputShape? shape;
   final AppInputSize? size;
 
-  /// The built-in rule, exposed so a custom [validator] can build on it. Runs
-  /// [ValidationService], then holds the number to its country's digit counts.
+  /// The built-in rule, exposed so a custom [validator] can build on it.
   static String? validate(
     String? value, {
     required AppCountry country,
@@ -710,14 +658,10 @@ class _AppPhoneInputState extends State<AppPhoneInput> {
     super.dispose();
   }
 
-  /// What the field currently holds, as a whole number.
   AppPhoneNumber get _value =>
       AppPhoneNumber(country: _country, national: _digitsOnly(_controller.text));
 
   void _openPicker() async {
-    // The sheet is configured once, in AppCountryPicker — the flag, the
-    // calling code and the ranked search are the same here as in a standalone
-    // country field, and stay that way because there is only one of them.
     final picked = await AppCountryPicker.show(
       context,
       title: widget.pickerTitle,
@@ -730,8 +674,6 @@ class _AppPhoneInputState extends State<AppPhoneInput> {
     _selectCountry(picked);
   }
 
-  /// Re-masks the digits already in the field for the new country — Flutter
-  /// only runs `inputFormatters` on an edit, so nothing else would.
   void _selectCountry(AppCountry country) {
     setState(() => _country = country);
 
@@ -768,8 +710,7 @@ class _AppPhoneInputState extends State<AppPhoneInput> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // The flag is an emoji, so it must not be tinted by the icon
-              // theme the decoration wraps a prefix in.
+              // An emoji flag must not be tinted by the icon theme.
               Text(
                 _country.flag,
                 style: const TextStyle(fontSize: _flagSize),
@@ -811,7 +752,6 @@ class _AppPhoneInputState extends State<AppPhoneInput> {
       autoFocus: widget.autoFocus,
       focusNode: widget.focusNode,
       textInputAction: widget.textInputAction,
-      // Rebuilt on every country change, which is what re-points the mask.
       inputFormatters: [PhoneNumberInputFormatter(_country)],
       prefixIcon: _countrySelector,
       validator:
@@ -834,10 +774,6 @@ class _AppPhoneInputState extends State<AppPhoneInput> {
 }
 
 /// Types a national number in the shape [country] writes them in.
-///
-/// Re-picks the mask on every keystroke, so a multi-shape plan widens as the
-/// number grows. Digits past the longest mask are dropped, so the plan is
-/// also the length cap.
 class PhoneNumberInputFormatter extends TextInputFormatter {
   /// Formats for [country].
   const PhoneNumberInputFormatter(this.country);
@@ -861,7 +797,6 @@ class PhoneNumberInputFormatter extends TextInputFormatter {
   }
 }
 
-/// Flags are emoji, so they are sized as text rather than as an icon.
 const double _flagSize = 20;
 
 final RegExp _nonDigits = RegExp(r'\D');
@@ -869,15 +804,12 @@ final RegExp _digit = RegExp(r'\d');
 
 String _digitsOnly(String value) => value.replaceAll(_nonDigits, '');
 
-/// How many digits sit after the caret — the part of the value an edit leaves
-/// untouched, and so the anchor the re-masked string can be measured against.
 int _digitsAfterCaret(TextEditingValue value) {
   final caret = value.selection.end;
   if (caret < 0 || caret > value.text.length) return 0;
   return _digitsOnly(value.text.substring(caret)).length;
 }
 
-/// The offset in [text] that leaves exactly [digits] digits after it.
 int _offsetLeaving(String text, int digits) {
   if (digits <= 0) return text.length;
   var seen = 0;

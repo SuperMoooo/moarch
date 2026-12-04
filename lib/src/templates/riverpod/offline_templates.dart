@@ -16,11 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/connectivity_service.dart';
 import 'error_view.dart';
 
-/// Covers the app with [OfflineView] while there is no connection. The app
-/// stays mounted underneath, so nothing is lost.
-///
-/// For screens that work offline, remove the gate from `main.dart` and watch
-/// `hasInternetProvider` instead.
+/// Covers the app with [OfflineView] while there is no connection.
 class OfflineGate extends ConsumerWidget {
   /// Wraps [child], which is the app.
   const OfflineGate({required this.child, super.key});
@@ -33,7 +29,6 @@ class OfflineGate extends ConsumerWidget {
     final online = ref.watch(hasInternetProvider).value ?? true;
     return Stack(
       children: [
-        // First and always there, so it keeps its state underneath.
         child,
         if (!online) const Positioned.fill(child: OfflineView()),
       ],
@@ -41,7 +36,7 @@ class OfflineGate extends ConsumerWidget {
   }
 }
 
-/// The screen shown over the app while offline. Restyle it here.
+/// The screen shown over the app while offline.
 class OfflineView extends ConsumerWidget {
   const OfflineView({super.key});
 
@@ -55,8 +50,7 @@ class OfflineView extends ConsumerWidget {
           message:
               'Check your connection. The app picks up where you left off '
               'as soon as it is back.',
-          // Reads the connection again, for a change the platform was slow
-          // to report.
+          // The platform can be slow to report a change.
           onRetry: () => ref.invalidate(hasInternetProvider),
         ),
       ),
@@ -84,9 +78,8 @@ ${SyncTemplates.syncStatusListener}
 $_syncBanner''';
 
   static const String _syncBanner = r'''
-/// How many changes have not reached the server yet, with a button to send
-/// them now. Takes no space while there are none. Put it where the user should
-/// know: above a list, under an app bar.
+/// How many changes have not reached the server yet, with a button to send them
+/// now.
 class SyncStatusBanner extends ConsumerWidget {
   const SyncStatusBanner({super.key});
 
