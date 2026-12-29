@@ -39,7 +39,7 @@ Size limit: each feature has at most 8 acceptance criteria and 6 tasks, in one p
 | # | Brief | Depends on | Attack | Status |
 |---|---|---|---|---|
 | B1 | core-features | — | done (4 rounds) | shipped 2026-12-03 as 11.7.0 |
-| B2 | [project-file-reads](../project-file-reads/) | B1 | yes | on the line |
+| B2 | project-file-reads | B1 | yes | shipped 2026-12-29 as 12.1.0 |
 | B3 | create-table-safe-edits | B2 | yes | waiting |
 | B4 | keep-records-refusal | B3 | yes | waiting |
 | B5 | create-table-fields | B1 | no | built 2026-12-29 for 12.0.0, outside the factory |
@@ -59,19 +59,8 @@ Size limit: each feature has at most 8 acceptance criteria and 6 tasks, in one p
 Shipped 2026-12-03 as 11.7.0. It fixed core-features U1-U16, U19 (part) and U20-U45; U17, U18 and the rest of U19 are B15's.
 
 ### B2 project-file-reads
-Partly done for 12.0.0: an undecodable file no longer reaches the developer as a raw error, because `MoarchRunner.explain` names the file and says to save it as UTF-8, and `create table`'s enum scan skips the bad bytes. Still open: `doctor` stops at the first such file instead of running its other checks (P9, D8), and `package-name` still skips one silently (P12).
 
-A project file that is not UTF-8 stops commands with a raw error, in four places:
-- **P9:** `package-name` and `doctor`. `doctor` then runs none of its other checks.
-- **D8:** `update`, `doctor` and every `ScaffoldContext` read.
-- **C10:** `create table`'s enum scan, `create theme`, `WidgetVariants.detect` and `ScaffoldContext`'s pubspec read.
-- **P12:** `package-name` skips such a file silently.
-
-Add one helper for reading project files that reports a file it cannot decode. Use it in each of those places. Each command then either skips the file with a report or stops cleanly, saying which file it is. A file the command must change stops it before anything is written.
-This brief may be too big for one feature. If the plan station finds it over the size limit, split it by command.
-Done when: a Latin-1 or UTF-16 file causes no raw error in `package-name`, `doctor`, `update`, `create table` or `create theme`; each run names the file; and nothing is half-written.
-`create table`'s part of C10 moved to B3 on 2026-12-29, to keep this brief within the size limit.
-Findings: P9, P12, D8, C10 (part). No proof tests: each was proved by a CLI run, so the brief writes its own failing tests first.
+Shipped 2026-12-29 as 12.1.0. It fixed P9, P12, D8 and C10, except `create table`'s part of C10, which is B3's. Its records were removed once shipped; read them with `git show 54be86d:docs/factory/project-file-reads/spec.md` (also `attack-report.md`, `review.md`, `test-report.md`, `build-notes.md` and `status.md`).
 
 ### B3 create-table-safe-edits
 `create table` edits the developer's files in ways that can break the project:
@@ -94,8 +83,8 @@ Done when:
 - A failed run leaves every file and the manifest as they were, and exits 1 with a clear message.
 - `item` and `order_item` each move only their own registration.
 - A re-run never deletes the developer's code.
-- The three proofs pass.
-Findings: C1, C9, C10 (part), C12. Proofs in `proofs/create-commands/`: `create_table_moves_only_its_own_feature_registration_test.dart`, `create_table_bumps_schema_when_database_lacks_table_test.dart` and `create_table_updates_row_mapping_in_crlf_checkout_test.dart`.
+- The two parked proofs pass, and so does the C1 proof already in `test/`.
+Findings: C1, C9, C10 (part), C12. Proofs in `proofs/create-commands/`: `create_table_bumps_schema_when_database_lacks_table_test.dart` and `create_table_updates_row_mapping_in_crlf_checkout_test.dart`.
 
 ### B4 keep-records-refusal
 A keep-records project is one where a feature has a local datasource and no remote one. There, `create table` breaks the user's data in two ways:
@@ -110,15 +99,8 @@ Done when:
 Findings: C2, C3. Proof: `proofs/create-commands/create_table_keeps_records_that_live_only_on_the_device_test.dart`. Its expectations must change to the refusal.
 
 ### B5 create-table-fields
-Built for 12.0.0; its proofs are in `test/`.
 
-Model fields reach the drift table wrongly in two ways:
-- A field named like a member of drift's `Table`, such as `tableName`, `primaryKey`, `text` or `blob`, gives a table that does not compile (C4).
-- `ModelFieldParser` drops fields that follow a doc comment containing a comma or an apostrophe, so they get no column and are never stored (C15).
-
-Refuse every member drift's `Table` declares, listed in one place, and parse documented fields correctly.
-Done when: each `Table` member name is refused before anything is written, and every field of `init`'s own `UserModel` gets a column.
-Findings: C4, C15. Proofs in `proofs/create-commands/`: `create_table_refuses_fields_named_like_table_settings_test.dart`, `create_table_refuses_fields_named_like_table_members_test.dart` and `model_fields_after_doc_comments_test.dart`.
+Built 2026-12-29 for 12.0.0. It fixed C4 and C15; the proofs are in `test/`.
 
 ### B6 package-name-moves
 `package-name` moves source files under any folder named like build output (`build`, `ephemeral`, `Pods`…) without rewriting their `package` line, so the app crashes at launch. A nested `lib/features/build/` folder is never rewritten. When the Kotlin source folder is a junction or link, the moves follow it and delete and write files outside the project. Skip only real build output at the project's own paths, rewrite every file that is moved, and never follow a link out of the project.
@@ -172,36 +154,16 @@ Done when: a failed changelog write leaves the version as it was, and a CRLF cha
 Findings: P6, P7. No proof tests: each was proved by a probe.
 
 ### B12 create-flavors-names
-Built for 12.0.0; the proof is in `test/`, and `test/command_guards_test.dart` covers C11 and C13.
 
-`create flavors` writes files that cannot work:
-- It accepts repeated names, which makes `flavorizr.yaml` unparseable (C11).
-- It accepts more than one production flavor (C11).
-- It accepts names the Android Gradle Plugin or Dart refuse, such as `test`, `debug`, `main` and `default` (C14).
-- It saves the manifest before a step that can roll back (C13).
-Done when: each refused name or repeat exits non-zero and writes nothing; the flavor-names proof passes; and a failed run leaves no manifest record for a deleted file.
-Findings: C11, C13, C14. Proof: `proofs/create-commands/create_flavors_refuses_names_android_or_dart_cannot_take_test.dart`.
+Built 2026-12-29 for 12.0.0. It fixed C11, C13 and C14; the proof is in `test/`, and `test/command_guards_test.dart` covers C11 and C13.
 
 ### B13 create-widget-theme-guards
-Built for 12.0.0: `MoarchRunner` refuses a folder that is no project, so `ensureDependencies` is never reached there. Covered by `test/command_guards_test.dart`.
 
-Two commands do not check their surroundings before they write:
-- `create widget` run from inside `lib/` builds a second package there (C6). `ensureDependencies` must never create a pubspec for any caller but `init`.
-- `create theme` without a terminal crashes instead of asking for `--yes` (C7). It should use the `hasTerminal` gate that `update` has.
-Done when: both cases exit non-zero with a clear message and write nothing.
-Findings: C6, C7. No proof tests: each was proved by a CLI run.
+Built 2026-12-29 for 12.0.0. It fixed C6 and C7: `MoarchRunner` refuses a folder that is no project. Covered by `test/command_guards_test.dart`.
 
 ### B14 generated-name-clashes
-Built for 12.0.0, for `create feature`, `create bloc` and `create scope`; the proofs are in `test/`.
 
-Generated Dart that does not compile because of a name:
-- U39 reached through `create bloc`.
-- A feature named after a class `init` declares (`ActionState`, `StatusState`, `AppAsyncView`, `AppStatusView`).
-- `create model`'s `.empty()` on an enum, `Duration` or `Uri` field.
-
-The test station's wording notes on the refusal messages go here too.
-Done when: both parked proofs pass, and `create bloc` refuses the U39 names as `create feature` does.
-Findings: U39 (the `create bloc` path). Proofs in `proofs/core-features-open/`: `create_feature_project_class_clash_test.dart` and `empty_factory_compiles_for_enum_and_core_type_fields_test.dart`.
+Built 2026-12-29 for 12.0.0, for `create feature`, `create bloc` and `create scope`. It fixed the rest of U39; the proofs are in `test/`.
 
 ### B15 core-features-leftovers
 Three low findings from core-features. Each is a few lines in a different file, so this brief knowingly spans three parts:
@@ -214,6 +176,13 @@ Done when: each of the three has a test that failed before and passes after; U17
 Findings: U17, U18, U19 (rest).
 
 ## Later
+- 2026-12-29, from review (project-file-reads): R15. The loop that prints unreadable files is in five commands, and "Nothing was written: moarch cannot read these files." is written twice. One shared function.
+- 2026-12-29, from review (project-file-reads): R10, R16-R20, R22 nits. The `.env` hint offers `--fix` when `pubspec.yaml` is unreadable; `update` lists skipped files under the option-file message; a `return exitCode` that is always 0; two getters called for their side effect; a test that splits on spaces; one pair tested twice; the `l10n extract` test has no `.arb` file.
+- 2026-12-29, from the attack (project-file-reads): A6. A UTF-8 file that holds a NUL is told to save as UTF-8, which changes nothing.
+- 2026-12-29, from the attack (project-file-reads): A11. `api generate` fails at the very end on a hand-added `*_client.dart` that is not UTF-8.
+- 2026-12-29, from the test station (project-file-reads): for B3, `create table` with `app_database.dart` in UTF-16 without a byte-order mark now writes one file and stops; 12.0.1 finished.
+- 2026-12-29, from build (project-file-reads): `create feature` reports a failed run through the spinner, on stdout, not the logger's error channel.
+- 2026-12-29, from ship (project-file-reads): the feature went back to build three times and its retro was not run. Take it with the initiative's retro.
 - 2026-12-29, from checking 12.0.1: on a Firebase auth project, `create tests` writes auth tests that fail as generated (19 on Riverpod, 5 on bloc). The same tests fail with 12.0.0.
 - 2026-12-29, from checking 12.0.1: `create empty-factories` writes `XModel(...)` without `const`, so `flutter analyze` reports `prefer_const_constructors` on models whose defaults are all constants. Same in 12.0.0.
 - 2026-12-29, from planning B2 (project-file-reads): an unreadable `.moarch.yaml` switches off the version check, so `create`, `update` and `api` run on a project from an older major. Decide whether they should refuse.
