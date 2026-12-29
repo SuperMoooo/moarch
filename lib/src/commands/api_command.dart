@@ -345,18 +345,45 @@ class ApiGenerateCommand extends Command<int> {
           !document.containsKey('swagger')) {
         return 'it has no `openapi` or `swagger` version field';
       }
+      if (_isNestedTooDeeply(document)) return _nestedTooDeeply;
       return null;
     } on YamlException catch (e) {
       return e.message;
     } on FormatException catch (e) {
       return 'it is not valid JSON: ${e.message}';
     } on StackOverflowError {
-      // The YAML parser recurses once per level of nesting, so a spec
-      // thousands of levels deep runs out of stack. Nothing has been written
-      // yet; say why instead of crashing. (swagger_parser itself stops at
-      // 128 levels.)
-      return 'it is nested too deeply to read';
+      // The YAML parser recurses once per level, and may give up first.
+      return _nestedTooDeeply;
     }
+  }
+
+  static const _nestedTooDeeply = 'it is nested too deeply to read';
+
+  /// Far beyond any real spec; swagger_parser itself stops at 128 levels.
+  static const _deepestNesting = 1000;
+
+  /// Whether [document] has more than [_deepestNesting] levels.
+  ///
+  /// Walks level by level, visiting a node YAML aliases share once per level,
+  /// so neither depth nor aliases can exhaust the walk.
+  static bool _isNestedTooDeeply(Object document) {
+    var level = Set<Object>.identity()..add(document);
+    for (var depth = 0; level.isNotEmpty; depth++) {
+      if (depth > _deepestNesting) return true;
+      final next = Set<Object>.identity();
+      for (final node in level) {
+        final children = switch (node) {
+          Map() => node.values,
+          List() => node,
+          _ => const <Object?>[],
+        };
+        for (final child in children) {
+          if (child is Map || child is List) next.add(child as Object);
+        }
+      }
+      level = next;
+    }
+    return false;
   }
 
   /// Everything the project needs before swagger_parser can run, done so a

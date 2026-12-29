@@ -394,7 +394,7 @@ only for a loop index (`i`) or a short lambda (`(e) => e.id`).
   if (canCheckout) …
   ```
 
-- **No magic numbers:** a spacing or radius is an `AppConstants` token, any
+- **No magic numbers:** a spacing or radius is an `AppDesign` token, any
   other number a named `const` (`const maxRetries = 3;`).
 - **Widgets:** a section of a screen becomes a public class in its own file
   in the feature's `presentation/widgets/` (`order_header.dart` →
@@ -1095,9 +1095,6 @@ any other screen (a detail page, a second screen in the feature):
         : o.withLocalization
         ? '\n- Every user-facing string is a key in **every** `lib/l10n/app_*.arb`,\n  read with `AppLocalizations.of(context)`; `fvm flutter gen-l10n` after.'
         : '';
-    final colors = o.withStatusColors
-        ? '`Theme.of(context).colorScheme`, and `context.statusColors` for\n  success / warning / info'
-        : '`Theme.of(context).colorScheme`';
     final newScreen = o.bloc
         ? 'a new screen in an existing feature gets its own bloc with\n'
               '`moarch create bloc <feature> <name>`, plus a `pages/<name>_page.dart` and\n'
@@ -1117,15 +1114,19 @@ A screen is `presentation/views/<name>_view.dart` in its feature — or
   widget the kit lists but `lib/shared/widgets/` lacks is added with
   `moarch create widget <name>` (`--list` shows them) — never written from
   scratch.
-- **Tokens, not numbers.** Spacing, padding, radii, icon sizes, durations,
-  curves and shadows come from `AppConstants` (`space16`, `padding16`,
-  `borderRadius12`, `duration300`, `curveStandard`, `shadowCard`…), and text
-  sizes from `textTheme` roles — never a `fontSize`.
+- **Tokens, not numbers.** Spacing, padding, radii, icon sizes, opacities,
+  durations and curves come from `AppDesign` (`space16`, `padding16`,
+  `borderRadius12`, `disabledOpacity`, `duration300`…), shadows from
+  `context.shadows`, and text sizes from `textTheme` roles — never a
+  `fontSize`.
+- **Shared options.** Every kit widget takes the same `AppVariant` (color
+  role), `AppShape` (corners) and `AppSize`; a new widget does too.
 - **One accent.** `primary` is for the screen's main action and for selected
-  / focused states only. Supporting actions are `AppButtonVariant.secondary`
+  / focused states only. Supporting actions are `AppVariant.secondary`
   (tonal) or `.tertiary` (outlined); secondary text is
   `colorScheme.onSurfaceVariant`.
-- **Theme, not colors.** Read $colors. A literal `Color` is a bug${o.withDarkTheme ? ' in one of\n  the two themes' : ''}.
+- **Theme, not colors.** Read `Theme.of(context).colorScheme`, and
+  `context.statusColors` for success / warning / info. A literal `Color` is a bug${o.withDarkTheme ? ' in one of\n  the two themes' : ''}.
 - **Split by section, not by widget.** Split the screen into its large
   parts — a header, a summary card, a list item, a form, a footer: a block
   with a name and a job of its own. Each is a public class in its own file in
@@ -1740,7 +1741,7 @@ $state
 ## UI
 
 - [ ] Built from `lib/shared/widgets/` before raw Material.
-- [ ] No magic numbers — `AppConstants` tokens; no literal `Color`s.
+- [ ] No magic numbers — `AppDesign` tokens; no literal `Color`s.
 - [ ] Screens split by section into public classes, one per file, in
       `presentation/widgets/`; no private `_Header` classes in a view file,
       no `_buildX()` methods; `const` where it compiles.
@@ -1796,7 +1797,6 @@ class SkillOptions {
     this.withLocalization = false,
     this.withEasyLocalization = false,
     this.withDarkTheme = false,
-    this.withStatusColors = false,
     this.withWorkflows = false,
     this.blocConcurrency = false,
     this.withLocalCache = false,
@@ -1825,9 +1825,6 @@ class SkillOptions {
 
   /// The app has a dark theme.
   final bool withDarkTheme;
-
-  /// `AppStatusColors` exists, read as `context.statusColors`.
-  final bool withStatusColors;
 
   /// The GitHub Actions workflows were generated.
   final bool withWorkflows;

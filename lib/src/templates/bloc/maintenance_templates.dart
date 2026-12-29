@@ -99,22 +99,22 @@ class MaintenanceCubit extends Cubit<MaintenanceStatus> {
         .doc('maintenance')
         .snapshots()
         .listen(
-      (snapshot) {
-        final data = snapshot.data();
-        emit(
-          data == null
-              ? const MaintenanceStatus.up()
-              : MaintenanceStatus.fromMap(data),
+          (snapshot) {
+            final data = snapshot.data();
+            emit(
+              data == null
+                  ? const MaintenanceStatus.up()
+                  : MaintenanceStatus.fromMap(data),
+            );
+          },
+          // Fails open: see [MaintenanceGate].
+          onError: (Object _) => emit(const MaintenanceStatus.up()),
         );
-      },
-      // Fails open: see [MaintenanceGate].
-      onError: (Object _) => emit(const MaintenanceStatus.up()),
-    );
   }
 
   final FirebaseFirestore _firestore;
   late final StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>
-      _subscription;
+  _subscription;
 
   /// Re-reads the flag.
   Future<void> refresh() async {}

@@ -24,7 +24,7 @@ List<int> _utf16(String text) => [
   for (final unit in text.codeUnits) ...[unit & 0xFF, unit >> 8],
 ];
 
-/// Ultron's U41: a project file `create feature` reads or keeps that is not
+/// A project file `create feature` reads or keeps that is not
 /// UTF-8 must be reported like any other failure (`doctor` reports the same
 /// file cleanly), not escape the command as a raw exception that the CLI
 /// prints as "Unexpected error". Nothing may be written either way.

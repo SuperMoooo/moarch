@@ -1,9 +1,7 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:yaml_edit/yaml_edit.dart';
 
-import '../templates/config/config_templates.dart';
 import '../templates/misc/deep_links_templates.dart';
 import '../templates/misc/dev_templates.dart';
 import '../templates/misc/project_docs_templates.dart';
@@ -21,8 +19,9 @@ import 'router_utils.dart';
 import 'pubspec_utils.dart';
 import 'scaffold_catalog.dart';
 import 'state_management.dart';
-import 'swift_utils.dart';
+import 'support_window.dart';
 import 'widget_catalog.dart';
+import '../version.dart';
 
 /// How much a [Diagnostic] matters.
 enum DiagnosticSeverity {
@@ -94,8 +93,15 @@ abstract final class ProjectInspector {
         : null;
     // Read once: every check below asks the same project the same questions.
     final context = ScaffoldContext.detect(root);
+    final tooOldVersion = SupportWindow.tooOldVersionOf(root);
 
     return [
+      if (tooOldVersion != null)
+        Diagnostic.info(
+          'Scaffolded by moarch $tooOldVersion; this one looks after projects '
+          'from $supportedSince on, so only the general checks ran',
+          hint: SupportWindow.adviceFor(tooOldVersion),
+        ),
       ..._structure(root, libPath),
       ..._fvm(root),
       if (pubspec != null) ..._dependencies(libPath, pubspec),
@@ -103,104 +109,16 @@ abstract final class ProjectInspector {
       if (pubspec != null) ..._localization(libPath, pubspec),
       if (pubspec != null) ..._l10nHeader(root, pubspec),
       ..._codegen(libPath),
-      ..._theme(root, libPath),
-      ..._auth(root, context),
-      ..._authAccountScreens(root, context),
-      ..._paging(root, context),
-      ..._syncStatus(root, libPath, context),
-      ..._requestId(root, context),
       if (pubspec != null) ..._databaseEncryption(root, pubspec, context),
       ..._endpoints(libPath),
       ..._platforms(root, context),
-      ..._uiScene(root),
       if (pubspec != null) ..._compileSdk(root, pubspec),
       ..._placeholderAppId(root),
-      ..._agents(root),
-      ..._skills(root, context),
-      ..._newSkills(root, context),
-      ..._newGuides(root, context),
-      ..._dartMcp(root, context),
-      ..._widgets(root, libPath, pubspec),
-    ];
-  }
-
-  // ── iOS lifecycle ───────────────────────────────────────────────────────────
-
-  /// A project still on the pre-UIScene launch sequence: no
-  /// `UIApplicationSceneManifest` in `Info.plist`.
-  ///
-  /// Xcode 27 refuses to launch a UIKit app without it. The Flutter CLI
-  /// migrates a project on its own, but only while `AppDelegate.swift` is
-  /// byte-for-byte a stock template — and one `init` patched for
-  /// notifications is not. The fix does both halves when the AppDelegate is
-  /// recognisably the stock one with lines added, since the manifest alone
-  /// would register the plugins before the engine exists; otherwise it names
-  /// the manual steps.
-  static List<Diagnostic> _uiScene(String root) {
-    final plist = File(p.join(root, 'ios', 'Runner', 'Info.plist'));
-    if (!plist.existsSync()) return const [];
-    final plistSource = plist.readAsStringSync();
-    final appDelegate = File(
-      p.join(root, 'ios', 'Runner', 'AppDelegate.swift'),
-    );
-    final delegateSource = appDelegate.existsSync()
-        ? appDelegate.readAsStringSync()
-        : null;
-
-    // Only the Swift template is known here; an Objective-C project is the
-    // Flutter CLI's to migrate.
-    if (delegateSource == null) return const [];
-
-    final hasManifest = plistSource.contains(
-      '<key>${PlistUtils.sceneManifestKey}</key>',
-    );
-    if (hasManifest && SwiftUtils.usesUIScene(delegateSource)) {
-      return const [];
-    }
-
-    final migrated = SwiftUtils.migrateToUIScene(delegateSource);
-    const guide =
-        'https://docs.flutter.dev/release/breaking-changes/uiscenedelegate';
-
-    if (migrated == null) {
-      return [
-        const Diagnostic.warning(
-          'ios/ is not on the UIScene lifecycle, which Xcode 27 requires '
-          'to launch the app',
-          hint:
-              'AppDelegate.swift has been customized, so migrate it by hand: '
-              'conform to FlutterImplicitEngineDelegate, register the plugins '
-              'from didInitializeImplicitFlutterEngine, and add '
-              'UIApplicationSceneManifest to Info.plist — $guide.',
-        ),
-      ];
-    }
-
-    return [
-      Diagnostic.warning(
-        'ios/ is not on the UIScene lifecycle, which Xcode 27 requires to '
-        'launch the app',
-        hint:
-            'Add UIApplicationSceneManifest to Info.plist and move plugin '
-            'registration to didInitializeImplicitFlutterEngine with '
-            '`moarch doctor --fix` ($guide).',
-        fix: () async {
-          final written = <String>[];
-          if (!hasManifest) {
-            // Read again: an earlier fix of this same run may have written
-            // to Info.plist since `inspect` read it.
-            await plist.writeAsString(
-              PlistUtils.ensureSceneManifest(await plist.readAsString()),
-            );
-            written.add('Info.plist');
-          }
-          if (migrated != delegateSource) {
-            await appDelegate.writeAsString(migrated);
-            written.add('AppDelegate.swift');
-          }
-          return 'moved ${written.join(' and ')} to the UIScene lifecycle';
-        },
-      ),
+      if (tooOldVersion == null) ...[
+        ..._newSkills(root, context),
+        ..._newGuides(root, context),
+        ..._widgets(root, libPath, pubspec),
+      ],
     ];
   }
 
@@ -275,80 +193,7 @@ abstract final class ProjectInspector {
     ];
   }
 
-  // ── Network ─────────────────────────────────────────────────────────────────
-
-  /// A Dio project from before 11.6.0: no `request_id.dart`, so its calls
-  /// carry no `X-Request-ID` and a failure cannot be matched to the backend's
-  /// log lines.
-  ///
-  /// Gated on the manifest like the skills: a file it has a record of was
-  /// deleted on purpose.
-  static List<Diagnostic> _requestId(String root, ScaffoldContext context) {
-    const path = 'lib/core/network/request_id.dart';
-    if (!context.hasDio || context.hasRequestId) return const [];
-    if (ProjectManifest.load(root)?.files[path] != null) return const [];
-
-    return [
-      Diagnostic.info(
-        'Dio calls without an X-Request-ID — a failure cannot be traced to '
-        "the backend's log lines",
-        hint:
-            'Generate $path with `moarch doctor --fix`, then '
-            '`moarch update dio-client exception` to send and read it.',
-        fix: () async {
-          final result = await _generate(root, [
-            'request-id',
-          ], 'the file already exists');
-          return '$result — run `moarch update dio-client exception` to use it';
-        },
-      ),
-    ];
-  }
-
-  // ── Sync ────────────────────────────────────────────────────────────────────
-
-  /// An offline-sync project from before 10.3.0: no `sync_status.dart`, so a
-  /// write the server refuses is undone on screen without a word.
-  ///
-  /// `update` never adds a file. Gated on the manifest like the skills: a
-  /// file it has a record of was deleted on purpose.
-  static List<Diagnostic> _syncStatus(
-    String root,
-    String libPath,
-    ScaffoldContext context,
-  ) {
-    const path = 'lib/shared/widgets/sync_status.dart';
-    if (!context.hasSync || context.hasSyncStatus) return const [];
-    if (ProjectManifest.load(root)?.files[path] != null) return const [];
-
-    return [
-      Diagnostic.info(
-        'Offline sync without SyncStatusListener — refused writes are undone '
-        'without telling the user',
-        hint:
-            'Generate $path with `moarch doctor --fix`, then '
-            '`moarch update main` to mount the listener.',
-        fix: () async {
-          final result = await _generate(root, [
-            'sync-status',
-          ], 'the file already exists');
-          // SyncStatusBanner is an AppBanner.
-          final manifest = ProjectManifest.loadOrCreate(root);
-          for (final spec in WidgetCatalog.resolve([
-            'banner',
-          ], stateManagement: context.stateManagement)) {
-            final file = spec.pathIn(libPath);
-            final content = widgetSource(libPath, spec);
-            if (await FileUtils.writeFile(file, content)) {
-              manifest.record(root, file, content);
-            }
-          }
-          await manifest.save(root);
-          return '$result — run `moarch update main` to mount the listener';
-        },
-      ),
-    ];
-  }
+  // ── Database ────────────────────────────────────────────────────────────────
 
   /// An encrypted database whose pubspec does not select the cipher build.
   ///
@@ -388,144 +233,10 @@ abstract final class ProjectInspector {
     ];
   }
 
-  // ── Auth ────────────────────────────────────────────────────────────────────
-
-  /// An auth feature from before 10.2.0: no forgot-password or verify-email
-  /// screen, and no route to either.
-  ///
-  /// `update` never adds a file, and the router only routes to the screens
-  /// once they and their `AppRoutes` paths exist — so this is the step that
-  /// gives an existing project both. Gated on the manifest like the skills:
-  /// a screen it has a record of was deleted on purpose.
-  static List<Diagnostic> _authAccountScreens(
-    String root,
-    ScaffoldContext context,
-  ) {
-    if (!context.hasAuthFeature || context.hasAuthAccountScreens) {
-      return const [];
-    }
-    final manifest = ProjectManifest.load(root);
-    const verify =
-        'lib/features/auth/presentation/views/verify_email_view.dart';
-    if (manifest?.files[verify] != null) return const [];
-
-    return [
-      Diagnostic.info(
-        'No password-reset or email-verification screens in the auth feature',
-        hint:
-            'Generate them and their routes with `moarch doctor --fix`, then '
-            '`moarch update router` (and the auth files) to wire them up.',
-        fix: () async {
-          final result = await _generate(root, const [
-            'auth-forgot-password-view',
-            'auth-verify-email-view',
-          ], 'the screens already exist');
-          final routes = _addAccountRoutes(context);
-          return '$result$routes — run `moarch update router` and '
-              '`moarch update auth` to wire them up';
-        },
-      ),
-    ];
-  }
-
-  /// Adds `forgotPassword` and `verifyEmail` to `AppRoutes`, and the first to
-  /// `publicRoutes`. A file that no longer has the lines to anchor on gets
-  /// nothing, and the message says so.
-  static String _addAccountRoutes(ScaffoldContext context) {
-    final file = File(context.resolve('lib/config/router/app_routes.dart'));
-    if (!file.existsSync()) return '';
-    var source = file.readAsStringSync();
-    if (source.contains('verifyEmail')) return '';
-    const anchor = "  static const register = '/register';";
-    final public = RegExp(r'static const publicRoutes = \{([^}]*)\};');
-    if (!source.contains(anchor) || !public.hasMatch(source)) {
-      return '; add `forgotPassword` and `verifyEmail` to AppRoutes by hand';
-    }
-    source = source.replaceFirst(
-      anchor,
-      "$anchor\n"
-      "  static const forgotPassword = '/forgot-password';\n"
-      '\n'
-      '  /// Where the router holds a signed-in user whose email is not verified.\n'
-      "  static const verifyEmail = '/verify-email';",
-    );
-    source = source.replaceFirstMapped(
-      public,
-      (m) => 'static const publicRoutes = {${m[1]!.trim()}, forgotPassword};',
-    );
-    file.writeAsStringSync(source);
-    return ', added their paths to AppRoutes';
-  }
-
-  /// A REST auth feature from before 9.3.0, which read the user id out of the
-  /// access token instead of asking `GET /auth/me`.
-  ///
-  /// `update` never adds a file, and the refreshed repository, state and
-  /// holder all import `UserModel` — so the model has to be there first.
-  static List<Diagnostic> _auth(String root, ScaffoldContext context) {
-    if (!context.hasRestAuthFeature) return const [];
-    final spec = ScaffoldCatalog.byName('auth-me-model')!;
-    // A project from 9.3.0 to 10.0.0 has it under `domain/models/`.
-    final movedFrom = spec.movedFrom;
-    if (context.hasFile(spec.path) ||
-        (movedFrom != null && context.hasFile(movedFrom))) {
-      return const [];
-    }
-
-    return [
-      Diagnostic.warning(
-        'The auth feature has no UserModel — `moarch update auth` would not '
-        'compile without it',
-        hint:
-            'Write it with `moarch doctor --fix`, then `moarch update auth` '
-            'to fetch the user from GET /auth/me.',
-        fix: () async {
-          final result = await _generate(root, [
-            spec.name,
-          ], 'the file already exists');
-          return '$result — run `moarch update auth` to use it';
-        },
-      ),
-    ];
-  }
-
-  // ── Paging ──────────────────────────────────────────────────────────────────
-
-  /// A project with `Paginated` but no `PagedList` — scaffolded before 9.7.0.
-  ///
-  /// Nothing is broken, so it is a note with a fix. A project that deleted
-  /// `paginated.dart` chose not to page and is not asked. The new file reads
-  /// `Paginated.next`, which an older `paginated.dart` lacks, and that file
-  /// is often edited — so the fix does not rewrite it and the message says to.
-  static List<Diagnostic> _paging(String root, ScaffoldContext context) {
-    if (!context.hasFile(ScaffoldCatalog.byName('paginated')!.path)) {
-      return const [];
-    }
-    final spec = ScaffoldCatalog.byName('paging')!;
-    if (context.hasFile(spec.path)) return const [];
-
-    return [
-      Diagnostic.info(
-        'No PagedList — a list that loads in pages has no state value or '
-        'load-more mixin to use',
-        hint:
-            'Write core/utils/paged_list.dart with `moarch doctor --fix`, then '
-            '`moarch update paginated` so Paginated carries the next-page key.',
-        fix: () async {
-          final result = await _generate(root, [
-            spec.name,
-          ], 'the file already exists');
-          return '$result — run `moarch update paginated` if it predates '
-              'cursor support';
-        },
-      ),
-    ];
-  }
-
   // ── Endpoints ───────────────────────────────────────────────────────────────
 
   /// `api_constants.dart` without the anchor `create feature` inserts
-  /// endpoints above (from before 9.3.0, or removed since). Nothing is
+  /// endpoints above (someone removed it). Nothing is
   /// broken — new features call their path inline — so it is a note.
   static List<Diagnostic> _endpoints(String libPath) {
     final file = File(ApiConstantsUtils.fileFor(libPath));
@@ -548,8 +259,8 @@ abstract final class ProjectInspector {
   // ── Platform declarations ───────────────────────────────────────────────────
 
   /// Services whose permissions, receivers or usage descriptions are missing
-  /// from `AndroidManifest.xml` or `Info.plist` — a project from before
-  /// `init` declared them, or one that added a service by hand. Nothing fails
+  /// from `AndroidManifest.xml` or `Info.plist` — one was removed, or the
+  /// service was added by hand. Nothing fails
   /// to build; the calls fail at runtime instead.
   static List<Diagnostic> _platforms(String root, ScaffoldContext context) {
     final requirements = PlatformRequirement.forProject(context);
@@ -617,77 +328,10 @@ abstract final class ProjectInspector {
     ];
   }
 
-  // ── Agent guide ─────────────────────────────────────────────────────────────
-
-  /// The release `init` started offering `AGENTS.md`.
-  static const _agentsSince = [9, 0, 0];
-
-  /// The release `init` started writing the agent skills beside it.
-  static const _skillsSince = [9, 1, 0];
-
-  /// A project scaffolded before `init` wrote `AGENTS.md` and `CLAUDE.md`.
-  ///
-  /// Offered only to those: a project from 9.0.0 on that has no `AGENTS.md`
-  /// unticked it in the checklist, and being asked again on every `doctor`
-  /// would be nagging. A project with no manifest cannot say, so it is asked.
-  /// The fix brings the skills along, so one `--fix` leaves it where a fresh
-  /// `init` would.
-  static List<Diagnostic> _agents(String root) {
-    if (File(p.join(root, 'AGENTS.md')).existsSync()) return const [];
-    final manifest = ProjectManifest.load(root);
-    if (manifest != null && !_predates(manifest.generatedWith, _agentsSince)) {
-      return const [];
-    }
-
-    return [
-      Diagnostic.info(
-        "No AGENTS.md — coding agents get none of the project's rules",
-        hint:
-            'Generate AGENTS.md, CLAUDE.md and the agent skills with '
-            '`moarch doctor --fix`.',
-        // Skills first: AGENTS.md lists them only once they are on disk.
-        fix: () => _generate(root, [
-          ..._aiSpecs,
-          'agents',
-          'claude-md',
-        ], 'the files already exist'),
-      ),
-    ];
-  }
-
-  /// A project with `AGENTS.md` from before `init` wrote the skills (9.1.0).
-  ///
-  /// Same rule as [_agents]: a newer project without them chose that.
-  static List<Diagnostic> _skills(String root, ScaffoldContext context) {
-    if (!File(p.join(root, 'AGENTS.md')).existsSync()) return const [];
-    if (context.hasAgentSkills) return const [];
-    final manifest = ProjectManifest.load(root);
-    if (manifest != null && !_predates(manifest.generatedWith, _skillsSince)) {
-      return const [];
-    }
-
-    return [
-      Diagnostic.info(
-        'No agent skills — agents get the rules but not the procedures',
-        hint:
-            'Generate .agents/skills/, .claude/ and .gemini/ with '
-            '`moarch doctor --fix`, then `moarch update agents` to list the '
-            'skills in AGENTS.md.',
-        fix: () async {
-          final result = await _generate(
-            root,
-            _aiSpecs,
-            'the files already exist',
-          );
-          return '$result — run `moarch update agents` to list them in '
-              'AGENTS.md';
-        },
-      ),
-    ];
-  }
+  // ── New features ────────────────────────────────────────────────────────────
 
   /// A project that has the skills, but not the ones added since it was
-  /// scaffolded (`moarch-plan-feature` and `moarch-fix-bug` came in 9.4.0).
+  /// scaffolded.
   ///
   /// `update` never adds a file, while a refreshed `AGENTS.md` lists every
   /// skill — so without this its table would link to files that are not
@@ -731,8 +375,8 @@ abstract final class ProjectInspector {
     ];
   }
 
-  /// A project without the topic guides in `docs/` that apply to it — every
-  /// project from before 10.2.0, when the README was split into them.
+  /// A project without the topic guides in `docs/` that apply to it, because
+  /// they were added since it was scaffolded.
   ///
   /// Gated like [_newSkills]: a guide the manifest has a record of was
   /// generated here and deleted since, and stays deleted. Only projects that
@@ -757,8 +401,7 @@ abstract final class ProjectInspector {
         '${missing.map((doc) => doc.file).join(', ')}',
         hint:
             'Generate them with `moarch doctor --fix`, then '
-            '`moarch update readme` to link them (the topics move out of the '
-            'README into them).',
+            '`moarch update readme` to link them.',
         fix: () async {
           final result = await _generate(root, [
             for (final doc in missing) doc.slug,
@@ -768,49 +411,6 @@ abstract final class ProjectInspector {
       ),
     ];
   }
-
-  /// A project with the skills but no Dart MCP server for its agents (9.10.0).
-  ///
-  /// Gated like [_newSkills], on the manifest's record of `.mcp.json`. A
-  /// `.mcp.json` the team wrote is never rewritten: it gets the entry to add
-  /// by hand instead.
-  static List<Diagnostic> _dartMcp(String root, ScaffoldContext context) {
-    if (!context.hasAgentSkills || context.hasDartMcp) return const [];
-    const hint =
-        'Then `moarch update gemini-settings agents` gives Gemini CLI the same '
-        'server and tells agents to use it.';
-    if (context.hasFile('.mcp.json')) {
-      return const [
-        Diagnostic.info(
-          '.mcp.json has no Dart MCP server — agents cannot run the app',
-          hint:
-              'Add `"dart": {"command": "fvm", "args": ["dart", '
-              '"mcp-server"]}` under `mcpServers`. $hint',
-        ),
-      ];
-    }
-    final manifest = ProjectManifest.load(root);
-    if (manifest?.files['.mcp.json'] != null) return const [];
-
-    return [
-      Diagnostic.info(
-        'No Dart MCP server — agents cannot run the app, hot reload it or '
-        'read its runtime errors',
-        hint: 'Generate .mcp.json with `moarch doctor --fix`. $hint',
-        fix: () async {
-          final result = await _generate(root, [
-            'mcp',
-          ], 'the file already exists');
-          return '$result — run `moarch update gemini-settings agents` to '
-              'finish';
-        },
-      ),
-    ];
-  }
-
-  /// Every spec in the `ai` group: the skills and the agents' settings.
-  static List<String> get _aiSpecs =>
-      ScaffoldCatalog.byGroup('ai').map((spec) => spec.name).toList();
 
   /// Writes the catalog entries [names] into [root] and records them in the
   /// manifest. Never clobbers: a file the team wrote is left alone.
@@ -836,64 +436,6 @@ abstract final class ProjectInspector {
     return written.length > 4
         ? 'generated ${written.length} files'
         : 'generated ${written.join(', ')}';
-  }
-
-  /// Whether [version] (`major.minor.patch`) is older than [since]. An
-  /// unparseable version counts as older, so it is offered the fix.
-  static bool _predates(String version, List<int> since) {
-    final parts = version.split('+').first.split('-').first.split('.');
-    for (var i = 0; i < since.length; i++) {
-      final part = i < parts.length ? int.tryParse(parts[i]) : 0;
-      if (part == null) return true;
-      if (part != since[i]) return part < since[i];
-    }
-    return false;
-  }
-
-  // ── Theme ───────────────────────────────────────────────────────────────────
-
-  /// A project scaffolded before `AppStatusColors` existed.
-  ///
-  /// Nothing is broken — every widget that would read it still reads
-  /// `AppConstants`, detected per project — so this is information with a fix
-  /// rather than a warning. The fix only adds the file: `AppTheme` and the
-  /// status widgets start using it on their next `moarch update`, which is
-  /// what the message says, so no edited file is rewritten behind anyone's
-  /// back.
-  static List<Diagnostic> _theme(String root, String libPath) {
-    final themeFile = File(
-      p.join(libPath, 'config', 'theme', 'app_theme.dart'),
-    );
-    if (!themeFile.existsSync() || WidgetVariants.hasStatusColorsIn(libPath)) {
-      return const [];
-    }
-
-    return [
-      Diagnostic.info(
-        'No AppStatusColors — success / warning / info ignore the dark theme',
-        hint:
-            'Generate lib/config/theme/app_status_colors.dart, then run '
-            '`moarch update theme tag banner toast agents`.',
-        fix: () async {
-          final path = p.join(
-            libPath,
-            'config',
-            'theme',
-            'app_status_colors.dart',
-          );
-          final content = ConfigTemplates.appStatusColors(
-            withDark: WidgetVariants.hasDarkThemeIn(libPath),
-          );
-          if (await FileUtils.writeFile(path, content)) {
-            final manifest = ProjectManifest.loadOrCreate(root);
-            manifest.record(root, path, content);
-            await manifest.save(root);
-          }
-          return 'generated config/theme/app_status_colors.dart — run '
-              '`moarch update theme tag banner toast agents` to use it';
-        },
-      ),
-    ];
   }
 
   // ── Structure ───────────────────────────────────────────────────────────────
@@ -1075,39 +617,8 @@ abstract final class ProjectInspector {
       ];
     }
 
-    // Which shape this project is, read off disk: the registrations are split
-    // one file per layer now, and a project scaffolded before that has them
-    // all in `injector.dart`. Both are supported; only the checks differ.
-    if (!InjectorUtils.isSplit(libPath)) {
-      if (!injector.readAsStringSync().contains(InjectorUtils.anchor)) {
-        findings.add(
-          const Diagnostic.warning(
-            'lib/config/di/injector.dart has no `${InjectorUtils.anchor}` '
-            'comment',
-            hint:
-                'That line is where `moarch create feature` inserts new '
-                'registrations. Without it a generated feature is written but '
-                'never wired up. Put it back anywhere inside setupInjector().',
-          ),
-        );
-      }
-      findings.add(
-        const Diagnostic.info(
-          'lib/config/di/injector.dart holds every registration in one file',
-          hint:
-              'Newer projects split them one file per layer — '
-              'external_module, core_module, data_module and (on bloc) '
-              'presentation_module — so no single file grows with the app. '
-              'Nothing is wrong with the single file and moarch keeps '
-              'writing to it; splitting it is a hand migration if you want '
-              'the newer shape.',
-        ),
-      );
-      return findings;
-    }
-
-    // Split layout. Each module `injector.dart` calls has to be there, and
-    // the two `create` writes into have to keep their anchor.
+    // Each module `injector.dart` calls has to be there, and the two `create`
+    // writes into have to keep their anchor.
     const modules = {
       'external_module.dart': 'registerExternals()',
       'core_module.dart': 'registerCoreServices()',
@@ -1170,64 +681,6 @@ abstract final class ProjectInspector {
 
   // ── Dependencies ────────────────────────────────────────────────────────────
 
-  /// The standalone test generators `moarch create tests` replaced.
-  static const _mogenPackages = ['mogen_unit_tests', 'mogen_integration_tests'];
-
-  /// A project still carrying the mogen dev dependencies.
-  ///
-  /// They pinned `analyzer` inside the app, which is where they collided with
-  /// freezed and riverpod; the generator now runs inside moarch instead. The
-  /// fix swaps them for what the generated tests import. Tests mogen already
-  /// wrote keep working, and `moarch create tests` refreshes them.
-  static List<Diagnostic> _mogen(
-    String root,
-    String pubspec,
-    StateManagement stateManagement,
-  ) {
-    final present = _mogenPackages
-        .where(
-          (name) => RegExp('^\\s+$name:', multiLine: true).hasMatch(pubspec),
-        )
-        .toList();
-    if (present.isEmpty) return const [];
-
-    return [
-      Diagnostic.info(
-        '${present.join(' and ')} in pubspec.yaml — replaced by '
-        '`moarch create tests`',
-        hint:
-            'Remove them from dev_dependencies, add mocktail'
-            '${stateManagement.isBloc ? ' and bloc_test' : ''}, then run '
-            '`moarch create tests`.',
-        fix: () async {
-          final file = File(p.join(root, 'pubspec.yaml'));
-          final editor = YamlEditor(file.readAsStringSync());
-          for (final name in present) {
-            for (final section in const ['dev_dependencies', 'dependencies']) {
-              try {
-                editor.remove([section, name]);
-              } catch (_) {
-                // Not in this section — it is in the other one.
-              }
-            }
-          }
-          file.writeAsStringSync(editor.toString());
-          await PubspecUtils.ensureDependencies(
-            root,
-            dependencies: const [],
-            devDependencies: [
-              PackageVersions.entry('mocktail'),
-              if (stateManagement.isBloc) PackageVersions.entry('bloc_test'),
-            ],
-          );
-          return 'removed ${present.join(', ')}; added mocktail'
-              '${stateManagement.isBloc ? ' and bloc_test' : ''} — run '
-              '`fvm flutter pub get`, then `moarch create tests`';
-        },
-      ),
-    ];
-  }
-
   static List<Diagnostic> _dependencies(String libPath, String pubspec) {
     final stateManagement = StateManagement.fromPubspec(pubspec);
 
@@ -1254,7 +707,6 @@ abstract final class ProjectInspector {
     ];
 
     findings.addAll(_locator(libPath, stateManagement));
-    findings.addAll(_mogen(p.dirname(libPath), pubspec, stateManagement));
 
     // go_router and config/router/ are generated together — one without the
     // other means an edit went half-applied.
@@ -1302,8 +754,8 @@ abstract final class ProjectInspector {
       );
     }
 
-    // Before 9.2.0 the router had no anchor, so `create feature` prints the
-    // route instead of adding it. Nothing is broken, so it is a note.
+    // Without its anchor `create feature` prints the route instead of adding
+    // it. Nothing is broken, so it is a note.
     if (hasRouterFiles) {
       final missing =
           [
@@ -1382,27 +834,16 @@ abstract final class ProjectInspector {
             'auth_remote_datasource.dart',
           ),
         ).existsSync() &&
-        (File(
-              p.join(
-                libPath,
-                'features',
-                'auth',
-                'data',
-                'models',
-                'auth_user_model.dart',
-              ),
-            ).existsSync() ||
-            // Where a project scaffolded from 8.0.0 to 10.0.0 keeps it.
-            File(
-              p.join(
-                libPath,
-                'features',
-                'auth',
-                'domain',
-                'models',
-                'auth_user_model.dart',
-              ),
-            ).existsSync());
+        File(
+          p.join(
+            libPath,
+            'features',
+            'auth',
+            'data',
+            'models',
+            'auth_user_model.dart',
+          ),
+        ).existsSync();
 
     if (usesGoogleSignIn && !pubspec.contains('google_sign_in:')) {
       findings.add(
@@ -1673,24 +1114,9 @@ abstract final class ProjectInspector {
   // ── Widget kit ──────────────────────────────────────────────────────────────
 
   /// The catalog entries whose file is present under `lib/shared/`.
-  ///
-  /// An entry that has moved counts as present at either path: a project that
-  /// has not run `moarch update` since the move still holds a real, compiling
-  /// file, and the checks below are about what that file imports — not about
-  /// which directory it sits in.
   static List<WidgetSpec> generatedWidgets(String libPath) => WidgetCatalog.all
-      .where(
-        (spec) =>
-            File(spec.pathIn(libPath)).existsSync() ||
-            _legacyExists(spec, libPath),
-      )
+      .where((spec) => File(spec.pathIn(libPath)).existsSync())
       .toList();
-
-  /// Whether [spec] is present at the path moarch wrote before it moved.
-  static bool _legacyExists(WidgetSpec spec, String libPath) {
-    final legacy = spec.legacyPathIn(libPath);
-    return legacy != null && File(legacy).existsSync();
-  }
 
   /// Two ways the kit drifts out of sync, both of which stop the project
   /// compiling: a widget whose dependency was never generated (broken

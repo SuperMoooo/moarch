@@ -19,14 +19,8 @@ void main() {
         output,
         contains('enum AppTextButtonType { plain, underlined, tonal }'),
       );
-      expect(
-        output,
-        contains('enum AppTextButtonShape { square, rounded, pill }'),
-      );
-      expect(
-        output,
-        contains('enum AppTextButtonSize { small, medium, large }'),
-      );
+      expect(output, contains('final AppShape shape;'));
+      expect(output, contains('final AppSize size;'));
     });
 
     test('the neutral variant follows the theme rather than a fixed grey', () {
@@ -34,7 +28,7 @@ void main() {
         output,
         contains(
           'AppTextButtonVariant.neutral => (\n'
-          '          theme.colorScheme.onSurface,',
+          '        theme.colorScheme.onSurface,',
         ),
       );
     });
@@ -43,8 +37,8 @@ void main() {
       expect(
         output,
         contains(
-          'AppTextButtonType.plain || AppTextButtonType.underlined =>\n'
-          '        Colors.transparent,',
+          'AppTextButtonType.plain ||\n'
+          '      AppTextButtonType.underlined => Colors.transparent,',
         ),
       );
     });
@@ -61,11 +55,12 @@ void main() {
     });
 
     test('a disabled button stays its variant, just faded', () {
-      expect(output, contains('static const double _disabledOpacity = 0.38;'));
       expect(
         output,
         contains(
-          'enabled ? accent : accent.withValues(alpha: _disabledOpacity)',
+          'final foreground = enabled\n'
+          '        ? accent\n'
+          '        : accent.withValues(alpha: AppDesign.disabledOpacity);',
         ),
       );
     });
@@ -88,7 +83,9 @@ void main() {
       expect(
         output,
         contains(
-          'dense ? MaterialTapTargetSize.shrinkWrap : MaterialTapTargetSize.padded',
+          'dense\n'
+          '            ? MaterialTapTargetSize.shrinkWrap\n'
+          '            : MaterialTapTargetSize.padded',
         ),
       );
     });
@@ -182,7 +179,8 @@ void main() {
       expect(
         output,
         contains(
-          'Color? _variantColor(ThemeData theme) => switch (variant) {\n        null => null,',
+          'Color? _variantColor(ThemeData theme) => switch (variant) {\n'
+          '    null => null,',
         ),
       );
     });
@@ -227,8 +225,8 @@ void main() {
       expect(
         output,
         contains(
-          '_SpanGestureKind.longPress => LongPressGestureRecognizer()\n'
-          '        ..onLongPress = _handleLongPress,',
+          '_SpanGestureKind.longPress =>\n'
+          '        LongPressGestureRecognizer()..onLongPress = _handleLongPress,',
         ),
       );
       expect(output, isNot(contains('MultiTapGestureRecognizer')));
@@ -255,7 +253,7 @@ void main() {
       expect(
         output,
         contains(
-          'mouseCursor:\n          _isTappable ? SystemMouseCursors.click : MouseCursor.defer,',
+          'mouseCursor: _isTappable ? SystemMouseCursors.click : MouseCursor.defer,',
         ),
       );
       expect(output, contains('semanticsLabel: semanticsLabel,'));
@@ -285,7 +283,7 @@ void main() {
       expect(
         output,
         contains(
-          'decoration =\n            underline ? TextDecoration.underline : TextDecoration.none,',
+          'decoration = underline ? TextDecoration.underline : TextDecoration.none,',
         ),
       );
     });
@@ -459,7 +457,11 @@ void main() {
         final spec = WidgetCatalog.byName(name)!;
         expect(spec.packages, isEmpty);
         expect(spec.needsRouter, isFalse);
-        expect(spec.deps, isEmpty, reason: '$name should stand on its own');
+        expect(
+          spec.deps,
+          name == 'text-button' ? ['variants'] : isEmpty,
+          reason: '$name should stand on its own',
+        );
       }
     });
   });

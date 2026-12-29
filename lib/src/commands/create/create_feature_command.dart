@@ -12,6 +12,7 @@ import '../../utils/api_constants_utils.dart';
 import '../../utils/checklist.dart';
 import '../../utils/file_utils.dart';
 import '../../utils/injector_utils.dart';
+import '../../utils/project_declarations.dart';
 import '../../utils/project_manifest.dart';
 import '../../utils/project_paths.dart';
 import '../../utils/pubspec_utils.dart';
@@ -136,16 +137,14 @@ class CreateFeatureCommand extends Command<int> {
           '${featureName}_remote_datasource.dart',
         ),
       ).existsSync();
-      // A feature from before 10.0.0 has `_repository_impl.dart` instead.
-      final hasRepo =
-          [
-            '${featureName}_repository.dart',
-            '${featureName}_repository_impl.dart',
-          ].any(
-            (file) => File(
-              p.join(featurePath, 'data', 'repositories', file),
-            ).existsSync(),
-          );
+      final hasRepo = File(
+        p.join(
+          featurePath,
+          'data',
+          'repositories',
+          '${featureName}_repository.dart',
+        ),
+      ).existsSync();
       final hasHolder = File(
         p.join(
           featurePath,
@@ -178,6 +177,41 @@ class CreateFeatureCommand extends Command<int> {
     // What this project talks to. The datasource is the one layer whose shape
     // depends on it: Dio and a REST path, or a Firestore collection.
     final context = ScaffoldContext.detect(p.dirname(p.absolute(libPath)));
+    if (argResults!.wasParsed('tag') && !context.hasApiClient) {
+      _logger.err(
+        '--tag picks endpoints from the API client, and this project has '
+        'none. Generate it first with: moarch api generate',
+      );
+      return 1;
+    }
+    final clash = ProjectDeclarations.read(libPath).clashProblem(
+      [
+        for (final suffix in [
+          'View',
+          'Skeleton',
+          'State',
+          if (templates.isBloc) ...['Page', 'Bloc', 'Event', 'Started'],
+          if (!templates.isBloc) 'Notifier',
+          'Repository',
+          'RemoteDataSource',
+          'LocalDataSource',
+          'Model',
+        ])
+          '$className$suffix',
+      ],
+      name: rest.first,
+      what: 'feature',
+      // Another feature's model, or the API client's, is never imported
+      // beside this one's.
+      ignoring: (declared, file) =>
+          declared == '${className}Model' &&
+          (file.startsWith('features/') || file.startsWith('core/api/')),
+    );
+    if (clash != null) {
+      _logger.err(clash);
+      return 1;
+    }
+
     final hasDio = context.hasDio;
     final hasFirestore = context.hasFirestore;
     // Both installed → the user picks per feature. Only one → that one. None
@@ -393,7 +427,6 @@ class CreateFeatureCommand extends Command<int> {
     var injectorPatch = InjectorPatchResult.none;
     var routePatch = RoutePatchResult.noRouter;
     var endpointPatch = EndpointPatchResult.noConstants;
-    var staleActionBase = false;
     var databaseKeepsRecords = true;
 
     try {
@@ -497,10 +530,6 @@ class CreateFeatureCommand extends Command<int> {
             templates.actionBaseFile,
           );
           await FileUtils.writeFile(actionBase, templates.actionBase());
-          final file = File(actionBase);
-          staleActionBase =
-              file.existsSync() &&
-              templates.isStaleActionBase(file.readAsStringSync());
         }
       }
       if (selected.contains(_kView)) {
@@ -700,14 +729,6 @@ class CreateFeatureCommand extends Command<int> {
       case RoutePatchResult.noRouter:
         break;
     }
-    if (staleActionBase) {
-      _logger.warn(
-        '  core/utils/${templates.actionBaseFile} predates '
-        'ActionBlocMixin, which ${className}Bloc uses —',
-      );
-      _logger.info('  run `moarch update app-status` before building.');
-      _logger.info('');
-    }
     // Tests are generated from the code, so they come once the TODOs above
     // have real methods — generating them now would test the placeholders.
     _logger.info('Once it has real methods, generate its tests with:');
@@ -799,9 +820,8 @@ class CreateFeatureCommand extends Command<int> {
   /// bloc, `AppAsyncView` and the action listener on Riverpod — along with
   /// everything they import in turn.
   ///
-  /// A no-op on a project scaffolded by this version ([FileUtils.writeFile]
-  /// never overwrites); it is older projects that would otherwise get a view
-  /// importing a file they never generated.
+  /// A no-op where they are all there ([FileUtils.writeFile] never
+  /// overwrites); a project that deleted one gets it back.
   Future<void> _ensureViewWidgets(String libPath) async {
     final projectRoot = p.dirname(p.absolute(libPath));
     // Read off the project, so these come out for the stack the view uses.

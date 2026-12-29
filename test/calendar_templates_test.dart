@@ -22,11 +22,8 @@ void main() {
         contains('enum AppCalendarFormat { month, twoWeeks, week }'),
       );
       expect(output, contains('enum AppCalendarWeekStart'));
-      expect(output, contains('AppInputVariant? variant'));
-      expect(
-        output,
-        contains('AppInputStyle.accentOf(context, widget.variant)'),
-      );
+      expect(output, contains('final AppVariant? variant;'));
+      expect(output, contains('AppAccent.of(context, widget.variant)'));
     });
 
     test('re-keys events to the day, which is the whole gotcha', () {
@@ -215,7 +212,7 @@ void main() {
       expect(spec.file, 'calendar/app_calendar.dart');
       expect(spec.category, 'Inputs');
       expect(spec.packages, ['table_calendar: ']);
-      expect(spec.deps, ['input-style']);
+      expect(spec.deps, ['variants']);
       expect(spec.needsRouter, isFalse);
     });
 
@@ -225,12 +222,12 @@ void main() {
     });
 
     test('its import reaches sideways, out of its own folder', () {
-      // It lives in calendar/, so the style it shares with the input family
-      // is a directory across rather than a sibling.
-      expect(output, contains("import '../inputs/app_input_style.dart';"));
+      // It lives in calendar/, so the options it shares with the kit are
+      // a directory up rather than a sibling.
+      expect(output, contains("import '../app_variants.dart';"));
       expect(
         output,
-        contains("import '../../../core/constants/app_constants.dart';"),
+        contains("import '../../../core/constants/app_design.dart';"),
       );
     });
   });

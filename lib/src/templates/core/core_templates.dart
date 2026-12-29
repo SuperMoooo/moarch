@@ -483,7 +483,7 @@ const _unaccented = 'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuNnCc';
   /// [withDark] adds the second palette `AppTheme.dark` is built from. Without
   /// it the file holds one brand palette and nothing else — see
   /// `moarch create theme --dark` for adding the dark half later.
-  static String appConstants({bool withDark = false}) {
+  static String appDesign({bool withDark = false}) {
     final darkPalette = withDark
         ? r'''
 
@@ -513,7 +513,7 @@ const _unaccented = 'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuNnCc';
     return '''
 import 'package:material_ui/material_ui.dart';
 
-/// How round the app's corners are — see [AppConstants.corners].
+/// How round the app's corners are — see [AppDesign.corners].
 enum AppCorners {
   /// No radius anywhere: cards, inputs, buttons, sheets, chips and pills.
   square,
@@ -525,7 +525,7 @@ enum AppCorners {
   rounded,
 }
 
-abstract final class AppConstants {
+abstract final class AppDesign {
   // WCAG AA: onPrimary on primary, onSurface/onSurfaceMuted on every surface and primary on surface 4.5:1; outline 3:1.
   static const Color primary = Color(0xFF000000);
   static const Color secondary = Color(0xFF000000);
@@ -552,8 +552,9 @@ abstract final class AppConstants {
   static const Color warning = Color(0xFF9A4A00);
   static const Color info = Color(0xFF0265A8);
 $darkPalette
-  // Null uses the platform default; name a font declared in pubspec.yaml.
-  static const String? fontFamily = null;
+  // Families declared in pubspec.yaml.
+  static const String displayFont = 'Familjen Grotesk';
+  static const String bodyFont = 'Figtree';
 
   static const List<Color> avatarPalette = [
     Color(0xFFEF5350),
@@ -603,6 +604,10 @@ $darkPalette
 
   static const double touchTarget = 48;
 
+  static const double disabledOpacity = 0.38;
+  static const double tonalOpacity = 0.12;
+  static const double borderOpacity = 0.4;
+
   /// How round the whole app is.
   static const AppCorners corners = AppCorners.rounded;
 
@@ -640,86 +645,6 @@ $darkPalette
 }
 ''';
   }
-
-  /// The `AppConstants` tokens a widget may read that older projects lack, and
-  /// the literal each one stands for.
-  ///
-  /// `app_constants.dart` is the first file a team edits — it holds the
-  /// palette — so `update` almost never refreshes it, while the widgets
-  /// reading it are refreshed freely. A widget written against a token the
-  /// project's constants do not declare would not compile, so
-  /// [inlineMissingTokens] writes these literals in their place: the same
-  /// value, just not shared.
-  static const Map<String, String> tokenLiterals = {
-    'AppConstants.curveStandard': 'Curves.easeInOut',
-    'AppConstants.curveEnter': 'Curves.easeOutCubic',
-    'AppConstants.curveExit': 'Curves.easeInCubic',
-  };
-
-  /// The corner tokens a widget reads (10.2.0), and the literal each stands
-  /// for in a project whose `AppConstants` predates them: its corners are the
-  /// fixed rounded ones, so it is never square.
-  static const Map<String, String> cornerTokenLiterals = {
-    'AppConstants.squareCorners': 'false',
-  };
-
-  /// [source] with every [cornerTokenLiterals] token replaced by its literal.
-  static String inlineMissingCornerTokens(String source) {
-    var out = source;
-    cornerTokenLiterals.forEach((token, literal) {
-      out = out.replaceAll(token, literal);
-    });
-    return out;
-  }
-
-  /// [source] with every [tokenLiterals] token replaced by its literal — for
-  /// a project whose `AppConstants` predates them.
-  static String inlineMissingTokens(String source) {
-    var out = source;
-    tokenLiterals.forEach((token, literal) {
-      out = out.replaceAll(token, literal);
-    });
-    return out;
-  }
-
-  /// The color roles `AppTheme` reads that an `AppConstants` from before 9.9.0
-  /// lacks, and the token each one fell back to then.
-  ///
-  /// `app_theme.dart` is refreshed by `update` while the constants it reads
-  /// are almost never, so a theme written against these roles would not
-  /// compile in a project whose palette predates them. The fallbacks are the
-  /// colors the old theme used, so the refreshed theme looks the way the old
-  /// one did. Every literal is const, as the theme reads some of them in a
-  /// const context.
-  static const Map<String, String> colorRoleLiterals = {
-    'AppConstants.onPrimaryDark': 'AppConstants.surfaceDark',
-    'AppConstants.onSecondaryDark': 'AppConstants.surfaceDark',
-    'AppConstants.onTertiaryDark': 'AppConstants.surfaceDark',
-    'AppConstants.onSurfaceMutedDark': 'AppConstants.onSurfaceDark',
-    'AppConstants.onPrimary': 'AppConstants.surface',
-    'AppConstants.onSecondary': 'AppConstants.surface',
-    'AppConstants.onTertiary': 'AppConstants.surface',
-    'AppConstants.onSurfaceMuted': 'AppConstants.onSurface',
-  };
-
-  /// [source] with every [colorRoleLiterals] role replaced by its fallback —
-  /// for a project whose `AppConstants` predates them.
-  ///
-  /// The `*Dark` roles come first in the map so `onPrimary` never matches
-  /// the front of `onPrimaryDark`.
-  static String inlineMissingColorRoles(String source) {
-    var out = source;
-    colorRoleLiterals.forEach((role, literal) {
-      out = out.replaceAll(role, literal);
-    });
-    return out;
-  }
-
-  /// Whether [constantsSource] (an `app_constants.dart`) declares the color
-  /// roles in [colorRoleLiterals]. Matches the declaration, not a mention —
-  /// the palette's own comment names the role.
-  static bool declaresColorRoles(String constantsSource) =>
-      RegExp(r'\bColor\s+onSurfaceMuted\b').hasMatch(constantsSource);
 
   /// The comment `moarch create feature` inserts each feature's endpoint
   /// above. Load-bearing: the generated source says so.
@@ -815,13 +740,12 @@ abstract final class ApiConstants {
 ''';
   }
 
-  /// The paths a template may reach through `ApiConstants` that an older
-  /// project's `api_constants.dart` does not declare, by constant name.
+  /// The paths a template may reach through `ApiConstants` that a project's
+  /// `api_constants.dart` may not declare, by constant name.
   ///
-  /// The same problem [tokenLiterals] solves for `AppConstants`: the
-  /// constants file is edited by every team, so `update` rarely refreshes it,
-  /// while the files reading it are refreshed freely. [inlineMissingEndpoints]
-  /// writes these in place of an undeclared constant.
+  /// A gate or service added after `init` calls a path the constants were not
+  /// generated with, and every team edits that file, so it is not rewritten:
+  /// [inlineMissingEndpoints] writes the path in place of the constant.
   static const Map<String, String> endpointLiterals = {
     'authDeviceToken': '/auth/device-token',
     'authPasswordForgot': '/auth/password/forgot',

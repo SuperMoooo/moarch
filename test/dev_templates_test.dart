@@ -59,7 +59,7 @@ void main() {
       final yaml = loadYaml(DevTemplates.launcherIcons()) as Map;
       final icons = yaml['flutter_launcher_icons'] as Map;
 
-      expect(icons['image_path'], 'assets/icon/icon.png');
+      expect(icons['image_path'], 'assets/brand/launcher/icon.png');
       expect(icons['android'], isTrue);
       expect(icons['ios'], isTrue);
       expect(icons['remove_alpha_ios'], isTrue);
@@ -69,7 +69,7 @@ void main() {
       final source = DevTemplates.launcherIconsFlavor('dev');
       final icons = (loadYaml(source) as Map)['flutter_launcher_icons'] as Map;
 
-      expect(icons['image_path'], 'assets/icon/dev.png');
+      expect(icons['image_path'], 'assets/brand/launcher/dev.png');
       expect(source, contains('AppIcon-dev'));
       expect(source, contains('ASSETCATALOG_COMPILER_APPICON_NAME'));
     });

@@ -5,19 +5,15 @@ abstract final class DragTemplates {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../inputs/app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../app_variants.dart';
+import '../../../core/constants/app_design.dart';
 
 /// How big an item is along the section's own axis.
 enum AppDragSize { fit, small, medium, large }
 
 /// What the three named [AppDragSize]s measure, in logical pixels.
 class AppDragSizes {
-  const AppDragSizes({
-    this.small = 88,
-    this.medium = 140,
-    this.large = 220,
-  });
+  const AppDragSizes({this.small = 88, this.medium = 140, this.large = 220});
 
   final double small;
   final double medium;
@@ -25,11 +21,11 @@ class AppDragSizes {
 
   /// The extent for [size], or null when the child sizes itself.
   double? resolve(AppDragSize size) => switch (size) {
-        AppDragSize.fit => null,
-        AppDragSize.small => small,
-        AppDragSize.medium => medium,
-        AppDragSize.large => large,
-      };
+    AppDragSize.fit => null,
+    AppDragSize.small => small,
+    AppDragSize.medium => medium,
+    AppDragSize.large => large,
+  };
 }
 
 /// What starts a drag.
@@ -76,7 +72,7 @@ class AppDragSection extends StatelessWidget {
     this.orientation = Axis.vertical,
     this.trigger = AppDragTrigger.longPress,
     this.sizes = const AppDragSizes(),
-    this.spacing = AppConstants.space8,
+    this.spacing = AppDesign.space8,
     this.padding = EdgeInsets.zero,
     this.shrinkWrap,
     this.physics,
@@ -85,6 +81,7 @@ class AppDragSection extends StatelessWidget {
     this.onReorderEnd,
     this.handleIcon = Icons.drag_indicator,
     this.variant,
+    this.shape = AppShape.rounded,
   });
 
   final List<AppDragItem> items;
@@ -126,7 +123,10 @@ class AppDragSection extends StatelessWidget {
   final IconData handleIcon;
 
   /// Tints the drag handle.
-  final AppInputVariant? variant;
+  final AppVariant? variant;
+
+  /// Corners of the shadow under a lifted item.
+  final AppShape shape;
 
   static const double _liftScale = 0.04;
   static const double _liftElevation = 8;
@@ -182,7 +182,8 @@ class AppDragSection extends StatelessWidget {
       itemCount: items.length,
       scrollDirection: orientation,
       shrinkWrap: shrinkWrap ?? orientation == Axis.vertical,
-      physics: physics ??
+      physics:
+          physics ??
           (orientation == Axis.vertical
               ? const NeverScrollableScrollPhysics()
               : null),
@@ -214,10 +215,11 @@ class AppDragSection extends StatelessWidget {
           ReorderableDragStartListener(
             index: index,
             child: Padding(
-              padding: const EdgeInsets.all(AppConstants.space8),
+              padding: const EdgeInsets.all(AppDesign.space8),
               child: Icon(
                 handleIcon,
-                color: AppInputStyle.accentOrNull(context, variant) ??
+                color:
+                    AppAccent.orNull(context, variant) ??
                     Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
@@ -248,10 +250,10 @@ class AppDragSection extends StatelessWidget {
     return switch (trigger) {
       // After a hold: an immediate listener here would swallow the scroll.
       AppDragTrigger.longPress => ReorderableDelayedDragStartListener(
-          key: key,
-          index: index,
-          child: content,
-        ),
+        key: key,
+        index: index,
+        child: content,
+      ),
       AppDragTrigger.handle => KeyedSubtree(key: key, child: content),
     };
   }
@@ -266,7 +268,7 @@ class AppDragSection extends StatelessWidget {
           child: Material(
             color: Colors.transparent,
             elevation: _liftElevation * t,
-            borderRadius: AppConstants.borderRadius12,
+            borderRadius: shape.radius(),
             child: child,
           ),
         );

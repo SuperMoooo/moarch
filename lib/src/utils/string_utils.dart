@@ -150,6 +150,70 @@ class StringUtils {
     'widget',
   };
 
+  /// The [_featureNamesFlutterTakes] whose clash is `<Name>State`, the only
+  /// class of a lone bloc Flutter has one of: a `list` bloc is fine.
+  static const Set<String> _blocNamesFlutterTakes = {
+    'animated_grid',
+    'animated_list',
+    'animated_widget_base',
+    'autofill_group',
+    'connection',
+    'cross_fade',
+    'drawer_controller',
+    'editable_text',
+    'form',
+    'form_field',
+    'implicitly_animated_widget',
+    'lock',
+    'navigator',
+    'nested_scroll_view',
+    'overlay',
+    'paginated_data_table',
+    'popup_menu_button',
+    'popup_menu_item',
+    'raw_gesture_detector',
+    'raw_scrollbar',
+    'raw_tooltip',
+    'refresh_indicator',
+    'reorderable_list',
+    'scaffold',
+    'scaffold_messenger',
+    'scroll_notification_observer',
+    'scrollable',
+    'segmented_button',
+    'selectable_region',
+    'selection_area',
+    'sliver_animated_grid',
+    'sliver_animated_list',
+    'sliver_reorderable_list',
+    'step',
+    'tooltip',
+    'two_dimensional_scrollable',
+    'undo_history',
+    'widget',
+  };
+
+  /// Scope names whose `<Name>Scope` Flutter or go_router already exports,
+  /// from Flutter 3.50 and go_router 18.2.
+  static const Set<String> _scopeNamesFlutterTakes = {
+    'ActiveBranch',
+    'Autofill',
+    'Build',
+    'DisableWidgetInspector',
+    'EnableWidgetInspector',
+    'Focus',
+    'GoRouterStateRegistry',
+    'HeroController',
+    'Pop',
+    'Restoration',
+    'RootRestoration',
+    'SelectableRegionSelectionStatus',
+    'SelectionRegistrar',
+    'UnmanagedRestoration',
+    'WillPop',
+    'Window',
+  };
+
   /// The instance members every Dart class inherits from `Object`. A
   /// feature declares `static const <name>` in `AppRoutes` and
   /// `ApiConstants`, and a static member cannot share a name with an
@@ -214,15 +278,44 @@ class StringUtils {
       return '"$raw" becomes "$constantName" in AppRoutes and ApiConstants, '
           'a member every Dart object has, so it cannot name a feature.';
     }
-    // The classes are named from the PascalCase form, which drops every
-    // underscore, so `list_` and `form__field` are `list` and `form_field`
-    // to the compiler. Compare that form, not the folder name.
+    return _flutterClashProblem(
+      raw,
+      takenNames: _featureNamesFlutterTakes,
+      suffix: 'View',
+    );
+  }
+
+  /// [nameProblem] for a bloc, plus a name whose generated classes would
+  /// clash with ones Flutter or flutter_bloc export.
+  static String? blocNameProblem(String raw) =>
+      nameProblem(raw, what: 'bloc name') ??
+      _flutterClashProblem(
+        raw,
+        takenNames: _blocNamesFlutterTakes,
+        suffix: 'State',
+      );
+
+  /// Why the scope [stem] (`Matter` for `MatterScope`) cannot be created, or
+  /// null when Flutter has no scope of that name.
+  static String? scopeStemProblem(String stem) =>
+      _scopeNamesFlutterTakes.contains(stem)
+      ? 'Flutter already has a ${stem}Scope, and a file importing both would '
+            'not compile. Pick another name for the scope.'
+      : null;
+
+  // The classes are named from the PascalCase form, which drops every
+  // underscore, so `list_` and `form__field` are `list` and `form_field` to
+  // the compiler. Compare that form, not the folder name.
+  static String? _flutterClashProblem(
+    String raw, {
+    required Set<String> takenNames,
+    required String suffix,
+  }) {
     final className = toPascalCase(raw);
     final classNameAsSnake = toSnakeCase(className);
-    if (!_featureNamesFlutterTakes.contains(classNameAsSnake)) return null;
-    return '"$raw" would give the feature classes that Flutter or its state '
-        'package already exports (${className}View, say), and the project '
-        'would stop compiling. Pick a longer name (${classNameAsSnake}_items, '
-        'say).';
+    if (!takenNames.contains(classNameAsSnake)) return null;
+    return '"$raw" would declare classes that Flutter or its state package '
+        'already exports ($className$suffix, say), and the project would stop '
+        'compiling. Pick a longer name (${classNameAsSnake}_items, say).';
   }
 }

@@ -9,6 +9,7 @@ import '../../utils/dart_source.dart';
 import '../../utils/drift_table_builder.dart';
 import '../../utils/file_utils.dart';
 import '../../utils/model_field_parser.dart';
+import '../../utils/project_declarations.dart';
 import '../../utils/project_manifest.dart';
 import '../../utils/project_paths.dart';
 import '../../utils/scaffold_catalog.dart';
@@ -90,7 +91,7 @@ class CreateTableCommand extends Command<int> {
     final table = '${cls}Rows';
     final plan = DriftTableBuilder.plan(
       fields,
-      enums: _projectEnums(libPath),
+      enums: ProjectDeclarations.read(libPath).enums,
       table: table,
     );
     if (plan.idType == null) {
@@ -352,24 +353,6 @@ class CreateTableCommand extends Command<int> {
       'lib/config/di: register ${cls}LocalDataSource with '
       '`getIt<AppDatabase>()` instead of `getIt<LocalCache>()`.',
     );
-  }
-
-  /// Every enum declared under lib/, which is what tells a `textEnum` column
-  /// from a nested model stored as JSON.
-  Set<String> _projectEnums(String libPath) {
-    final enums = <String>{};
-    final pattern = RegExp(r'^\s*enum\s+(\w+)', multiLine: true);
-    for (final entity in Directory(libPath).listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      if (entity.path.endsWith('.g.dart') ||
-          entity.path.endsWith('.freezed.dart')) {
-        continue;
-      }
-      for (final match in pattern.allMatches(entity.readAsStringSync())) {
-        enums.add(match.group(1)!);
-      }
-    }
-    return enums;
   }
 
   /// The class names a column's type mentions — `List<TagModel>` → TagModel.

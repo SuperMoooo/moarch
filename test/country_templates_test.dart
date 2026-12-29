@@ -20,7 +20,8 @@ void main() {
       expect(
         output,
         contains(
-          'filter: (countries, query) => AppCountries.search(query, within: countries),',
+          'filter: (countries, query) =>\n'
+          '          AppCountries.search(query, within: countries),',
         ),
       );
     });

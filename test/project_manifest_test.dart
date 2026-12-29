@@ -179,7 +179,7 @@ void main() {
 
     // Replacing it, even with a backup beside it, gives a near-empty manifest
     // stamped with today's version: `update` and `doctor` stop warning and
-    // `doctor` reads the project as new (U24). So it stays until repaired.
+    // `doctor` reads the project as new. So it stays until repaired.
     test('is left exactly as it is when a command saves', () async {
       final file = File(p.join(tempDir.path, '.moarch.yaml'))
         ..writeAsStringSync(conflicted);

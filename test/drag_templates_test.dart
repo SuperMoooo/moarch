@@ -108,7 +108,8 @@ void main() {
       expect(
         output,
         contains(
-          'physics: physics ??\n'
+          'physics:\n'
+          '          physics ??\n'
           '          (orientation == Axis.vertical\n'
           '              ? const NeverScrollableScrollPhysics()\n'
           '              : null),',
@@ -154,7 +155,7 @@ void main() {
       expect(spec.file, 'drag/app_drag_section.dart');
       expect(spec.category, 'Layout & content');
       expect(spec.packages, isEmpty);
-      expect(spec.deps, ['input-style']);
+      expect(spec.deps, ['variants']);
     });
   });
 }

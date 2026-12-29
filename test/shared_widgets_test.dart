@@ -126,7 +126,7 @@ void main() {
     test('draws its own outlined card on the overlay', () {
       expect(output, contains('class _ToastCard extends StatelessWidget'));
       expect(output, contains('border: Border.all('));
-      expect(output, contains('boxShadow: ['));
+      expect(output, contains('boxShadow: context.shadows.overlay,'));
       expect(output, contains('Overlay.maybeOf(context, rootOverlay: true)'));
       expect(output, contains('overlay.insert(entry);'));
     });
@@ -137,25 +137,25 @@ void main() {
         expect(
           output,
           contains(
-            'static const Duration _enterDuration = AppConstants.duration300;',
+            'static const Duration _enterDuration = AppDesign.duration300;',
           ),
         );
         expect(
           output,
           contains(
-            'static const Duration _exitDuration = AppConstants.duration200;',
+            'static const Duration _exitDuration = AppDesign.duration200;',
           ),
         );
         // Decelerating in, accelerating out — reversing easeOutCubic would have
         // the card crawl off the screen. The tokens are those two curves.
-        expect(output, contains('curve: AppConstants.curveEnter,'));
-        expect(output, contains('reverseCurve: AppConstants.curveExit,'));
+        expect(output, contains('curve: AppDesign.curveEnter,'));
+        expect(output, contains('reverseCurve: AppDesign.curveExit,'));
         expect(
-          CoreTemplates.appConstants(),
+          CoreTemplates.appDesign(),
           contains('curveEnter = Curves.easeOutCubic'),
         );
         expect(
-          CoreTemplates.appConstants(),
+          CoreTemplates.appDesign(),
           contains('curveExit = Curves.easeInCubic'),
         );
         // Fade, rise and scale run off the same curve.
@@ -242,29 +242,8 @@ void main() {
         output,
         contains('final isDark = theme.brightness == Brightness.dark;'),
       );
-      expect(
-        output,
-        contains('final (accent, icon) = AppToast._resolve(type);'),
-      );
+      expect(output, contains('context.statusColors'));
       expect(output, contains('required this.type,'));
-    });
-
-    test('picks the status color per brightness only with a dark theme', () {
-      final dark = SharedTemplates.appToast(withDark: true);
-      expect(
-        dark,
-        contains('final (accent, icon) = AppToast._resolve(type, isDark);'),
-      );
-      expect(
-        dark,
-        contains('isDark ? AppConstants.successDark : AppConstants.success'),
-      );
-
-      // With one brand theme those *Dark constants are not generated at all,
-      // so reading them would not compile.
-      expect(output, isNot(contains('Dark :')));
-      expect(output, isNot(contains('AppConstants.successDark')));
-      expect(output, contains('AppConstants.success,'));
     });
 
     test('sits on an elevated surface in dark, a plain one in light', () {
@@ -443,7 +422,7 @@ void main() {
     final output = SharedTemplates.appSingleScrollView();
 
     test('decides the page defaults so screens stop re-deciding them', () {
-      expect(output, contains('this.padding = AppConstants.paddingPage'));
+      expect(output, contains('this.padding = AppDesign.paddingPage'));
       expect(
         output,
         contains(
@@ -611,7 +590,7 @@ void main() {
     test('the painted shape and the target are measured apart', () {
       expect(output, contains('static double dimensionOf('));
       expect(output, contains('static double tapTargetOf('));
-      expect(output, contains('painted < AppConstants.touchTarget'));
+      expect(output, contains('painted < AppDesign.touchTarget'));
     });
 
     test('the slop appears only when the shape is under the minimum', () {
@@ -665,11 +644,11 @@ void main() {
       // black: a disabled ghost button came out as a grey box.
       expect(
         SharedTemplates.appIconButton(),
-        contains('alpha: backgroundColor.a * _disabledOpacity'),
+        contains('alpha: backgroundColor.a * AppDesign.disabledOpacity'),
       );
       expect(
         TextTemplates.appTextButton(),
-        contains('alpha: background.a * _disabledOpacity'),
+        contains('alpha: background.a * AppDesign.disabledOpacity'),
       );
     });
 
@@ -705,7 +684,7 @@ void main() {
         dialog.indexOf('child: AppButton('),
         dialog.indexOf('label: cancelLabel,'),
       );
-      expect(cancel, contains('variant: AppButtonVariant.secondary,'));
+      expect(cancel, contains('variant: AppVariant.secondary,'));
     });
 
     test('the drawer writes its picked label in onSurface', () {

@@ -15,8 +15,8 @@ inside it.
 
    ```bash
    cd "$(mktemp -d)"
-   flutter create --org dev.moarch.check demo_riverpod
-   flutter create --org dev.moarch.check demo_bloc
+   flutter create --platforms=android,ios --org dev.moarch.check demo_riverpod
+   flutter create --platforms=android,ios --org dev.moarch.check demo_bloc
    ```
 
 2. **Scaffold** from this checkout (`<repo>` is the moarch repository):

@@ -163,15 +163,6 @@ void main() {
       // The unexpected still reaches onError and the BlocObserver.
       expect(output, contains('addError(error, stackTrace);'));
     });
-
-    test('a stale app_status.dart is told apart from a current one', () {
-      const blocStack = StackTemplates(StateManagement.bloc);
-      const riverpodStack = StackTemplates(StateManagement.riverpod);
-
-      expect(blocStack.isStaleActionBase(blocStack.actionBase()), isFalse);
-      expect(blocStack.isStaleActionBase('enum AppStatus { initial }'), isTrue);
-      expect(riverpodStack.isStaleActionBase(''), isFalse);
-    });
   });
 
   group('feature', () {
@@ -654,11 +645,9 @@ void main() {
         output.holderBlock,
         contains('OrdersBloc(getIt<OrdersRepository>())'),
       );
-      // Each block carries the heading that makes re-registering a no-op —
-      // and the single-file layout takes both under one.
+      // Each block carries the heading that makes re-registering a no-op.
       expect(output.dataBlock, contains('// ── Orders '));
       expect(output.holderBlock, contains('// ── Orders '));
-      expect('// ── Orders '.allMatches(output.combined).length, 1);
     });
 
     test('inserts above the anchor and adds only the missing imports', () {

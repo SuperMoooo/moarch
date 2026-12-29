@@ -7,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:table_calendar/table_calendar.dart';
 
-import '../inputs/app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../app_variants.dart';
+import '../../../core/constants/app_design.dart';
 
 /// How much of the month [AppCalendar] shows at once.
 enum AppCalendarFormat { month, twoWeeks, week }
@@ -34,6 +34,7 @@ class AppCalendar extends StatefulWidget {
     this.weekStart = AppCalendarWeekStart.monday,
     this.selectableDay,
     this.variant,
+    this.dayShape = AppShape.pill,
     this.locale,
     this.rowHeight = 46,
     this.readOnly = false,
@@ -79,7 +80,10 @@ class AppCalendar extends StatefulWidget {
   final bool Function(DateTime day)? selectableDay;
 
   /// Colors the selected day, today's ring and the event dots.
-  final AppInputVariant? variant;
+  final AppVariant? variant;
+
+  /// Corners of the selected day and today.
+  final AppShape dayShape;
 
   /// Shows the month at full strength but refuses to change the selection.
   final bool readOnly;
@@ -96,9 +100,6 @@ class AppCalendar extends StatefulWidget {
 typedef _Marker = ({Color? color, int overflow});
 
 class _AppCalendarState extends State<AppCalendar> {
-  static const double _todayFill = 0.12;
-  static const double _disabledOpacity = 0.38;
-
   static const int _maxDots = 3;
   static const double _dotSize = 5;
   static const double _overflowFontSize = 9;
@@ -151,10 +152,10 @@ class _AppCalendarState extends State<AppCalendar> {
   }
 
   int get _weekStartIndex => switch (widget.weekStart) {
-        AppCalendarWeekStart.monday => DateTime.monday,
-        AppCalendarWeekStart.saturday => DateTime.saturday,
-        AppCalendarWeekStart.sunday => DateTime.sunday,
-      };
+    AppCalendarWeekStart.monday => DateTime.monday,
+    AppCalendarWeekStart.saturday => DateTime.saturday,
+    AppCalendarWeekStart.sunday => DateTime.sunday,
+  };
 
   DateTime _startOfWeek(DateTime day) {
     final offset = (day.weekday - _weekStartIndex + 7) % 7;
@@ -186,16 +187,16 @@ class _AppCalendarState extends State<AppCalendar> {
   }
 
   CalendarFormat get _tableFormat => switch (_format) {
-        AppCalendarFormat.month => CalendarFormat.month,
-        AppCalendarFormat.twoWeeks => CalendarFormat.twoWeeks,
-        AppCalendarFormat.week => CalendarFormat.week,
-      };
+    AppCalendarFormat.month => CalendarFormat.month,
+    AppCalendarFormat.twoWeeks => CalendarFormat.twoWeeks,
+    AppCalendarFormat.week => CalendarFormat.week,
+  };
 
   StartingDayOfWeek get _tableWeekStart => switch (widget.weekStart) {
-        AppCalendarWeekStart.monday => StartingDayOfWeek.monday,
-        AppCalendarWeekStart.saturday => StartingDayOfWeek.saturday,
-        AppCalendarWeekStart.sunday => StartingDayOfWeek.sunday,
-      };
+    AppCalendarWeekStart.monday => StartingDayOfWeek.monday,
+    AppCalendarWeekStart.saturday => StartingDayOfWeek.saturday,
+    AppCalendarWeekStart.sunday => StartingDayOfWeek.sunday,
+  };
 
   static AppCalendarFormat _formatFrom(CalendarFormat format) =>
       switch (format) {
@@ -204,17 +205,30 @@ class _AppCalendarState extends State<AppCalendar> {
         CalendarFormat.week => AppCalendarFormat.week,
       };
 
+  BoxDecoration _dayDecoration([Color? color]) => BoxDecoration(
+    color: color,
+    shape: _roundDays ? BoxShape.circle : BoxShape.rectangle,
+    borderRadius: _roundDays
+        ? null
+        : widget.dayShape.radius(rounded: AppDesign.borderRadius8),
+  );
+
+  bool get _roundDays =>
+      widget.dayShape == AppShape.pill && !AppDesign.squareCorners;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final accent = AppInputStyle.accentOf(context, widget.variant);
-    final onAccent = AppInputStyle.onAccentOf(context, widget.variant);
+    final accent = AppAccent.of(context, widget.variant);
+    final onAccent = AppAccent.onOf(context, widget.variant);
 
-    final body = theme.textTheme.bodyMedium ??
-        const TextStyle(fontSize: AppConstants.fontSize14);
-    final label = theme.textTheme.labelSmall ??
-        const TextStyle(fontSize: AppConstants.fontSize12);
+    final body =
+        theme.textTheme.bodyMedium ??
+        const TextStyle(fontSize: AppDesign.fontSize14);
+    final label =
+        theme.textTheme.labelSmall ??
+        const TextStyle(fontSize: AppDesign.fontSize12);
 
     final markers = _markers;
     final today = DateTime.now();
@@ -272,11 +286,11 @@ class _AppCalendarState extends State<AppCalendar> {
         titleCentered: true,
         formatButtonVisible: widget.canChangeFormat,
         formatButtonShowsNext: false,
-        headerPadding:
-            const EdgeInsets.symmetric(vertical: AppConstants.space8),
-        titleTextStyle: theme.textTheme.titleMedium ??
+        headerPadding: const EdgeInsets.symmetric(vertical: AppDesign.space8),
+        titleTextStyle:
+            theme.textTheme.titleMedium ??
             const TextStyle(
-              fontSize: AppConstants.fontSize16,
+              fontSize: AppDesign.fontSize16,
               fontWeight: FontWeight.w600,
             ),
         leftChevronIcon: Icon(
@@ -288,12 +302,12 @@ class _AppCalendarState extends State<AppCalendar> {
           color: colorScheme.onSurfaceVariant,
         ),
         formatButtonDecoration: BoxDecoration(
-          color: accent.withValues(alpha: _todayFill),
-          borderRadius: AppConstants.borderRadiusFull,
+          color: accent.withValues(alpha: AppDesign.tonalOpacity),
+          borderRadius: AppDesign.borderRadiusFull,
         ),
         formatButtonTextStyle: TextStyle(
           color: accent,
-          fontSize: AppConstants.fontSize13,
+          fontSize: AppDesign.fontSize13,
           fontWeight: FontWeight.w600,
         ),
         decoration: const BoxDecoration(),
@@ -306,31 +320,35 @@ class _AppCalendarState extends State<AppCalendar> {
         isTodayHighlighted: true,
         outsideDaysVisible: false,
         cellMargin: const EdgeInsets.fromLTRB(
-          AppConstants.space4,
-          AppConstants.space4,
-          AppConstants.space4,
-          AppConstants.space8,
+          AppDesign.space4,
+          AppDesign.space4,
+          AppDesign.space4,
+          AppDesign.space8,
         ),
         defaultTextStyle: body,
         weekendTextStyle: body.copyWith(color: colorScheme.onSurfaceVariant),
         disabledTextStyle: body.copyWith(
-          color: colorScheme.onSurface.withValues(alpha: _disabledOpacity),
+          color: colorScheme.onSurface.withValues(
+            alpha: AppDesign.disabledOpacity,
+          ),
         ),
         selectedTextStyle: body.copyWith(
           color: onAccent,
           fontWeight: FontWeight.w600,
         ),
-        selectedDecoration: BoxDecoration(
-          color: accent,
-          shape: BoxShape.circle,
-        ),
+        // One shape for every day: a cell animates between these, and a circle cannot turn into a box.
+        defaultDecoration: _dayDecoration(),
+        weekendDecoration: _dayDecoration(),
+        outsideDecoration: _dayDecoration(),
+        disabledDecoration: _dayDecoration(),
+        holidayDecoration: _dayDecoration(),
+        selectedDecoration: _dayDecoration(accent),
         todayTextStyle: body.copyWith(
           color: accent,
           fontWeight: FontWeight.w600,
         ),
-        todayDecoration: BoxDecoration(
-          color: accent.withValues(alpha: _todayFill),
-          shape: BoxShape.circle,
+        todayDecoration: _dayDecoration(
+          accent.withValues(alpha: AppDesign.tonalOpacity),
         ),
         markerDecoration: _dotDecoration(accent),
         markersMaxCount: _maxDots,

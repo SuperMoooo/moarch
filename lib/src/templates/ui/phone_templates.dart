@@ -168,7 +168,10 @@ abstract final class AppCountries {
   /// Every country using [dial], with or without its `+`.
   static List<AppCountry> allByDialCode(String dial) {
     final code = _digitsOnly(dial);
-    return [for (final country in all) if (country.dial == code) country];
+    return [
+      for (final country in all)
+        if (country.dial == code) country,
+    ];
   }
 
   /// The country a `+…` number belongs to, matched on the longest calling code
@@ -222,8 +225,9 @@ abstract final class AppCountries {
       }
     }
     ranked.sort(
-      (a, b) =>
-          a.rank != b.rank ? a.rank.compareTo(b.rank) : a.index.compareTo(b.index),
+      (a, b) => a.rank != b.rank
+          ? a.rank.compareTo(b.rank)
+          : a.index.compareTo(b.index),
     );
     return [for (final entry in ranked) entry.country];
   }
@@ -238,7 +242,9 @@ abstract final class AppCountries {
 
   /// Every country, sorted by [AppCountry.name].
   static const List<AppCountry> all = [
-    AppCountry('LA', '856', '(Laos) Lao People\'s Democratic Republic', ['## #### ####']),
+    AppCountry('LA', '856', '(Laos) Lao People\'s Democratic Republic', [
+      '## #### ####',
+    ]),
     AppCountry('AF', '93', 'Afghanistan', ['### ### ####']),
     AppCountry('AL', '355', 'Albania', ['## ### ####']),
     AppCountry('DZ', '213', 'Algeria', ['# ## ## ## ##']),
@@ -250,9 +256,19 @@ abstract final class AppCountries {
     AppCountry('AR', '54', 'Argentina', ['# ### ####']),
     AppCountry('AM', '374', 'Armenia', ['### ### ##', '### ### ####']),
     AppCountry('AW', '297', 'Aruba', ['## ### ####']),
-    AppCountry('AC', '247', 'Ascension Island', ['#####', '######', '#####-#####', '######-######']),
+    AppCountry('AC', '247', 'Ascension Island', [
+      '#####',
+      '######',
+      '#####-#####',
+      '######-######',
+    ]),
     AppCountry('AU', '61', 'Australia', ['#### ####', '# #### ####']),
-    AppCountry('AT', '43', 'Austria', ['### ### ####', '### ### #####', '### ### ######', '### ### #######']),
+    AppCountry('AT', '43', 'Austria', [
+      '### ### ####',
+      '### ### #####',
+      '### ### ######',
+      '### ### #######',
+    ]),
     AppCountry('AZ', '994', 'Azerbaijan', ['### ### ####']),
     AppCountry('BS', '1242', 'Bahamas', ['### ####']),
     AppCountry('BH', '973', 'Bahrain', ['### ### ####']),
@@ -264,7 +280,9 @@ abstract final class AppCountries {
     AppCountry('BJ', '229', 'Benin', ['### ### ####']),
     AppCountry('BM', '1441', 'Bermuda', ['### ####']),
     AppCountry('BT', '975', 'Bhutan', ['## ### ####']),
-    AppCountry('BO', '591', 'Bolivia, Plurinational State of', ['### ### ####']),
+    AppCountry('BO', '591', 'Bolivia, Plurinational State of', [
+      '### ### ####',
+    ]),
     AppCountry('BA', '387', 'Bosnia and Herzegovina', ['### ### ####']),
     AppCountry('BW', '267', 'Botswana', ['### ####']),
     AppCountry('BR', '55', 'Brazil', ['(##) ####-####', '(##) #####-####']),
@@ -287,14 +305,31 @@ abstract final class AppCountries {
     AppCountry('CO', '57', 'Colombia', ['### ### ####']),
     AppCountry('KM', '269', 'Comoros', ['### ####']),
     AppCountry('CG', '242', 'Congo', ['## ## #####']),
-    AppCountry('CD', '243', 'Congo, The Democratic Republic of the', ['## ## #####']),
+    AppCountry('CD', '243', 'Congo, The Democratic Republic of the', [
+      '## ## #####',
+    ]),
     AppCountry('CK', '682', 'Cook Islands', ['##']),
     AppCountry('CR', '506', 'Costa Rica', ['# ### ####']),
     AppCountry('CI', '225', 'Cote d\'Ivoire', ['########']),
-    AppCountry('HR', '385', 'Croatia', ['## ### ####', '## ### #### #', '## ### #### ##', '## ### #### ###']),
+    AppCountry('HR', '385', 'Croatia', [
+      '## ### ####',
+      '## ### #### #',
+      '## ### #### ##',
+      '## ### #### ###',
+    ]),
     AppCountry('CU', '53', 'Cuba', ['### ### ####']),
-    AppCountry('CY', '357', 'Cyprus', ['# ### ####', '## #######', '## ########', '## #########']),
-    AppCountry('CZ', '420', 'Czech Republic', ['### ### ###', '### ### ### #', '### ### ### ##', '### ### ### ###']),
+    AppCountry('CY', '357', 'Cyprus', [
+      '# ### ####',
+      '## #######',
+      '## ########',
+      '## #########',
+    ]),
+    AppCountry('CZ', '420', 'Czech Republic', [
+      '### ### ###',
+      '### ### ### #',
+      '### ### ### ##',
+      '### ### ### ###',
+    ]),
     AppCountry('DK', '45', 'Denmark', ['## ## ## ##']),
     AppCountry('DJ', '253', 'Djibouti', ['# ### ####']),
     AppCountry('DM', '1767', 'Dominica', ['### ####']),
@@ -304,19 +339,37 @@ abstract final class AppCountries {
     AppCountry('SV', '503', 'El Salvador', ['## #### ####']),
     AppCountry('GQ', '240', 'Equatorial Guinea', ['## ### ####']),
     AppCountry('ER', '291', 'Eritrea', ['### ####']),
-    AppCountry('EE', '372', 'Estonia', ['### ###', '### ####', '#### ####', '#########']),
+    AppCountry('EE', '372', 'Estonia', [
+      '### ###',
+      '### ####',
+      '#### ####',
+      '#########',
+    ]),
     AppCountry('ET', '251', 'Ethiopia', ['## ### ####']),
     AppCountry('FK', '500', 'Falkland Islands (Malvinas)', ['#####']),
     AppCountry('FO', '298', 'Faroe Islands', ['######']),
     AppCountry('FJ', '679', 'Fiji', ['### ####']),
-    AppCountry('FI', '358', 'Finland', ['## ### #', '## ### ##', '## ### ###', '## ### ####', '### ### ####', '### ### #####', '### ### ######']),
+    AppCountry('FI', '358', 'Finland', [
+      '## ### #',
+      '## ### ##',
+      '## ### ###',
+      '## ### ####',
+      '### ### ####',
+      '### ### #####',
+      '### ### ######',
+    ]),
     AppCountry('FR', '33', 'France', ['# ## ## ## ##']),
     AppCountry('GF', '594', 'French Guiana', ['### ## ## ##']),
     AppCountry('PF', '689', 'French Polynesia', ['######']),
     AppCountry('GA', '241', 'Gabon', ['######']),
     AppCountry('GM', '220', 'Gambia', ['### ####']),
     AppCountry('GE', '995', 'Georgia', ['### ######']),
-    AppCountry('DE', '49', 'Germany', ['## ########', '## #########', '## ##########', '## ###########']),
+    AppCountry('DE', '49', 'Germany', [
+      '## ########',
+      '## #########',
+      '## ##########',
+      '## ###########',
+    ]),
     AppCountry('GH', '233', 'Ghana', ['## ### ####']),
     AppCountry('GI', '350', 'Gibraltar', ['#####']),
     AppCountry('GR', '30', 'Greece', ['# ### ####']),
@@ -338,16 +391,26 @@ abstract final class AppCountries {
     AppCountry('ID', '62', 'Indonesia', ['## #### ####', '### #### ####']),
     AppCountry('IR', '98', 'Iran, Islamic Republic of', ['### ### ####']),
     AppCountry('IQ', '964', 'Iraq', ['(##) ### #####']),
-    AppCountry('IE', '353', 'Ireland', ['## ### ####', '## ### #### #', '## ### #### ##']),
+    AppCountry('IE', '353', 'Ireland', [
+      '## ### ####',
+      '## ### #### #',
+      '## ### #### ##',
+    ]),
     AppCountry('IL', '972', 'Israel', ['## ### ####']),
-    AppCountry('IT', '39', 'Italy', ['## ### ####', '### ### ####', '## #### #####']),
+    AppCountry('IT', '39', 'Italy', [
+      '## ### ####',
+      '### ### ####',
+      '## #### #####',
+    ]),
     AppCountry('JM', '1876', 'Jamaica', ['### ####']),
     AppCountry('JP', '81', 'Japan', ['## ### ####']),
     AppCountry('JO', '962', 'Jordan', ['# ### ####']),
     AppCountry('KZ', '7', 'Kazakhstan', ['(###) ### ####']),
     AppCountry('KE', '254', 'Kenya', ['### ######']),
     AppCountry('KI', '686', 'Kiribati', ['#####']),
-    AppCountry('KP', '850', 'Korea, Democratic People\'s Republic of', ['# ### ####']),
+    AppCountry('KP', '850', 'Korea, Democratic People\'s Republic of', [
+      '# ### ####',
+    ]),
     AppCountry('KR', '82', 'Korea, Republic of', ['# ### ####']),
     AppCountry('KW', '965', 'Kuwait', ['#### ####']),
     AppCountry('KG', '996', 'Kyrgyzstan', ['### ######']),
@@ -378,7 +441,13 @@ abstract final class AppCountries {
     AppCountry('MD', '373', 'Moldova, Republic of', ['### #####']),
     AppCountry('MC', '377', 'Monaco', ['#### ####']),
     AppCountry('MN', '976', 'Mongolia', ['## ######']),
-    AppCountry('ME', '382', 'Montenegro', ['## ######', '### ### ###', '### ### ### #', '### ### ### ##', '### ### ### ###']),
+    AppCountry('ME', '382', 'Montenegro', [
+      '## ######',
+      '### ### ###',
+      '### ### ### #',
+      '### ### ### ##',
+      '### ### ### ###',
+    ]),
     AppCountry('MS', '1664', 'Montserrat', ['### ####']),
     AppCountry('MA', '212', 'Morocco', ['## ### ####']),
     AppCountry('MZ', '258', 'Mozambique', ['### ######']),
@@ -389,7 +458,11 @@ abstract final class AppCountries {
     AppCountry('NL', '31', 'Netherlands', ['## ### ####']),
     AppCountry('AN', '599', 'Netherlands Antilles', ['########']),
     AppCountry('NC', '687', 'New Caledonia', ['######']),
-    AppCountry('NZ', '64', 'New Zealand', ['(#) ### ####', '(##) ### ####', '(###) ### ####']),
+    AppCountry('NZ', '64', 'New Zealand', [
+      '(#) ### ####',
+      '(##) ### ####',
+      '(###) ### ####',
+    ]),
     AppCountry('NI', '505', 'Nicaragua', ['#### ####']),
     AppCountry('NE', '227', 'Niger', ['## ######']),
     AppCountry('NG', '234', 'Nigeria', ['### ### ####']),
@@ -408,7 +481,11 @@ abstract final class AppCountries {
     AppCountry('PH', '63', 'Philippines', ['## ### ####']),
     AppCountry('PN', '64', 'Pitcairn', ['# ### ####']),
     AppCountry('PL', '48', 'Poland', ['## ### ####']),
-    AppCountry('PT', '351', 'Portugal', ['### ### ###', '### ### ### #', '### ### ### ##']),
+    AppCountry('PT', '351', 'Portugal', [
+      '### ### ###',
+      '### ### ### #',
+      '### ### ### ##',
+    ]),
     AppCountry('PR', '1939', 'Puerto Rico', ['### ####']),
     AppCountry('QA', '974', 'Qatar', ['#### ####']),
     AppCountry('RO', '40', 'Romania', ['### ### ###']),
@@ -416,7 +493,9 @@ abstract final class AppCountries {
     AppCountry('RW', '250', 'Rwanda', ['### ###']),
     AppCountry('RE', '262', 'Réunion', ['### ## ## ##']),
     AppCountry('BL', '590', 'Saint Barthélemy', ['### ## ## ##']),
-    AppCountry('SH', '290', 'Saint Helena, Ascension and Tristan Da Cunha', ['####']),
+    AppCountry('SH', '290', 'Saint Helena, Ascension and Tristan Da Cunha', [
+      '####',
+    ]),
     AppCountry('KN', '1869', 'Saint Kitts and Nevis', ['### ####']),
     AppCountry('LC', '1758', 'Saint Lucia', ['### ####']),
     AppCountry('MF', '590', 'Saint Martin', ['### ######']),
@@ -427,7 +506,12 @@ abstract final class AppCountries {
     AppCountry('ST', '239', 'Sao Tome and Principe', ['### ####']),
     AppCountry('SA', '966', 'Saudi Arabia', ['## ### ####']),
     AppCountry('SN', '221', 'Senegal', ['## ### ####']),
-    AppCountry('RS', '381', 'Serbia', ['## ### ####', '## ### ## ## #', '## ### ## ## ##', '### ### ## ## ##']),
+    AppCountry('RS', '381', 'Serbia', [
+      '## ### ####',
+      '## ### ## ## #',
+      '## ### ## ## ##',
+      '### ### ## ## ##',
+    ]),
     AppCountry('SC', '248', 'Seychelles', ['### ####']),
     AppCountry('SL', '232', 'Sierra Leone', ['## ######']),
     AppCountry('SG', '65', 'Singapore', ['#### ####']),
@@ -436,15 +520,28 @@ abstract final class AppCountries {
     AppCountry('SB', '677', 'Solomon Islands', ['#####']),
     AppCountry('SO', '252', 'Somalia', ['## ### ###']),
     AppCountry('ZA', '27', 'South Africa', ['## ### ####']),
-    AppCountry('GS', '500', 'South Georgia and the South Sandwich Islands', ['#####']),
+    AppCountry('GS', '500', 'South Georgia and the South Sandwich Islands', [
+      '#####',
+    ]),
     AppCountry('ES', '34', 'Spain', ['### ### ###']),
     AppCountry('LK', '94', 'Sri Lanka', ['## ### ####']),
     AppCountry('SD', '249', 'Sudan', ['## ### ####']),
     AppCountry('SR', '597', 'Suriname', ['######']),
     AppCountry('SJ', '47', 'Svalbard and Jan Mayen', ['#### ####']),
     AppCountry('SZ', '268', 'Swaziland', ['# ### ####']),
-    AppCountry('SE', '46', 'Sweden', ['## ### ####', '## ### #### #', '## ### #### ##', '## ### #### ###', '## ### #### ####']),
-    AppCountry('CH', '41', 'Switzerland', ['## ### ## ##', '### ### ## ##', '### ### ## ## #', '### ### ## ## ##']),
+    AppCountry('SE', '46', 'Sweden', [
+      '## ### ####',
+      '## ### #### #',
+      '## ### #### ##',
+      '## ### #### ###',
+      '## ### #### ####',
+    ]),
+    AppCountry('CH', '41', 'Switzerland', [
+      '## ### ## ##',
+      '### ### ## ##',
+      '### ### ## ## #',
+      '### ### ## ## ##',
+    ]),
     AppCountry('SY', '963', 'Syrian Arab Republic', ['## ### ####']),
     AppCountry('TW', '886', 'Taiwan', ['# #### ####']),
     AppCountry('TJ', '992', 'Tajikistan', ['## ### ####']),
@@ -462,13 +559,18 @@ abstract final class AppCountries {
     AppCountry('TV', '688', 'Tuvalu', ['#####']),
     AppCountry('UG', '256', 'Uganda', ['### ######']),
     AppCountry('UA', '380', 'Ukraine', ['## ### ####']),
-    AppCountry('AE', '971', 'United Arab Emirates', ['## ######', '## #######']),
+    AppCountry('AE', '971', 'United Arab Emirates', [
+      '## ######',
+      '## #######',
+    ]),
     AppCountry('GB', '44', 'United Kingdom', ['#### ######']),
     AppCountry('US', '1', 'United States', ['(###) ### ####']),
     AppCountry('UY', '598', 'Uruguay', ['#### ####']),
     AppCountry('UZ', '998', 'Uzbekistan', ['## ### ####']),
     AppCountry('VU', '678', 'Vanuatu', ['#####']),
-    AppCountry('VE', '58', 'Venezuela, Bolivarian Republic of', ['### ### ####']),
+    AppCountry('VE', '58', 'Venezuela, Bolivarian Republic of', [
+      '### ### ####',
+    ]),
     AppCountry('VN', '84', 'Viet Nam', ['### ### ####']),
     AppCountry('VG', '1284', 'Virgin Islands, British', ['### ####']),
     AppCountry('VI', '1340', 'Virgin Islands, U.S.', ['### ####']),
@@ -500,7 +602,7 @@ import './app_input.dart';
 import './app_input_format.dart';
 import './app_country_picker.dart';
 import './app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/security/validation_service.dart';
 
 export './app_country.dart';
@@ -590,10 +692,10 @@ class AppPhoneInput extends StatefulWidget {
 
   /// Null follows [AppInputConfig.defaults].
   final AppInputLabelMode? labelMode;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputType? type;
-  final AppInputShape? shape;
-  final AppInputSize? size;
+  final AppShape? shape;
+  final AppSize? size;
 
   /// The built-in rule, exposed so a custom [validator] can build on it.
   static String? validate(
@@ -658,8 +760,10 @@ class _AppPhoneInputState extends State<AppPhoneInput> {
     super.dispose();
   }
 
-  AppPhoneNumber get _value =>
-      AppPhoneNumber(country: _country, national: _digitsOnly(_controller.text));
+  AppPhoneNumber get _value => AppPhoneNumber(
+    country: _country,
+    national: _digitsOnly(_controller.text),
+  );
 
   void _openPicker() async {
     final picked = await AppCountryPicker.show(
@@ -702,21 +806,16 @@ class _AppPhoneInputState extends State<AppPhoneInput> {
                 _openPicker();
               }
             : null,
-        borderRadius: AppConstants.borderRadius12,
+        borderRadius: AppDesign.borderRadius12,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppConstants.space12,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: AppDesign.space12),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               // An emoji flag must not be tinted by the icon theme.
-              Text(
-                _country.flag,
-                style: const TextStyle(fontSize: _flagSize),
-              ),
+              Text(_country.flag, style: const TextStyle(fontSize: _flagSize)),
               if (widget.showDialCode) ...[
-                const SizedBox(width: AppConstants.space4),
+                const SizedBox(width: AppDesign.space4),
                 Text(
                   _country.dialCode,
                   style: AppInputStyle.valueStyle(

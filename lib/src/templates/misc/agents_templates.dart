@@ -28,7 +28,6 @@ class AgentsTemplates {
     bool withThemeMode = false,
     bool withDeepLinks = false,
     bool withOfflineGate = false,
-    bool withStatusColors = false,
     bool withLocalization = false,
     bool withEasyLocalization = false,
     bool withFeatureModule = false,
@@ -60,7 +59,6 @@ class AgentsTemplates {
         bloc: bloc,
         withDarkTheme: withDarkTheme,
         withThemeMode: withThemeMode,
-        withStatusColors: withStatusColors,
       ),
       _addingAFeature(bloc: bloc, withRouter: withRouter),
       if (withLocalCache)
@@ -190,7 +188,7 @@ lib/
     env/           # AppEnv (envied) — the only reader of .env
     theme/         # AppTheme${withRouter ? '\n    router/        # GoRouter + AppRoutes' : ''}
   core/
-    constants/     # AppConstants (palette, spacing, radii, motion curves), ApiConstants
+    constants/     # AppDesign (palette, spacing, radii, motion curves), AppAssets, ApiConstants
     errors/        # AppException — the one error type the UI sees
     network/ security/ services/ utils/
   features/<feature>/
@@ -357,7 +355,6 @@ per tag of the spec, and the payloads as freezed API models. The
     required bool bloc,
     required bool withDarkTheme,
     required bool withThemeMode,
-    required bool withStatusColors,
   }) =>
       '''
 ## UI
@@ -374,18 +371,27 @@ per tag of the spec, and the payloads as freezed API models. The
   `AppAppBar`, `AppToast`, `ErrorView`, `EmptyView`…) before raw Material
   widgets. `docs/UI_KIT.md` lists the kit; a widget it lists but the project
   lacks is added with `moarch create widget <name>`, not written from scratch.
-- No magic numbers: spacing, padding, radii, icon sizes, durations, curves and
-  shadows come from `AppConstants` (`space16`, `padding16`, `borderRadius12`,
-  `duration300`, `curveStandard`, `shadowCard`…). Radii follow
-  `AppConstants.corners` (square / soft / rounded for the whole app), so a
+- No magic numbers: spacing, padding, radii, icon sizes, opacities, durations
+  and curves come from `AppDesign` (`space16`, `padding16`, `borderRadius12`,
+  `disabledOpacity`, `duration300`…), shadows from the theme
+  (`context.shadows.card` / `.overlay`). Radii follow
+  `AppDesign.corners` (square / soft / rounded for the whole app), so a
   `BorderRadius.circular(8)` is a corner that does not follow it. Text sizes come from
   `Theme.of(context).textTheme` roles (`bodyMedium`, `titleLarge`…), never a
   `fontSize`.
+- Files go in `assets/` by kind (`assets/README.md`): `brand/`, `icons/`,
+  `images/`, `fonts/`. Name each one in `AppAssets` and use the constant, never
+  the path. A new folder must be listed in `pubspec.yaml`.
 - One accent (60-30-10): `primary` marks the screen's main action and
   selected / focused states, nothing decorative. Other actions are
-  `AppButtonVariant.secondary` (tonal) or `.tertiary` (outlined); secondary
+  `AppVariant.secondary` (tonal) or `.tertiary` (outlined); secondary
   text is `colorScheme.onSurfaceVariant`.
-- No hard-coded colors: read `Theme.of(context).colorScheme`${withStatusColors ? ', and\n  `context.statusColors` for success / warning / info' : ''}.${withDarkTheme ? ' The app has a dark\n  theme, so a literal `Color` is a bug in one of the two.' : ''}${withDarkTheme && withThemeMode ? '\n- Light / dark / system is the user\'s choice, saved across launches:\n  ${bloc ? '`context.read<ThemeModeCubit>().setMode(mode)`' : '`ref.read(themeModeProvider.notifier).setMode(mode)`'}\n  (`core/services/theme_mode_service.dart`). Never set `themeMode` on\n  `MaterialApp` by hand. Other small non-secret settings go through\n  `PreferencesService`; tokens stay in `TokenStorage`.' : ''}
+- The kit shares its options (`shared/widgets/app_variants.dart`):
+  `AppVariant` for the color role, `AppShape` for the corners, `AppSize` for
+  the scale. A new widget takes those rather than an enum of its own, and
+  colors itself through `AppAccent`. `AppInputConfig` configures inputs only.
+- No hard-coded colors: read `Theme.of(context).colorScheme`, and
+  `context.statusColors` for success / warning / info.${withDarkTheme ? ' The app has a dark\n  theme, so a literal `Color` is a bug in one of the two.' : ''}${withDarkTheme && withThemeMode ? '\n- Light / dark / system is the user\'s choice, saved across launches:\n  ${bloc ? '`context.read<ThemeModeCubit>().setMode(mode)`' : '`ref.read(themeModeProvider.notifier).setMode(mode)`'}\n  (`core/services/theme_mode_service.dart`). Never set `themeMode` on\n  `MaterialApp` by hand. Other small non-secret settings go through\n  `PreferencesService`; tokens stay in `TokenStorage`.' : ''}
 - **Split a screen by section, not by widget.** A `build` is split into its
   large parts — header, summary, list item, form, footer — as public classes,
   one per file, in the feature's `presentation/widgets/`

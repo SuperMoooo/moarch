@@ -9,8 +9,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
-import '../inputs/app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../app_variants.dart';
+import '../../../core/constants/app_design.dart';
 
 /// Where an [AppAudioPlayer] reads its audio from — one type for the three
 /// things `just_audio` loads differently.
@@ -70,7 +70,8 @@ class AppAudioPlayer extends StatefulWidget {
     this.onCompleted,
     this.onError,
     this.variant,
-    this.padding = AppConstants.padding16,
+    this.playShape = AppShape.pill,
+    this.padding = AppDesign.padding16,
   });
 
   final AppAudioSource source;
@@ -127,7 +128,10 @@ class AppAudioPlayer extends StatefulWidget {
   final void Function(Object error)? onError;
 
   /// Colors the playhead, the buffered track and the transport.
-  final AppInputVariant? variant;
+  final AppVariant? variant;
+
+  /// Corners of the play button.
+  final AppShape playShape;
 
   final EdgeInsetsGeometry padding;
 
@@ -151,7 +155,6 @@ class AppAudioPlayer extends StatefulWidget {
 class _AppAudioPlayerState extends State<AppAudioPlayer> {
   static const double _artworkSize = 56;
   static const double _bufferedOpacity = 0.24;
-  static const double _trackOpacity = 0.12;
   static const double _trackHeight = 4;
   static const double _playDimension = 56;
   static const double _skipDimension = 44;
@@ -272,7 +275,7 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = AppInputStyle.accentOf(context, widget.variant);
+    final accent = AppAccent.of(context, widget.variant);
     final error = _error;
 
     if (error != null) {
@@ -282,10 +285,10 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
           children: [
             Icon(
               Icons.error_outline,
-              size: AppConstants.iconMedium,
+              size: AppDesign.iconMedium,
               color: theme.colorScheme.error,
             ),
-            const SizedBox(width: AppConstants.space12),
+            const SizedBox(width: AppDesign.space12),
             Expanded(
               child: Text(
                 'This audio could not be played.',
@@ -322,7 +325,7 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
             children: [
               if (art != null) ...[
                 SizedBox.square(dimension: _artworkSize, child: art),
-                const SizedBox(width: AppConstants.space12),
+                const SizedBox(width: AppDesign.space12),
               ],
               Expanded(
                 child: Column(
@@ -351,7 +354,7 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
               if (widget.showSpeed) _speedButton(theme, accent),
             ],
           ),
-          const SizedBox(height: AppConstants.space12),
+          const SizedBox(height: AppDesign.space12),
         ],
         // Playback runs left to right in every locale (Material's rule for media).
         Directionality(
@@ -363,7 +366,7 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
               if (widget.showProgress) _progress(accent),
               if (widget.showTimes) _times(theme),
               if (widget.showControls) ...[
-                const SizedBox(height: AppConstants.space8),
+                const SizedBox(height: AppDesign.space8),
                 _transport(theme, accent),
               ],
             ],
@@ -380,7 +383,7 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
         children: [
           if (widget.showControls) ...[
             _playButton(theme, accent, dimension: _skipDimension),
-            const SizedBox(width: AppConstants.space8),
+            const SizedBox(width: AppDesign.space8),
           ],
           Expanded(
             child: Column(
@@ -393,7 +396,7 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
             ),
           ),
           if (widget.showSpeed) ...[
-            const SizedBox(width: AppConstants.space8),
+            const SizedBox(width: AppDesign.space8),
             _speedButton(theme, accent),
           ],
         ],
@@ -414,15 +417,15 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
           data: SliderTheme.of(context).copyWith(
             trackHeight: _trackHeight,
             activeTrackColor: accent,
-            inactiveTrackColor: accent.withValues(alpha: _trackOpacity),
+            inactiveTrackColor: accent.withValues(
+              alpha: AppDesign.tonalOpacity,
+            ),
             secondaryActiveTrackColor: accent.withValues(
               alpha: _bufferedOpacity,
             ),
             thumbColor: accent,
-            overlayColor: accent.withValues(alpha: _trackOpacity),
-            thumbShape: widget.allowScrub
-                ? null
-                : SliderComponentShape.noThumb,
+            overlayColor: accent.withValues(alpha: AppDesign.tonalOpacity),
+            thumbShape: widget.allowScrub ? null : SliderComponentShape.noThumb,
             overlayShape: widget.allowScrub
                 ? null
                 : SliderComponentShape.noOverlay,
@@ -470,9 +473,7 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
             : AppAudioPlayer.formatDuration(_duration);
 
         return Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppConstants.space4,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: AppDesign.space4),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -497,11 +498,11 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
             seconds: widget.skipBackward.inSeconds,
             onTap: () => _skip(-widget.skipBackward),
           ),
-          const SizedBox(width: AppConstants.space16),
+          const SizedBox(width: AppDesign.space16),
         ],
         _playButton(theme, accent, dimension: _playDimension),
         if (widget.showSkip) ...[
-          const SizedBox(width: AppConstants.space16),
+          const SizedBox(width: AppDesign.space16),
           _skipButton(
             theme,
             accent,
@@ -522,14 +523,16 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
     return StreamBuilder<PlayerState>(
       stream: _player.playerStateStream,
       builder: (context, snapshot) {
-        final state =
-            snapshot.data ?? PlayerState(false, ProcessingState.idle);
-        final waiting = state.processingState == ProcessingState.loading ||
+        final state = snapshot.data ?? PlayerState(false, ProcessingState.idle);
+        final waiting =
+            state.processingState == ProcessingState.loading ||
             state.processingState == ProcessingState.buffering;
 
         return Material(
           color: accent,
-          shape: const CircleBorder(),
+          shape: RoundedRectangleBorder(
+            borderRadius: widget.playShape.radius(),
+          ),
           clipBehavior: Clip.antiAlias,
           child: Semantics(
             button: true,
@@ -540,20 +543,16 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
                 dimension: dimension,
                 child: waiting
                     ? Padding(
-                        padding: const EdgeInsets.all(AppConstants.space16),
+                        padding: const EdgeInsets.all(AppDesign.space16),
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: AppInputStyle.onAccentOf(
-                            context,
-                            widget.variant,
-                          ),
+                          color: AppAccent.onOf(context, widget.variant),
                         ),
                       )
                     : Icon(
                         state.playing ? Icons.pause : Icons.play_arrow,
-                        color:
-                            AppInputStyle.onAccentOf(context, widget.variant),
-                        size: AppConstants.iconMedium,
+                        color: AppAccent.onOf(context, widget.variant),
+                        size: AppDesign.iconMedium,
                       ),
               ),
             ),
@@ -570,7 +569,7 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
     required int seconds,
     required VoidCallback onTap,
   }) {
-    const iconSize = AppConstants.iconLarge;
+    const iconSize = AppDesign.iconLarge;
     final arrow = Icon(
       Icons.replay,
       size: iconSize,
@@ -598,7 +597,7 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
                     child: Text(
                       '$seconds',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        fontSize: AppConstants.fontSize11 - 2,
+                        fontSize: AppDesign.fontSize11 - 2,
                         fontWeight: FontWeight.w700,
                         color: theme.colorScheme.onSurface,
                       ),
@@ -623,11 +622,11 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
       label: 'Playback speed $label',
       child: InkWell(
         onTap: _cycleSpeed,
-        borderRadius: AppConstants.borderRadiusFull,
+        borderRadius: AppDesign.borderRadiusFull,
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppConstants.space12,
-            vertical: AppConstants.space8,
+            horizontal: AppDesign.space12,
+            vertical: AppDesign.space8,
           ),
           child: Text(
             label,

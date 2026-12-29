@@ -26,6 +26,7 @@ import '../templates/ui/shared_templates.dart';
 import '../templates/stack_templates.dart';
 import '../templates/ui/table_templates.dart';
 import '../templates/ui/text_templates.dart';
+import 'dart_source.dart';
 import 'state_management.dart';
 
 /// The project options a widget's source can vary with.
@@ -41,9 +42,6 @@ class WidgetVariants {
     this.hasFirestore = false,
     this.hasDio = false,
     this.hasDarkTheme = false,
-    this.hasStatusColors = false,
-    this.hasMotionTokens = false,
-    this.hasCornerTokens = false,
     this.apiEndpoints = const {},
     this.stateManagement = StateManagement.riverpod,
   });
@@ -59,9 +57,6 @@ class WidgetVariants {
       p.join(libPath, 'core', 'network', 'dio_client.dart'),
     ).existsSync(),
     hasDarkTheme: hasDarkThemeIn(libPath),
-    hasStatusColors: hasStatusColorsIn(libPath),
-    hasMotionTokens: hasMotionTokensIn(libPath),
-    hasCornerTokens: hasCornerTokensIn(libPath),
     apiEndpoints: apiEndpointsIn(libPath),
     stateManagement: StateManagement.detect(libPath),
   );
@@ -77,42 +72,11 @@ class WidgetVariants {
         : const {};
   }
 
-  /// Whether `lib/core/constants/app_constants.dart` declares the motion
-  /// curves — see [CoreTemplates.tokenLiterals] for why a widget has to ask.
-  static bool hasMotionTokensIn(String libPath) {
-    final file = File(
-      p.join(libPath, 'core', 'constants', 'app_constants.dart'),
-    );
-    return file.existsSync() &&
-        file.readAsStringSync().contains('curveStandard');
-  }
-
-  /// Whether `lib/core/constants/app_constants.dart` declares the corner
-  /// setting (10.2.0) — see [CoreTemplates.cornerTokenLiterals].
-  static bool hasCornerTokensIn(String libPath) {
-    final file = File(
-      p.join(libPath, 'core', 'constants', 'app_constants.dart'),
-    );
-    return file.existsSync() &&
-        file.readAsStringSync().contains('squareCorners');
-  }
-
-  /// Whether `lib/config/theme/app_status_colors.dart` exists — the theme
-  /// extension a widget reads success / warning / info from.
-  ///
-  /// A file of its own rather than a class inside `app_theme.dart`, so its
-  /// presence is the whole answer: a project scaffolded before it keeps the
-  /// `AppConstants` lookups until it has one, and never refreshes into an
-  /// import of a file it lacks.
-  static bool hasStatusColorsIn(String libPath) => File(
-    p.join(libPath, 'config', 'theme', 'app_status_colors.dart'),
-  ).existsSync();
-
   /// Whether `lib/config/theme/app_theme.dart` declares a `dark` theme.
   ///
   /// Read off the file rather than off a package or a path: both themes live
   /// in the one file a project always has, so its content is the only thing
-  /// that says which halves of `AppConstants` exist.
+  /// that says which halves of `AppDesign` exist.
   static bool hasDarkThemeIn(String libPath) {
     final file = File(p.join(libPath, 'config', 'theme', 'app_theme.dart'));
     return file.existsSync() &&
@@ -122,20 +86,15 @@ class WidgetVariants {
   /// `firebase_providers.dart` is generated for Firebase Auth too, so its
   /// presence alone does not mean there is a Firestore instance to read.
   ///
-  /// Both markers are accepted: the file is a signpost to the locator now, and
-  /// `firebaseDbProvider` is what a project scaffolded before 5.0.0 has. The
-  /// pubspec is the fallback, and the only record for a project whose signpost
-  /// was deleted.
+  /// The pubspec is the fallback, and the only record for a project whose
+  /// signpost was deleted.
   static bool _hasFirestoreSource(String libPath) {
     final file = File(
       p.join(libPath, 'config', 'firebase', 'firebase_providers.dart'),
     );
-    if (file.existsSync()) {
-      final source = file.readAsStringSync();
-      if (source.contains('firebaseDbProvider') ||
-          source.contains('getIt<FirebaseFirestore>')) {
-        return true;
-      }
+    if (file.existsSync() &&
+        file.readAsStringSync().contains('getIt<FirebaseFirestore>')) {
+      return true;
     }
     final pubspecFile = File(
       p.join(p.dirname(p.absolute(libPath)), 'pubspec.yaml'),
@@ -157,21 +116,9 @@ class WidgetVariants {
   /// The Dio client was generated, so a backend flag can be polled.
   final bool hasDio;
 
-  /// `AppTheme.dark` was generated, so the `*Dark` half of `AppConstants`
+  /// `AppTheme.dark` was generated, so the `*Dark` half of `AppDesign`
   /// exists and a widget may pick its colors per brightness.
   final bool hasDarkTheme;
-
-  /// `AppStatusColors` was generated, so a widget reads the status colors off
-  /// the theme rather than off `AppConstants`.
-  final bool hasStatusColors;
-
-  /// `AppConstants` declares the motion curves. Without them every widget is
-  /// written with the literal curve instead of the token.
-  final bool hasMotionTokens;
-
-  /// `AppConstants` declares the corner setting. Without it a widget reads
-  /// its corners as never square.
-  final bool hasCornerTokens;
 
   /// The constants `ApiConstants` declares. A gate whose config path is not
   /// among them is written with the literal path instead.
@@ -192,9 +139,6 @@ class WidgetVariants {
     hasFirestore: hasFirestore,
     hasDio: hasDio,
     hasDarkTheme: hasDarkTheme ?? this.hasDarkTheme,
-    hasStatusColors: hasStatusColors,
-    hasMotionTokens: hasMotionTokens,
-    hasCornerTokens: hasCornerTokens,
     apiEndpoints: apiEndpoints,
     stateManagement: stateManagement,
   );
@@ -213,7 +157,6 @@ class WidgetSpec {
     required this.description,
     this.variantTemplate,
     this.dir = 'widgets',
-    this.movedFrom,
     this.deps = const [],
     this.packages = const [],
     this.common = false,
@@ -239,28 +182,12 @@ class WidgetSpec {
   /// screen belonging to no feature is a `shared/views/` file, not a widget.
   final String dir;
 
-  /// Where moarch used to write this file, relative to `lib/`, for an entry
-  /// that has since moved.
-  ///
-  /// Null for everything that has always been where it is. `update` reads it
-  /// to recognise a project still holding the file at the old path, so the
-  /// refresh relocates it instead of writing a second copy and leaving the
-  /// first behind — see [UpdateCommand].
-  final String? movedFrom;
-
   /// Path relative to `lib/`, forward-slash form: what the manifest keys on
   /// and what the CLI prints.
   String get libFile => 'shared/$dir/$file';
 
   /// Absolute path to this entry inside a project's [libPath].
   String pathIn(String libPath) => p.join(libPath, 'shared', dir, file);
-
-  /// Absolute path to the pre-move location inside [libPath], or null when
-  /// this entry never moved.
-  String? legacyPathIn(String libPath) {
-    final from = movedFrom;
-    return from == null ? null : p.join(libPath, p.joinAll(from.split('/')));
-  }
 
   /// Produces the widget's source in its plainest form — no options taken.
   ///
@@ -341,7 +268,6 @@ abstract final class WidgetCatalog {
       title: 'DesignSystemView',
       file: 'design_system_view.dart',
       dir: 'views',
-      movedFrom: 'shared/widgets/design_system_view.dart',
       template: SharedTemplates.designSystemView,
       variantTemplate: (v) => SharedTemplates.designSystemView(
         withDark: v.hasDarkTheme,
@@ -357,6 +283,16 @@ abstract final class WidgetCatalog {
   ];
 
   static final List<WidgetSpec> _kit = [
+    WidgetSpec(
+      name: 'variants',
+      title: 'AppVariant',
+      file: 'app_variants.dart',
+      template: SharedTemplates.appVariants,
+      category: 'Layout & content',
+      common: true,
+      description:
+          'The words the whole kit shares: AppVariant (color role), AppShape (corners), AppSize, and AppAccent, which turns a variant into theme colors.',
+    ),
     // ── Inputs ────────────────────────────────────────────────────────────────
     WidgetSpec(
       name: 'input-config',
@@ -364,6 +300,7 @@ abstract final class WidgetCatalog {
       file: 'inputs/app_input_config.dart',
       template: SharedTemplates.appInputConfig,
       category: 'Inputs',
+      deps: ['variants'],
       common: true,
       description:
           'One file the whole input family reads: label placement, default variant/type/shape/size, border weights, size metrics.',
@@ -541,7 +478,7 @@ abstract final class WidgetCatalog {
       file: 'calendar/app_calendar.dart',
       template: CalendarTemplates.appCalendar,
       category: 'Inputs',
-      deps: ['input-style'],
+      deps: ['variants'],
       packages: ['table_calendar: '],
       description:
           'Inline month grid — the sibling of AppDateInput, for when the month itself is the content: event dots per day, a range callback to load them by, and month/2-week/week formats.',
@@ -617,6 +554,7 @@ abstract final class WidgetCatalog {
       file: 'inputs/app_signature_pad.dart',
       template: ProductWidgetsTemplates.appSignaturePad,
       category: 'Inputs',
+      deps: ['input-style'],
       description:
           'A field to sign with a finger, exported as a transparent PNG — proof of delivery, consent forms.',
     ),
@@ -666,6 +604,7 @@ abstract final class WidgetCatalog {
       variantTemplate: (v) =>
           SharedTemplates.appButton(hasBiometricAuth: v.hasBiometric),
       category: 'Buttons & icons',
+      deps: ['variants'],
       common: true,
       description:
           'Filled/outlined/ghost button with variant/shape/size, loading + disabled states.',
@@ -676,6 +615,7 @@ abstract final class WidgetCatalog {
       file: 'buttons/app_text_button.dart',
       template: TextTemplates.appTextButton,
       category: 'Buttons & icons',
+      deps: ['variants'],
       description:
           'AppButton\'s quiet sibling, where the label is the button — plain, underlined or on a tonal pill, bare when even the button box is too much, with a neutral variant the louder controls don\'t have, and a loading state that keeps the label\'s exact width.',
     ),
@@ -685,6 +625,7 @@ abstract final class WidgetCatalog {
       file: 'icons/app_leading_icon.dart',
       template: SharedTemplates.appLeadingIcon,
       category: 'Buttons & icons',
+      deps: ['variants'],
       common: true,
       description:
           'Colored icon-in-a-box building block for list tiles, dialogs and cards.',
@@ -695,6 +636,7 @@ abstract final class WidgetCatalog {
       file: 'buttons/app_icon_button.dart',
       template: SharedTemplates.appIconButton,
       category: 'Buttons & icons',
+      deps: ['variants'],
       description:
           "AppLeadingIcon's tappable sibling: ripple, haptics, tooltip, loading and disabled states.",
     ),
@@ -744,6 +686,7 @@ abstract final class WidgetCatalog {
       file: 'lists/app_list_tile.dart',
       template: SharedTemplates.appListTile,
       category: 'Layout & content',
+      deps: ['variants'],
       description: 'Settings/menu row: leading, title/subtitle, trailing, tap.',
     ),
     WidgetSpec(
@@ -752,6 +695,7 @@ abstract final class WidgetCatalog {
       file: 'cards/app_card.dart',
       template: SharedTemplates.appCard,
       category: 'Layout & content',
+      deps: ['variants'],
       description:
           'Elevated/filled/outlined surface container, optionally tappable.',
     ),
@@ -789,6 +733,7 @@ abstract final class WidgetCatalog {
       file: 'indicators/app_badge.dart',
       template: SharedTemplates.appBadge,
       category: 'Layout & content',
+      deps: ['variants'],
       description: 'Count or dot badge over a child (e.g. a nav icon).',
     ),
     WidgetSpec(
@@ -796,9 +741,8 @@ abstract final class WidgetCatalog {
       title: 'AppTag',
       file: 'indicators/app_tag.dart',
       template: SharedTemplates.appTag,
-      variantTemplate: (v) =>
-          SharedTemplates.appTag(withStatusColors: v.hasStatusColors),
       category: 'Layout & content',
+      deps: ['variants'],
       description: 'Small status pill — Active / Pending / Failed.',
     ),
     WidgetSpec(
@@ -816,7 +760,7 @@ abstract final class WidgetCatalog {
       file: 'lists/app_timeline.dart',
       template: ContentTemplates.appTimeline,
       category: 'Layout & content',
-      deps: ['input-style'],
+      deps: ['variants'],
       description:
           'Vertical sequence of events joined by a connector — an order\'s progress, an audit trail — with done/current/pending/failed nodes.',
     ),
@@ -826,6 +770,7 @@ abstract final class WidgetCatalog {
       file: 'lists/app_expansion_tile.dart',
       template: SharedTemplates.appExpansionTile,
       category: 'Layout & content',
+      deps: ['card'],
       description:
           'Borderless collapsible section that nests cleanly inside an AppCard.',
     ),
@@ -936,8 +881,6 @@ abstract final class WidgetCatalog {
       title: 'AppBanner',
       file: 'feedback/app_banner.dart',
       template: SharedTemplates.appBanner,
-      variantTemplate: (v) =>
-          SharedTemplates.appBanner(withStatusColors: v.hasStatusColors),
       category: 'Feedback & loading',
       deps: ['tag', 'icon-button'],
       description:
@@ -949,7 +892,7 @@ abstract final class WidgetCatalog {
       file: 'feedback/app_progress_bar.dart',
       template: SharedTemplates.appProgressBar,
       category: 'Feedback & loading',
-      deps: ['input-style'],
+      deps: ['variants'],
       description:
           'Determinate or indeterminate linear progress, with an optional caption and percentage.',
     ),
@@ -974,6 +917,7 @@ abstract final class WidgetCatalog {
       template: ModalsTemplates.appBottomModals,
       variantTemplate: (v) => ModalsTemplates.appBottomModals(),
       category: 'Overlays',
+      deps: ['variants'],
       common: true,
       needsRouter: true,
       description: 'Context-free bottom-sheet helper (via rootNavigatorKey).',
@@ -1044,11 +988,8 @@ abstract final class WidgetCatalog {
       title: 'AppToast',
       file: 'overlays/app_toast.dart',
       template: SharedTemplates.appToast,
-      variantTemplate: (v) => SharedTemplates.appToast(
-        withDark: v.hasDarkTheme,
-        withStatusColors: v.hasStatusColors,
-      ),
       category: 'Overlays',
+      deps: ['variants'],
       common: true,
       description:
           'Themed success/error/warning/info toast on the root '
@@ -1060,6 +1001,7 @@ abstract final class WidgetCatalog {
       file: 'overlays/app_bottom_sheet_scaffold.dart',
       template: SharedTemplates.appBottomSheetScaffold,
       category: 'Overlays',
+      deps: ['variants'],
       common: true,
       description:
           'Bottom-sheet inside: styleable drag handle, optional title and close button, content padding.',
@@ -1072,6 +1014,7 @@ abstract final class WidgetCatalog {
       file: 'media/app_avatar.dart',
       template: SharedTemplates.appAvatar,
       category: 'Media',
+      deps: ['variants'],
       packages: ['cached_network_image: '],
       description: 'Circular/rounded avatar with initials fallback.',
     ),
@@ -1090,7 +1033,7 @@ abstract final class WidgetCatalog {
       file: 'media/app_carousel.dart',
       template: ContentTemplates.appCarousel,
       category: 'Media',
-      deps: ['input-style'],
+      deps: ['variants'],
       description:
           'Swipeable pages with stretching dots, optional peek and auto-advance — which stops for good on the first swipe, and never starts under reduce-motion.',
     ),
@@ -1102,7 +1045,7 @@ abstract final class WidgetCatalog {
       file: 'audio/app_audio_player.dart',
       template: AudioTemplates.appAudioPlayer,
       category: 'Media',
-      deps: ['input-style'],
+      deps: ['variants'],
       packages: ['just_audio: '],
       description:
           'Audio player over just_audio — url, asset or file — with every part switchable: transport, skip amounts, scrubbing, times, speed. Full or one-row compact.',
@@ -1113,7 +1056,7 @@ abstract final class WidgetCatalog {
       file: 'drag/app_drag_section.dart',
       template: DragTemplates.appDragSection,
       category: 'Layout & content',
-      deps: ['input-style'],
+      deps: ['variants'],
       description:
           'A section whose children drag into a new order: per-item size and a pinned flag nothing can be dropped past, vertical or horizontal, reporting the move rather than owning the list.',
     ),
@@ -1123,7 +1066,7 @@ abstract final class WidgetCatalog {
       file: 'tables/app_table.dart',
       template: TableTemplates.appTable,
       category: 'Layout & content',
-      deps: ['input-style'],
+      deps: ['variants'],
       description:
           'Rows and columns sized for a phone: fixed or flexible columns with a floor, sideways scroll once they no longer fit, striping, a footer row and tappable rows.',
     ),
@@ -1135,7 +1078,7 @@ abstract final class WidgetCatalog {
       file: 'navigation/app_bottom_nav.dart',
       template: NavigationTemplates.appBottomNav,
       category: 'Navigation',
-      deps: ['input-style', 'badge'],
+      deps: ['variants', 'badge'],
       description:
           'Bottom navigation in four looks — Material 3, classic, expanding pill and minimal dot — with the labels beside the icons, under them or nowhere, and any of it floating as a stadium, rounded or square card. Owns the AppNavDestination type the rail and drawer read, badge count included.',
     ),
@@ -1155,7 +1098,7 @@ abstract final class WidgetCatalog {
       file: 'navigation/app_tabs.dart',
       template: NavigationTemplates.appTabs,
       category: 'Navigation',
-      deps: ['input-style'],
+      deps: ['variants'],
       description:
           'AppTabs owns a controller and puts the views under the bar; AppTabBar is the PreferredSizeWidget half that drops into an app bar. Underline or pill.',
     ),
@@ -1165,7 +1108,7 @@ abstract final class WidgetCatalog {
       file: 'navigation/app_drawer.dart',
       template: NavigationTemplates.appDrawer,
       category: 'Navigation',
-      deps: ['input-style', 'bottom-nav'],
+      deps: ['variants', 'bottom-nav'],
       description:
           'Side menu reading AppBottomNav\'s destinations, with a header/footer slot — and it closes itself after a pick.',
     ),
@@ -1175,7 +1118,7 @@ abstract final class WidgetCatalog {
       file: 'navigation/app_nav_rail.dart',
       template: NavigationTemplates.appNavRail,
       category: 'Navigation',
-      deps: ['input-style', 'bottom-nav'],
+      deps: ['variants', 'bottom-nav'],
       description:
           'The vertical nav a tablet shows instead of a bottom bar, plus AppAdaptiveNav — the scaffold that picks rail or bar off the 600dp breakpoint.',
     ),
@@ -1185,7 +1128,7 @@ abstract final class WidgetCatalog {
       file: 'navigation/app_step_indicator.dart',
       template: SharedTemplates.appStepIndicator,
       category: 'Navigation',
-      deps: ['input-style'],
+      deps: ['variants'],
       description:
           'Progress through a multi-step flow, as dots, bars or numbered steps.',
     ),
@@ -1208,16 +1151,12 @@ abstract final class WidgetCatalog {
   /// and `update` cannot each answer it differently — the bug that shows up as
   /// `update` reporting a file as edited the moment it was generated.
   static String sourceFor(WidgetSpec spec, WidgetVariants variants) {
+    final template = spec.variantTemplate?.call(variants) ?? spec.template();
     final source = CoreTemplates.inlineMissingEndpoints(
-      spec.variantTemplate?.call(variants) ?? spec.template(),
+      template,
       variants.apiEndpoints,
     );
-    final withCorners = variants.hasCornerTokens
-        ? source
-        : CoreTemplates.inlineMissingCornerTokens(source);
-    return variants.hasMotionTokens
-        ? withCorners
-        : CoreTemplates.inlineMissingTokens(withCorners);
+    return source == template ? source : DartSource.format(source);
   }
 
   /// Looks up a spec by its CLI slug, or null if unknown.

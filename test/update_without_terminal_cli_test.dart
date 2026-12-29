@@ -11,7 +11,7 @@ void main() {
   // must exit 1 asking for --yes, not crash with "No terminal attached".
   test('moarch update without --yes, run with no terminal, asks for --yes '
       'and writes nothing', () async {
-    final tempDir = Directory.systemTemp.createTempSync('edith_update_ci');
+    final tempDir = Directory.systemTemp.createTempSync('moarch_update_ci');
     addTearDown(() => tempDir.deleteSync(recursive: true));
     final root = tempDir.path;
 

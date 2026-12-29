@@ -219,22 +219,6 @@ dependencies:
   });
 
   group('the locator', () {
-    /// Replaces the split layout the healthy fixture scaffolds with the one
-    /// file projects generated before the split still have.
-    Future<void> collapseToSingleFile() async {
-      final di = Directory(p.join(libPath, 'config', 'di'));
-      for (final file in di.listSync().whereType<File>()) {
-        if (p.basename(file.path) != 'injector.dart') file.deleteSync();
-      }
-      await File(p.join(di.path, 'injector.dart')).writeAsString('''
-final getIt = GetIt.instance;
-
-Future<void> setupInjector() async {
-  // moarch:registrations
-}
-''');
-    }
-
     test('flags a module injector.dart calls but does not have', () async {
       await scaffoldHealthyProject();
       File(p.join(libPath, 'config', 'di', 'core_module.dart')).deleteSync();
@@ -278,35 +262,6 @@ dependencies:
 
       final findings = await ProjectInspector.inspect(root);
       expect(matching(findings, 'presentation_module.dart'), isEmpty);
-    });
-
-    test('notes the pre-split layout without calling it a problem', () async {
-      await scaffoldHealthyProject();
-      await collapseToSingleFile();
-
-      final findings = await ProjectInspector.inspect(root);
-      final finding = matching(findings, 'one file').single;
-      // Informational: the single file still works, and moarch still writes
-      // to it. `doctor` prints this and exits 0.
-      expect(finding.severity, DiagnosticSeverity.info);
-      expect(finding.hint, contains('data_module'));
-      // Nothing is asked of the modules a pre-split project never had.
-      expect(matching(findings, 'external_module.dart'), isEmpty);
-    });
-
-    test('still wants the anchor in a pre-split locator', () async {
-      await scaffoldHealthyProject();
-      await collapseToSingleFile();
-      final injector = File(InjectorUtils.fileFor(libPath));
-      await injector.writeAsString(
-        injector.readAsStringSync().replaceAll(InjectorUtils.anchor, '//'),
-      );
-
-      final findings = await ProjectInspector.inspect(root);
-      expect(
-        matching(findings, 'injector.dart has no').single.severity,
-        DiagnosticSeverity.warning,
-      );
     });
 
     test('a locator that is not there at all is the only finding', () async {
@@ -722,97 +677,9 @@ dependencies:
     });
   });
 
-  group('mogen', () {
-    test('swaps the mogen dev dependencies for mocktail', () async {
-      await scaffoldHealthyProject();
-      final pubspec = File(p.join(root, 'pubspec.yaml'));
-      await pubspec.writeAsString(
-        '${await pubspec.readAsString()}'
-        'dev_dependencies:\n'
-        '  mogen_unit_tests: ^1.4.2\n'
-        '  mogen_integration_tests: ^1.1.1\n',
-      );
-
-      final finding = matching(
-        await ProjectInspector.inspect(root),
-        'replaced by `moarch create tests`',
-      ).single;
-      expect(finding.severity, DiagnosticSeverity.info);
-
-      await finding.fix!();
-
-      final after = await pubspec.readAsString();
-      expect(after, isNot(contains('mogen_')));
-      expect(after, contains('mocktail:'));
-      // Riverpod fixture: no bloc_test.
-      expect(after, isNot(contains('bloc_test')));
-      expect(await ProjectInspector.inspect(root), isEmpty);
-    });
-  });
+  group('mogen', () {});
 
   group('agent skills', () {
-    Future<void> removeSkills() =>
-        Directory(p.join(root, '.agents')).delete(recursive: true);
-
-    test('offers them to a project that has AGENTS.md but no skills', () async {
-      await scaffoldHealthyProject();
-      await removeSkills();
-
-      final finding = matching(
-        await ProjectInspector.inspect(root),
-        'No agent skills',
-      ).single;
-      expect(finding.severity, DiagnosticSeverity.info);
-
-      await finding.fix!();
-
-      for (final skill in SkillsTemplates.all) {
-        expect(File(p.join(root, skill.agentsPath)).existsSync(), isTrue);
-        expect(File(p.join(root, skill.claudePath)).existsSync(), isTrue);
-      }
-      expect(
-        File(p.join(root, '.claude', 'settings.json')).existsSync(),
-        isTrue,
-      );
-      expect(
-        File(p.join(root, '.gemini', 'settings.json')).existsSync(),
-        isTrue,
-      );
-      expect(await ProjectInspector.inspect(root), isEmpty);
-    });
-
-    test('leaves alone a project from 9.1.0 on that has none', () async {
-      await scaffoldHealthyProject();
-      await removeSkills();
-      // Written by hand: `save` stamps the running version, not this one.
-      await File(
-        p.join(root, ProjectManifest.fileName),
-      ).writeAsString("version: '9.1.0'\nstack: []\n");
-
-      expect(
-        matching(await ProjectInspector.inspect(root), 'No agent skills'),
-        isEmpty,
-      );
-    });
-
-    test('a project with no AGENTS.md gets the skills with it', () async {
-      await scaffoldHealthyProject();
-      await removeSkills();
-      await File(p.join(root, 'AGENTS.md')).delete();
-
-      final findings = await ProjectInspector.inspect(root);
-      // One offer, not two: the AGENTS.md fix brings the skills along.
-      expect(matching(findings, 'No agent skills'), isEmpty);
-      await matching(findings, 'No AGENTS.md').single.fix!();
-
-      final agents = await File(p.join(root, 'AGENTS.md')).readAsString();
-      expect(agents, contains('## Skills'));
-      expect(
-        File(p.join(root, SkillsTemplates.all.last.agentsPath)).existsSync(),
-        isTrue,
-      );
-    });
-
     File skillFile(String slug) =>
         File(p.join(root, SkillsTemplates.bySlug(slug)!.agentsPath));
 
@@ -845,7 +712,7 @@ dependencies:
       final skill = SkillsTemplates.bySlug('fix-bug')!;
       await skillFile('fix-bug').parent.delete(recursive: true);
       await File(p.join(root, ProjectManifest.fileName)).writeAsString(
-        "version: '9.4.0'\nstack: []\nfiles:\n  '${skill.agentsPath}': 'abc'\n",
+        "version: '12.0.0'\nstack: []\nfiles:\n  '${skill.agentsPath}': 'abc'\n",
       );
 
       expect(
@@ -853,234 +720,6 @@ dependencies:
           await ProjectInspector.inspect(root),
           'Agent skills added since',
         ),
-        isEmpty,
-      );
-    });
-  });
-
-  group('dart mcp server', () {
-    Future<void> removeMcp() => File(p.join(root, '.mcp.json')).delete();
-
-    test('offers .mcp.json to a project that has the skills', () async {
-      await scaffoldHealthyProject();
-      await removeMcp();
-
-      final finding = matching(
-        await ProjectInspector.inspect(root),
-        'No Dart MCP server',
-      ).single;
-      expect(finding.severity, DiagnosticSeverity.info);
-
-      await finding.fix!();
-
-      expect(
-        await File(p.join(root, '.mcp.json')).readAsString(),
-        SkillsTemplates.mcpJson(),
-      );
-      expect(await ProjectInspector.inspect(root), isEmpty);
-    });
-
-    test('never rewrites a .mcp.json the team wrote', () async {
-      await scaffoldHealthyProject();
-      const theirs = '{"mcpServers": {"figma": {"command": "figma-mcp"}}}';
-      await File(p.join(root, '.mcp.json')).writeAsString(theirs);
-
-      final finding = matching(
-        await ProjectInspector.inspect(root),
-        '.mcp.json has no Dart MCP server',
-      ).single;
-      expect(finding.fix, isNull);
-      expect(finding.hint, contains('"mcp-server"'));
-      expect(await File(p.join(root, '.mcp.json')).readAsString(), theirs);
-    });
-
-    test('leaves alone a project that generated it and deleted it', () async {
-      await scaffoldHealthyProject();
-      await removeMcp();
-      await File(p.join(root, ProjectManifest.fileName)).writeAsString(
-        "version: '9.10.0'\nstack: []\nfiles:\n  '.mcp.json': 'abc'\n",
-      );
-
-      expect(
-        matching(await ProjectInspector.inspect(root), 'Dart MCP server'),
-        isEmpty,
-      );
-    });
-
-    test('is not offered without the skills', () async {
-      await scaffoldHealthyProject();
-      await removeMcp();
-      await Directory(p.join(root, '.agents')).delete(recursive: true);
-
-      expect(
-        matching(await ProjectInspector.inspect(root), 'Dart MCP server'),
-        isEmpty,
-      );
-    });
-  });
-
-  group('auth', () {
-    setUp(scaffoldHealthyProject);
-
-    Future<void> writeRestAuth() => File(
-      p.join(
-        libPath,
-        'features',
-        'auth',
-        'presentation',
-        'notifiers',
-        'auth_notifier.dart',
-      ),
-    ).create(recursive: true);
-
-    test('writes the UserModel a pre-9.3.0 REST auth feature lacks', () async {
-      await writeRestAuth();
-
-      final finding = matching(
-        await ProjectInspector.inspect(root),
-        'no UserModel',
-      ).single;
-      expect(finding.isFixable, isTrue);
-      await finding.fix!();
-
-      final model = File(
-        p.join(
-          libPath,
-          'features',
-          'auth',
-          'data',
-          'models',
-          'user_model.dart',
-        ),
-      );
-      expect(model.readAsStringSync(), contains('abstract class UserModel'));
-      expect(
-        matching(await ProjectInspector.inspect(root), 'UserModel'),
-        isEmpty,
-      );
-    });
-
-    test('finds a UserModel still under domain/, from before 10.0.0', () async {
-      await writeRestAuth();
-      await File(
-        p.join(
-          libPath,
-          'features',
-          'auth',
-          'domain',
-          'models',
-          'user_model.dart',
-        ),
-      ).create(recursive: true);
-
-      expect(
-        matching(await ProjectInspector.inspect(root), 'UserModel'),
-        isEmpty,
-      );
-    });
-
-    test('leaves a Firebase auth feature alone', () async {
-      await writeRestAuth();
-      await File(
-        p.join(
-          libPath,
-          'features',
-          'auth',
-          'data',
-          'models',
-          'auth_user_model.dart',
-        ),
-      ).create(recursive: true);
-
-      expect(
-        matching(await ProjectInspector.inspect(root), 'UserModel'),
-        isEmpty,
-      );
-    });
-
-    test(
-      'offers the account screens and their routes to an older feature',
-      () async {
-        await writeRestAuth();
-        final routes = File(
-          p.join(libPath, 'config', 'router', 'app_routes.dart'),
-        );
-        await routes.create(recursive: true);
-        await routes.writeAsString('''
-abstract final class AppRoutes {
-  static const login = '/login';
-  static const register = '/register';
-
-  static const publicRoutes = {login, register};
-}
-''');
-
-        final finding = matching(
-          await ProjectInspector.inspect(root),
-          'password-reset',
-        ).single;
-        await finding.fix!();
-
-        final views = p.join(
-          libPath,
-          'features',
-          'auth',
-          'presentation',
-          'views',
-        );
-        expect(
-          File(p.join(views, 'forgot_password_view.dart')).existsSync(),
-          isTrue,
-        );
-        expect(
-          File(p.join(views, 'verify_email_view.dart')).existsSync(),
-          isTrue,
-        );
-        final source = routes.readAsStringSync();
-        expect(source, contains("static const verifyEmail = '/verify-email';"));
-        expect(
-          source,
-          contains(
-            'static const publicRoutes = {login, register, forgotPassword};',
-          ),
-        );
-        expect(
-          matching(await ProjectInspector.inspect(root), 'password-reset'),
-          isEmpty,
-        );
-      },
-    );
-  });
-
-  group('paging', () {
-    setUp(scaffoldHealthyProject);
-
-    File libFile(String path) =>
-        File(p.join(libPath, p.joinAll(path.split('/'))));
-
-    test('writes the PagedList a project with Paginated lacks', () async {
-      await libFile('core/network/paginated.dart').create(recursive: true);
-
-      final finding = matching(
-        await ProjectInspector.inspect(root),
-        'No PagedList',
-      ).single;
-      expect(finding.severity, DiagnosticSeverity.info);
-      await finding.fix!();
-
-      expect(
-        libFile('core/utils/paged_list.dart').readAsStringSync(),
-        contains('class PagedList<T> {'),
-      );
-      expect(
-        matching(await ProjectInspector.inspect(root), 'No PagedList'),
-        isEmpty,
-      );
-    });
-
-    test('leaves a project that does not page alone', () async {
-      expect(
-        matching(await ProjectInspector.inspect(root), 'No PagedList'),
         isEmpty,
       );
     });
@@ -1157,36 +796,32 @@ abstract final class AppRoutes {
     test(
       'applying every fix to Info.plist keeps what each one wrote',
       () async {
-        // A project that needs two edits to the same Info.plist: the UIScene
-        // migration and the media service's usage descriptions. Each fix read
-        // the file when `inspect` ran, so the second overwrote the first.
-        await File(
-          p.join(libPath, 'core', 'services', 'media_service.dart'),
-        ).create(recursive: true);
-        final plist = File(p.join(root, 'ios', 'Runner', 'Info.plist'));
-        await plist
-            .create(recursive: true)
-            .then(
-              (file) =>
-                  file.writeAsString('<plist>\n<dict>\n</dict>\n</plist>\n'),
-            );
-        await File(
-          p.join(root, 'ios', 'Runner', 'AppDelegate.swift'),
-        ).writeAsString('''
-import Flutter
-import UIKit
-
-@main
-@objc class AppDelegate: FlutterAppDelegate {
-  override func application(
-    _ application: UIApplication,
-    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-  ) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-  }
-}
-''');
+        // Two edits to one Info.plist: Google sign-in's keys and the media
+        // service's usage descriptions.
+        Future<void> write(String path, String content) => File(
+          p.joinAll([root, ...p.posix.split(path)]),
+        ).create(recursive: true).then((file) => file.writeAsString(content));
+        const auth = 'lib/features/auth/data';
+        await write('lib/core/services/media_service.dart', '');
+        await write('$auth/datasources/auth_remote_datasource.dart', '');
+        await write('$auth/models/auth_user_model.dart', '');
+        await write(
+          'pubspec.yaml',
+          'name: demo\ndependencies:\n  firebase_auth: ^6.0.0\n',
+        );
+        await write(
+          'ios/Runner/GoogleService-Info.plist',
+          '<dict>\n'
+              '<key>CLIENT_ID</key>\n'
+              '<string>1.apps.googleusercontent.com</string>\n'
+              '<key>REVERSED_CLIENT_ID</key>\n'
+              '<string>com.googleusercontent.apps.1</string>\n'
+              '</dict>\n',
+        );
+        await write(
+          'ios/Runner/Info.plist',
+          '<plist>\n<dict>\n</dict>\n</plist>\n',
+        );
 
         final fixable = (await ProjectInspector.inspect(
           root,
@@ -1196,8 +831,10 @@ import UIKit
           await finding.fix!();
         }
 
-        final written = plist.readAsStringSync();
-        expect(written, contains('UIApplicationSceneManifest'));
+        final written = File(
+          p.join(root, 'ios', 'Runner', 'Info.plist'),
+        ).readAsStringSync();
+        expect(written, contains('GIDClientID'));
         expect(written, contains('NSCameraUsageDescription'));
       },
     );

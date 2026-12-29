@@ -24,6 +24,7 @@ class PlatformRequirement {
     this.queriesMarker,
     this.usageDescriptions = const {},
     this.plistArrays = const {},
+    this.plistFlags = const [],
     this.activityIntentFilter,
     this.activityIntentMarker,
   });
@@ -57,6 +58,9 @@ class PlatformRequirement {
   /// iOS `Info.plist` array values, by key. Added to an existing array rather
   /// than replacing it: `UIBackgroundModes` is shared between services.
   final Map<String, List<String>> plistArrays;
+
+  /// iOS `Info.plist` keys set to true.
+  final List<String> plistFlags;
 
   /// An `<intent-filter>` for `MainActivity`, and the string that says it is
   /// already there.
@@ -122,13 +126,21 @@ class PlatformRequirement {
   /// FCM: the Android 13 prompt `requestPermission()` shows, and the iOS
   /// background mode without which a message only arrives while the app is
   /// in the foreground. Added to an existing `UIBackgroundModes` rather than
-  /// skipped: the sync task declares `fetch` in the same array.
+  /// skipped: the sync task declares `fetch` in the same array. The other two
+  /// turn on registration by Firebase Installation ID, which `register()`
+  /// fails without.
   static const pushNotifications = PlatformRequirement(
     service: 'FirebaseNotificationsService',
     permissions: ['android.permission.POST_NOTIFICATIONS'],
+    applicationMarker: 'firebase_messaging_installation_id_enabled',
+    applicationChild:
+        '        <meta-data\n'
+        '            android:name="firebase_messaging_installation_id_enabled"\n'
+        '            android:value="true" />',
     plistArrays: {
       'UIBackgroundModes': ['remote-notification'],
     },
+    plistFlags: ['FirebaseMessagingInstallationIdEnabled'],
   );
 
   /// `UrlLauncherService`: Android 11 hides other apps from `canLaunchUrl`
@@ -332,7 +344,8 @@ class PlatformRequirement {
   /// Whether [manifest] already declares everything this needs.
   bool isDeclaredIn(String manifest) => patchManifest(manifest) == manifest;
 
-  /// [plist] with this requirement's usage descriptions and array values.
+  /// [plist] with this requirement's usage descriptions, array values and
+  /// flags.
   String patchPlist(String plist) {
     var out = usageDescriptions.isEmpty
         ? plist
@@ -340,7 +353,7 @@ class PlatformRequirement {
     for (final MapEntry(:key, :value) in plistArrays.entries) {
       out = PlistUtils.ensureArrayValues(out, key, value);
     }
-    return out;
+    return PlistUtils.ensureFlags(out, plistFlags);
   }
 
   /// Whether [plist] already has every usage description this needs.

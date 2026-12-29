@@ -83,7 +83,7 @@ class PackageNameCommand extends Command<int> {
     if (plan.declared.isEmpty) {
       _logger.err(
         'No android/ or ios/ app to rename at $root — '
-        'run `fvm flutter create .` first.',
+        'run `fvm flutter create --platforms=android,ios .` first.',
       );
       return 1;
     }

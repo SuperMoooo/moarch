@@ -39,6 +39,10 @@ unannounced.
      existing project has to do (`moarch update <name>`, `moarch doctor
      --fix`). Put anything breaking under `**Breaking**` first.
 
+   A major also moves `supportedSince` in `lib/src/version.dart` to itself:
+   delete the code, checks and tests that only served the major before it, and
+   say in the entry what a project from that major changes by hand.
+
 4. **Pass CI locally**, in its order:
 
    ```bash

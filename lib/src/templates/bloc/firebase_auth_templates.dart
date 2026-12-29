@@ -138,7 +138,7 @@ $firestoreMapping}
         : withFirestore
         ? '''
 
-  /// Registers this device's FCM token on the user's profile document, so a
+  /// Registers this device's FCM registration on the user's profile document, so a
   /// backend function can target them.
   Future<void> saveDeviceToken({
     required String userId,
@@ -156,7 +156,7 @@ $firestoreMapping}
 '''
         : '''
 
-  /// Registers this device's FCM token against the signed-in user.
+  /// Registers this device's FCM registration against the signed-in user.
   Future<void> saveDeviceToken({
     required String userId,
     required String token,
@@ -171,6 +171,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/network/safe_firebase_call.dart';
+import '../../../../core/utils/app_logger.dart';
 import '../models/auth_user_model.dart';
 
 /// The **web** client id from Firebase console → Authentication → Sign-in
@@ -230,7 +231,8 @@ $firestoreField
         }
         try {
           await user.sendEmailVerification();
-        } on FirebaseAuthException {
+        } on FirebaseAuthException catch (error) {
+          appLogger.w('Verification email not sent', error: error);
         }
         return AuthUserModel.fromFirebaseUser(_auth.currentUser ?? user);
       },
@@ -425,7 +427,7 @@ $firestoreMethods$deviceTokenMethod}
     final syncDeviceToken = withPushNotifications
         ? '''
 
-  /// Reads this device's FCM token and saves it against the signed-in user, so
+  /// Reads this device's FCM registration and saves it against the signed-in user, so
   /// a notification can be targeted at them.
   Future<void> syncDeviceToken() async {
     final id = await currentUserId();
@@ -747,7 +749,7 @@ final class AuthAccountDeleted extends AuthEvent {
     final syncOnRestore = withPushNotifications
         ? '''
 
-    // The FCM token can change across a reinstall, a restore or a rotation.
+    // The FCM registration can change across a reinstall, a restore or a rotation.
     if (restored != null) unawaited(_repo.syncDeviceToken());
 '''
         : '';

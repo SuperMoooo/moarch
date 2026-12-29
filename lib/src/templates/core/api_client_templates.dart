@@ -33,8 +33,7 @@ swagger_parser:
     use_path_for_method_names: true
 ''';
 
-  /// The `Api` registration, for the data module (or the single
-  /// `injector.dart` of a project from before the split).
+  /// The `Api` registration, for the data module.
   static const String rootRegistration =
       '  getIt.registerLazySingleton<Api>(() => Api(getIt<Dio>()));';
 

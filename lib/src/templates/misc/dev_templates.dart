@@ -183,7 +183,7 @@ targets:
   /// the newest stable, so two checkouts of one project could build on two
   /// SDKs. Raise it when a dependency in `package_versions.dart` needs a
   /// newer Dart; a project changes its own `.fvmrc` by hand.
-  static const flutterVersion = '3.50.0';
+  static const flutterVersion = '3.50.4';
 
   /// The FVM pin written at the project root.
   static String fvmrc() => '{\n  "flutter": "$flutterVersion"\n}\n';
@@ -197,7 +197,7 @@ targets:
   /// `deprecated_member_use`, which is not a lint, so without this header a
   /// new project fails `flutter analyze`. `main.dart` registers material_ui's
   /// delegates and never reads that list. `doctor --fix` appends this to the
-  /// `l10n.yaml` of a project from before it.
+  /// `l10n.yaml` that lacks it.
   static const l10nHeaderEntry = '''
 # Drop once gen-l10n stops listing flutter_localizations' delegates (deprecated in Flutter 3.50).
 header: "// ignore_for_file: deprecated_member_use"
@@ -330,15 +330,15 @@ $l10nHeaderEntry
   /// One 1024×1024 PNG makes every size both platforms need. The adaptive
   /// icon (Android 8+) is left commented: it needs a second, padded image.
   static String launcherIcons() => '''
-# Put a 1024x1024 PNG at assets/icon/icon.png (no alpha for iOS), then run `fvm dart run flutter_launcher_icons`.
+# Put a 1024x1024 PNG at assets/brand/launcher/icon.png (no alpha for iOS), then run `fvm dart run flutter_launcher_icons`.
 # With flavors, each flavor's flutter_launcher_icons-<flavor>.yaml is read instead.
 flutter_launcher_icons:
-  image_path: assets/icon/icon.png
+  image_path: assets/brand/launcher/icon.png
   android: true
   ios: true
   remove_alpha_ios: true
   # Android 8+ masks icons to the launcher's shape; give it a padded foreground and a background:
-  # adaptive_icon_foreground: assets/icon/icon_foreground.png
+  # adaptive_icon_foreground: assets/brand/launcher/icon_foreground.png
   # adaptive_icon_background: '#FFFFFF'
 ''';
 
@@ -346,10 +346,10 @@ flutter_launcher_icons:
   /// flavor so dev and prod builds are told apart on the home screen.
   static String launcherIconsFlavor(String flavor) =>
       '''
-# Put a 1024x1024 PNG at assets/icon/$flavor.png (no alpha for iOS).
+# Put a 1024x1024 PNG at assets/brand/launcher/$flavor.png (no alpha for iOS).
 # iOS: set ASSETCATALOG_COMPILER_APPICON_NAME to AppIcon-$flavor in the $flavor build configurations (docs/FLAVORS.md).
 flutter_launcher_icons:
-  image_path: assets/icon/$flavor.png
+  image_path: assets/brand/launcher/$flavor.png
   android: true
   ios: true
   remove_alpha_ios: true

@@ -66,13 +66,13 @@ In the order they unblock each other.
 - **What `moarch update` does to them** — a changed template refreshes
   untouched files and reports edited ones. Does the refreshed file still
   compile in a project that lacks something newer (an endpoint, a token, a
-  module)? `inlineMissingEndpoints` / `inlineMissingTokens` and
-  `singleFileInjector` are how that was handled before.
+  module)? Only projects from the running major count (`supportedSince`). If it
+  would not compile, inline the value (`inlineMissingEndpoints`) or make it a
+  major.
 - **A new file** — `update` never adds one. Either existing projects do
   without, or `doctor` offers it (`ProjectInspector`, with a fix), and then:
   how a project that declined it is told apart from one that predates it.
-- **A moved or removed file** — `movedFrom` on the spec, or what is left
-  behind.
+- **A moved or removed file** — a major, since nothing relocates it.
 - **Breaking** — anything a developer has to change by hand after updating.
 
 ### What describes it

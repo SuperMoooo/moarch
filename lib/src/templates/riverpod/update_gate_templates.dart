@@ -30,7 +30,7 @@ class UpdateGateTemplates {
       if (withFirestore || withDio) "import '../../config/di/injector.dart';",
       if (withDio && !withFirestore)
         "import '../../core/constants/api_constants.dart';",
-      "import '../../core/constants/app_constants.dart';",
+      "import '../../core/constants/app_design.dart';",
     ].join('\n');
 
     final provider = withFirestore

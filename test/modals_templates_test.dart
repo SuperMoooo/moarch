@@ -53,7 +53,10 @@ void main() {
     });
 
     test('a disabled row is dimmed and refuses the tap', () {
-      expect(output, contains('static const double _disabledOpacity = 0.38;'));
+      expect(
+        output,
+        contains('onSurface.withValues(alpha: AppDesign.disabledOpacity)'),
+      );
       expect(output, contains('if (!action.enabled) {'));
       expect(
         output,
@@ -84,7 +87,7 @@ void main() {
       expect(
         output,
         contains(
-          'if (icon != null) const SizedBox(width: AppConstants.iconMedium),',
+          'if (icon != null) const SizedBox(width: AppDesign.iconMedium),',
         ),
       );
       expect(output, contains('textAlign: TextAlign.center,'));

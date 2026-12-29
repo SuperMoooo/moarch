@@ -182,6 +182,16 @@ class ModelFieldParser {
     while (i < params.length) {
       final char = params[i];
 
+      if (params.startsWith('//', i)) {
+        final end = params.indexOf('\n', i);
+        i = end == -1 ? params.length : end;
+        continue;
+      }
+      if (params.startsWith('/*', i)) {
+        final end = params.indexOf('*/', i + 2);
+        i = end == -1 ? params.length : end + 2;
+        continue;
+      }
       if (char == "'" || char == '"') {
         final end = _skipString(params, i);
         buffer.write(params.substring(i, end));
@@ -207,12 +217,7 @@ class ModelFieldParser {
   /// Reads one freezed parameter — `@Default(false) bool active` — into a
   /// field, or null when it isn't one.
   static ModelField? _parseParam(String raw) {
-    // A parameter may carry a doc comment of its own; it says nothing about
-    // the field's shape.
-    var text = raw
-        .replaceAll(RegExp(r'^[ \t]*//.*$', multiLine: true), '')
-        .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '')
-        .trim();
+    var text = raw.trim();
 
     final annotations = <String>[];
     final annotation = RegExp(r'^@[A-Za-z_$][\w$]*');
@@ -338,14 +343,19 @@ class ModelFieldParser {
     return source.length;
   }
 
-  /// Builds the `.empty()` factory string to inject.
-  static String buildEmptyFactory(String className, List<ModelField> fields) {
+  /// Builds the `.empty()` factory string to inject. [enums] names the
+  /// project's enums, which have no `.empty()` of their own.
+  static String buildEmptyFactory(
+    String className,
+    List<ModelField> fields, {
+    Set<String> enums = const {},
+  }) {
     if (fields.isEmpty) {
       return '\n  factory $className.empty() => $className();\n';
     }
 
     final args = fields
-        .map((f) => '    ${f.name}: ${_defaultFor(f)},')
+        .map((f) => '    ${f.name}: ${_defaultFor(f, enums)},')
         .join('\n');
     return '''
 
@@ -355,7 +365,7 @@ $args
 ''';
   }
 
-  static String _defaultFor(ModelField f) {
+  static String _defaultFor(ModelField f, Set<String> enums) {
     final t = (f.type ?? '').replaceAll(' ', '');
 
     if (t == 'dynamic') return 'null';
@@ -368,12 +378,16 @@ $args
       'num': '0',
       'bool': 'false',
       'DateTime': 'DateTime.now()',
+      'Duration': 'Duration.zero',
+      'Uri': 'Uri()',
     };
 
     if (defaults.containsKey(t)) return defaults[t]!;
     if (t.startsWith('List')) return 'const []';
     if (t.startsWith('Set')) return 'const {}';
     if (t.startsWith('Map')) return 'const {}';
+
+    if (enums.contains(t)) return '$t.values.first';
 
     // Fallback for custom objects
     return '$t.empty()';

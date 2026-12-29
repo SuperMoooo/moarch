@@ -168,7 +168,7 @@ dev_dependencies:
 
     test('adds swagger_parser and registers Api over the Dio client', () async {
       expect(await generate(['--from', fixtureSpecPath]), 0);
-      expect(read('pubspec.yaml'), contains('swagger_parser: ^2.4.0'));
+      expect(read('pubspec.yaml'), contains('swagger_parser: ^2.5.1'));
       final dataModule = read('lib/config/di/data_module.dart');
       expect(
         dataModule,

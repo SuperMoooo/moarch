@@ -325,7 +325,7 @@ void main() {
       expect(output, contains('child: Material('));
       expect(output, contains('color: theme.colorScheme.surface,'));
       expect(output, contains('clipBehavior: Clip.antiAlias,'));
-      expect(output, contains('top: Radius.circular(AppConstants.radius24),'));
+      expect(output, contains('top: Radius.circular(AppDesign.radius24),'));
     });
 
     test('says so when nothing matches', () {

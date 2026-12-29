@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
@@ -22,7 +23,7 @@ Map<String, String> _snapshot(String root) => {
   for (final file in Directory(
     root,
   ).listSync(recursive: true).whereType<File>())
-    p.relative(file.path, from: root): file.readAsStringSync(),
+    p.relative(file.path, from: root): base64.encode(file.readAsBytesSync()),
 };
 
 void main() {
@@ -43,7 +44,7 @@ void main() {
               .run(['feature', '--all', '--path', libPath, name]);
 
       setUp(() async {
-        tempDir = Directory.systemTemp.createTempSync('edith_route_taken');
+        tempDir = Directory.systemTemp.createTempSync('moarch_route_taken');
         final init = CommandRunner<int>('moarch', 'test')
           ..addCommand(InitCommand(logger: Logger(level: Level.quiet)));
         expect(

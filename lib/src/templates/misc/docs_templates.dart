@@ -87,7 +87,7 @@ as it has run.
 - [ ] Correct Bundle ID in Xcode, and `PRODUCT_BUNDLE_IDENTIFIER` right per
       scheme
 - [ ] Signing certificate and provisioning profile configured
-- [ ] Icons and launch screen generated — `assets/icon/icon.png` (1024x1024,
+- [ ] Icons and launch screen generated — `assets/brand/launcher/icon.png` (1024x1024,
       no transparency) and `fvm dart run flutter_launcher_icons` for the
       icon, `flutter_native_splash.yaml` and `fvm dart run
       flutter_native_splash:create` for the splash

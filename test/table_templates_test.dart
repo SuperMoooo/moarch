@@ -50,9 +50,8 @@ void main() {
       expect(
         output,
         contains(
-          'double get _columnGap => showColumnDividers\n'
-          '      ? AppConstants.space8 * 2 + 1\n'
-          '      : AppConstants.space8;',
+          'double get _columnGap =>\n'
+          '      showColumnDividers ? AppDesign.space8 * 2 + 1 : AppDesign.space8;',
         ),
       );
     });
@@ -112,14 +111,20 @@ void main() {
 
     test('the row tint has a precedence, and it is written down', () {
       // Explicit colour, then selection, then striping.
-      expect(output, contains('final background = row.color ??'));
+      expect(
+        output,
+        contains(
+          'final background =\n'
+          '        row.color ??',
+        ),
+      );
       expect(output, contains('(row.selected'));
       expect(output, contains(': (striped && index.isOdd'));
     });
 
     test('the footer is not striped — it is given index -1', () {
       expect(output, contains('index: -1,'));
-      expect(output, contains('bold: true,'));
+      expect(output, contains('bold: true'));
     });
 
     test('an empty table says so, or says what you tell it', () {
@@ -129,17 +134,14 @@ void main() {
     });
 
     test('density moves the row padding', () {
+      expect(output, contains('AppTableDensity.compact => AppDesign.space8,'));
       expect(
         output,
-        contains('AppTableDensity.compact => AppConstants.space8,'),
+        contains('AppTableDensity.standard => AppDesign.space12,'),
       );
       expect(
         output,
-        contains('AppTableDensity.standard => AppConstants.space12,'),
-      );
-      expect(
-        output,
-        contains('AppTableDensity.comfortable => AppConstants.space16,'),
+        contains('AppTableDensity.comfortable => AppDesign.space16,'),
       );
     });
 
@@ -152,7 +154,7 @@ void main() {
       expect(spec.file, 'tables/app_table.dart');
       expect(spec.category, 'Layout & content');
       expect(spec.packages, isEmpty);
-      expect(spec.deps, ['input-style']);
+      expect(spec.deps, ['variants']);
     });
   });
 }

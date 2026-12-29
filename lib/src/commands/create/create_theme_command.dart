@@ -79,14 +79,17 @@ bool _sameText(String a, String b) =>
 /// Adds the dark half of the theme to a project that was generated with one
 /// brand theme — or takes it away again with `--no-dark`.
 ///
-/// `AppConstants`, `AppTheme` and the widgets that pick a color per brightness
+/// `AppDesign`, `AppTheme` and the widgets that pick a color per brightness
 /// are generated against each other, so the switch is all of them at once: a
 /// dark `AppTheme` without the `*Dark` constants does not compile. Files moarch
 /// wrote and nobody edited are rewritten silently; anything edited since is
 /// left alone and reported, so the diff is the user's to apply.
 class CreateThemeCommand extends Command<int> {
-  /// Creates the theme-scope command.
-  CreateThemeCommand({required Logger logger}) : _logger = logger {
+  /// Creates the theme-scope command. [hasTerminal] says whether there is
+  /// someone to ask before rewriting; tests replace it.
+  CreateThemeCommand({required Logger logger, bool Function()? hasTerminal})
+    : _logger = logger,
+      _hasTerminal = hasTerminal ?? _attachedToTerminal {
     argParser
       ..addOption(
         'path',
@@ -126,6 +129,9 @@ class CreateThemeCommand extends Command<int> {
   }
 
   final Logger _logger;
+  final bool Function() _hasTerminal;
+
+  static bool _attachedToTerminal() => stdin.hasTerminal && stdout.hasTerminal;
 
   @override
   String get name => 'theme';
@@ -163,11 +169,12 @@ class CreateThemeCommand extends Command<int> {
 
     final current = WidgetVariants.hasDarkThemeIn(libPath);
     final detected = ScaffoldContext.detect(root);
-    // The dark theme brings the saved light / dark / system choice with it
-    // (9.2.0 on), so `--dark` also adds that to a project that has the dark
-    // palette from before. It is registered in core_module.dart, which a
-    // project from before the 9.0.0 locator split does not have.
-    final addSwitch = target && detected.hasSplitDi && !detected.hasThemeMode;
+    // The dark theme brings the saved light / dark / system choice with it,
+    // registered in core_module.dart.
+    final addSwitch =
+        target &&
+        !detected.hasThemeMode &&
+        detected.hasFile('lib/config/di/core_module.dart');
 
     _logger.info('');
     _logger.info(
@@ -252,7 +259,7 @@ class CreateThemeCommand extends Command<int> {
     final toWrite = <_ThemeFile>[...safe, if (force) ...review];
 
     // A theme scope applied to half the files does not compile: AppTheme.dark
-    // reads constants AppConstants would no longer declare. Better to write
+    // reads constants AppDesign would no longer declare. Better to write
     // nothing and hand over the diffs.
     if (review.isNotEmpty && !force) {
       _logger.warn(
@@ -277,6 +284,13 @@ class CreateThemeCommand extends Command<int> {
       );
     }
 
+    if (!assumeYes && !_hasTerminal()) {
+      _logger.err(
+        '  ${toWrite.length} file(s) to rewrite, and no terminal to confirm '
+        'in. Re-run with --yes to rewrite them.',
+      );
+      return 1;
+    }
     if (!assumeYes) {
       final confirmed = _logger.confirm(
         created.isEmpty
@@ -356,21 +370,13 @@ class CreateThemeCommand extends Command<int> {
     if (added.isNotEmpty) {
       _logger.info('  Run `fvm flutter pub get` for shared_preferences.');
     }
-    if (target && !detected.hasSplitDi && !detected.hasThemeMode) {
-      _logger.info(
-        '  The saved light / dark / system switch needs the split locator',
-      );
-      _logger.info(
-        '  (lib/config/di/core_module.dart), so this project follows the system.',
-      );
-    }
     if (target) {
       _logger.info(
         '  The palette is placeholder black/white — set the *Dark '
         'colors in',
       );
       _logger.info(
-        '  lib/core/constants/app_constants.dart to your brand\'s '
+        '  lib/core/constants/app_design.dart to your brand\'s '
         'dark values.',
       );
     }
@@ -401,9 +407,9 @@ class CreateThemeCommand extends Command<int> {
     for (final name in [
       'constants',
       'theme',
-      // Holds a `dark` set only while AppConstants has the `*Dark` colors it
-      // reads, so it switches with them.
+      // Both hold a `dark` set only while there is a dark theme.
       'status-colors',
+      'shadows',
       'main',
       // Registers PreferencesService — only while the switch is being added,
       // since core_module.dart is where hand-written services go too, and an
@@ -414,21 +420,17 @@ class CreateThemeCommand extends Command<int> {
       candidates[spec.pathIn(context)] = spec.template(context);
     }
 
-    // The kit's two entries that pick a color per brightness, written the way
+    // The kit's one entry that varies with the theme, written the way
     // `create widget` and `update` write them: every other option read off
-    // the project, the theme answered by the target. The preview screen's
-    // pre-move path is offered too: a project that has not run `moarch
-    // update` yet still has one, and it should follow the theme scope
-    // wherever it currently sits.
+    // the project, the theme answered by the target.
     final variants = WidgetVariants.detect(
       libPath,
     ).copyWith(hasDarkTheme: context.dark);
-    for (final name in ['toast', 'design-system']) {
-      final spec = WidgetCatalog.byName(name)!;
-      final source = WidgetCatalog.sourceFor(spec, variants);
-      candidates['lib/${spec.libFile}'] = source;
-      if (spec.movedFrom != null) candidates['lib/${spec.movedFrom}'] = source;
-    }
+    final preview = WidgetCatalog.byName('design-system')!;
+    candidates['lib/${preview.libFile}'] = WidgetCatalog.sourceFor(
+      preview,
+      variants,
+    );
 
     final files = <_ThemeFile>[];
     candidates.forEach((relative, generated) {

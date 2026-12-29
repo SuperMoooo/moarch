@@ -23,7 +23,7 @@ It needs Dart 3.9 or later (Flutter 3.35+).
 ## Quick start
 
 ```bash
-flutter create my_app
+flutter create --platforms=android,ios my_app
 cd my_app
 moarch package-name com.acme.my_app   # your own id instead of com.example.my_app
 moarch init
@@ -41,14 +41,14 @@ Skip it and nothing errors: the Dart extension quietly falls back to the first
 Flutter on your `PATH`, so debug, hot reload and the analyzer all run the SDK
 the pin exists to avoid. `moarch doctor` flags it if you forget.
 
-The generated `.fvmrc` pins an exact Flutter release (`"flutter": "3.50.0"`,
+The generated `.fvmrc` pins an exact Flutter release (`"flutter": "3.50.4"`,
 the stable of this moarch version), not the `stable` channel: a channel is
 whatever commit each machine installed it at, while CI resolves the newest, so
 two checkouts could build on two SDKs. To move to another release, edit the
 version in `.fvmrc`, or:
 
 ```bash
-fvm use 3.50.0   # rewrites .fvmrc to that exact version
+fvm use 3.50.4   # rewrites .fvmrc to that exact version
 ```
 
 `fvm use` also rewrites `.vscode/settings.json` to a versioned path and strips
@@ -108,13 +108,14 @@ moarch l10n extract [--dry-run]    # move hard-coded screen strings into the tra
 - optional feature flags — typed switches read from the backend the gates read, with a default each while it cannot be read (see below)
 - optional analytics — an `AnalyticsService` interface on Firebase Analytics, with every screen view logged by a router observer (see below)
 - an `X-Request-ID` on every Dio call, and optional error reporting with Sentry, so a failure leads to the backend's log lines for it (see below)
-- `flutter_launcher_icons.yaml` — the app icon on both platforms, every size made from one 1024px `assets/icon/icon.png` (`fvm dart run flutter_launcher_icons`); `moarch create flavors` adds one `flutter_launcher_icons-<flavor>.yaml` per flavor, so dev and prod are told apart on a home screen
+- `assets/` — `brand/` (with `launcher/` for the icon sources), `fonts/`, `icons/` and `images/`, declared in `pubspec.yaml`, with a README on what goes where and `core/constants/app_assets.dart` for the paths
+- `flutter_launcher_icons.yaml` — the app icon on both platforms, every size made from one 1024px `assets/brand/launcher/icon.png` (`fvm dart run flutter_launcher_icons`); `moarch create flavors` adds one `flutter_launcher_icons-<flavor>.yaml` per flavor, so dev and prod are told apart on a home screen
 - an optional offline screen over the app, and a hook that runs when the connection comes back — for a sync (see below)
 - optional deep links: https links open the app on the matching route, Android App Links and iOS Universal Links (see below)
 - optional localization: flutter_localizations (`lib/l10n/` + `.arb` files) or easy_localization (`assets/translations/` JSON files) — pick one, the checklist keeps them mutually exclusive
 - a backend: Dio against a REST API, Firebase (Firestore / Auth), or both (see below)
-- `AGENTS.md` + `CLAUDE.md` — the project's rules for coding agents (Codex, Cursor, Copilot, Gemini CLI, Claude Code): the layout, no entity layer, the state stack's patterns, the UI kit and tokens, and the commands that prove a change is done. `CLAUDE.md` is only `@AGENTS.md`, so there is one set of instructions. Both are catalog entries, so `moarch update agents claude-md` keeps them in step with the templates; a project from before 9.0.0 gets them from `moarch doctor --fix`
-- `.agents/skills/` — step-by-step skills for the tasks agents get asked most, written for the project's stack and options: `moarch-add-feature`, `moarch-plan-feature` (an interview that settles a feature's data, screens, actions, route and platform needs before any code, one round of questions at a time, each with a recommended answer), `moarch-add-endpoint`, `moarch-add-action`, `moarch-add-model`, `moarch-build-screen`, `moarch-preview-widget` (`@Preview` functions for Flutter's widget previewer, in the app's theme through a project `AppPreview` annotation), `moarch-add-env-key`, `moarch-write-tests`, `moarch-fix-bug` (reproduce first: a failing test at the layer that owns the symptom, then the fix), `moarch-update-scaffold`, `moarch-review` (a checklist review of a diff against the rules), `moarch-make-readable` (clear names, one job per function and comments that explain why, without changing behaviour) and `moarch-explain` (traces what happens through the project's files and teaches the Flutter and Dart behind each step, with links and something to try). Codex, Cursor, Copilot and Gemini CLI read `.agents/skills/`; Claude Code reads only `.claude/skills/`, so each skill has a pointer there, the same way `CLAUDE.md` imports `AGENTS.md`. Alongside them: `.claude/settings.json` allows the format / analyze / test / build_runner commands without a prompt and denies reading `.env` and editing `*.g.dart`, `*.freezed.dart` and `.moarch.yaml`, and `.gemini/settings.json` points Gemini CLI at `AGENTS.md`. `.mcp.json` (Claude Code) and `.gemini/settings.json` both start the Dart MCP server through FVM (`fvm dart mcp-server`), so an agent can launch the app, hot reload it and read its runtime errors and widget tree; `AGENTS.md` and the build-screen and fix-bug skills tell it to when the server is there. All of it is the `ai` group: `moarch update ai` refreshes it, a project from before 9.1.0 gets it from `moarch doctor --fix`, and so does a project that has the skills but not the ones added since, or no `.mcp.json`. Generic skills can be installed beside these — Flutter ones (like `flutter/skills`' `flutter-fix-layout-issues`) and process ones (like `mattpocock/skills`' `grill-me`); `AGENTS.md` says that where one disagrees with the project's rules, the rules win
+- `AGENTS.md` + `CLAUDE.md` — the project's rules for coding agents (Codex, Cursor, Copilot, Gemini CLI, Claude Code): the layout, no entity layer, the state stack's patterns, the UI kit and tokens, and the commands that prove a change is done. `CLAUDE.md` is only `@AGENTS.md`, so there is one set of instructions. Both are catalog entries, so `moarch update agents claude-md` keeps them in step with the templates
+- `.agents/skills/` — step-by-step skills for the tasks agents get asked most, written for the project's stack and options: `moarch-add-feature`, `moarch-plan-feature` (an interview that settles a feature's data, screens, actions, route and platform needs before any code, one round of questions at a time, each with a recommended answer), `moarch-add-endpoint`, `moarch-add-action`, `moarch-add-model`, `moarch-build-screen`, `moarch-preview-widget` (`@Preview` functions for Flutter's widget previewer, in the app's theme through a project `AppPreview` annotation), `moarch-add-env-key`, `moarch-write-tests`, `moarch-fix-bug` (reproduce first: a failing test at the layer that owns the symptom, then the fix), `moarch-update-scaffold`, `moarch-review` (a checklist review of a diff against the rules), `moarch-make-readable` (clear names, one job per function and comments that explain why, without changing behaviour) and `moarch-explain` (traces what happens through the project's files and teaches the Flutter and Dart behind each step, with links and something to try). Codex, Cursor, Copilot and Gemini CLI read `.agents/skills/`; Claude Code reads only `.claude/skills/`, so each skill has a pointer there, the same way `CLAUDE.md` imports `AGENTS.md`. Alongside them: `.claude/settings.json` allows the format / analyze / test / build_runner commands without a prompt and denies reading `.env` and editing `*.g.dart`, `*.freezed.dart` and `.moarch.yaml`, and `.gemini/settings.json` points Gemini CLI at `AGENTS.md`. `.mcp.json` (Claude Code) and `.gemini/settings.json` both start the Dart MCP server through FVM (`fvm dart mcp-server`), so an agent can launch the app, hot reload it and read its runtime errors and widget tree; `AGENTS.md` and the build-screen and fix-bug skills tell it to when the server is there. All of it is the `ai` group: `moarch update ai` refreshes it, and `moarch doctor --fix` adds the skills moarch gained since the project was scaffolded. Generic skills can be installed beside these — Flutter ones (like `flutter/skills`' `flutter-fix-layout-issues`) and process ones (like `mattpocock/skills`' `grill-me`); `AGENTS.md` says that where one disagrees with the project's rules, the rules win
 - `.vscode/` — `settings.json` pointing the Dart extension at the fvm SDK `.fvmrc` pins, and `launch.json` with debug/profile/release entries plus a flavored pair for `dev`, `staging` and `prod` (ready for when the native side declares them)
 - `.github/workflows/` (optional) — CI on every push and pull request (format check, analyze, unit tests, then integration tests, a secret scan and a dependency CVE review on PRs, a newer push cancelling the stale run), the supply-chain report on release tags and by hand, and an iOS build on demand: development, ad hoc or App Store, compiled once on the macOS runner, obfuscated, with its debug symbols kept, and uploaded to TestFlight when an App Store Connect key is in the secrets. Nothing runs on a schedule, so an untouched repository never fails on its own. There is no Android workflow: an Android release needs no Mac, so it is cheaper built on your machine (`docs/BUILD_AND_RELEASE.md`)
 - `android/app/proguard-rules.pro` — the R8 keep rules for the Flutter engine, Firebase, OkHttp and coroutines. Inert until you enable minification for the release build type, so it costs the debug build nothing; the gradle block that turns it on is in `docs/SECURITY_BEFORE_DEPLOYMENT.md`
@@ -708,9 +709,7 @@ With Dio, every call carries an `X-Request-ID`
 (`lib/core/network/request_id.dart`), set once so that a call's retries share
 it. A [moarch-py](https://pypi.org/project/moarch-py/) backend logs every line
 of the request under that ID and returns it; a failed call's `AppException`
-holds it as `requestId`, and its log line shows it. A project from before
-11.6.0 gets the file from `moarch doctor --fix`, then
-`moarch update dio-client exception`.
+holds it as `requestId`, and its log line shows it.
 
 Tick **Error reporting (Sentry)** and errors go to Sentry from release builds,
 when the DSN is given at build time (`--dart-define=SENTRY_DSN=https://…`; an
@@ -942,20 +941,34 @@ number formatting (`formatCurrency`, `formatDecimal`, `formatCompact`,
 
 ## Design system
 
-`moarch init` sets up the design foundation — tokens (spacing, radius, a wired-up
-type scale, colors) in `core/constants/app_constants.dart`, an `AppTheme` built
-from them, and a **lean common set** of widgets under `lib/shared/widgets/`: inputs (`AppInput`,
+`moarch init` sets up the design foundation — tokens (spacing, radius, opacities,
+a wired-up type scale, colors) in `core/constants/app_design.dart`, an `AppTheme`
+built from them, and a **lean common set** of widgets under `lib/shared/widgets/`: inputs (`AppInput`,
 `AppInputFormat`, `AppInputStyle`, `InputTitle`), `AppButton`, `AppLeadingIcon`, the
 state screens (`AppAsyncView`, `ErrorView`, `EmptyView`, `AppLoadingData`) and
 overlays (`AppToast`, `AppConfirmDialog`, dialog/bottom-sheet helpers).
 
+Three layers, so there is one place to change each thing:
+
+| Layer | Holds | Change it to |
+|---|---|---|
+| `AppDesign` | Raw values: palette, spacing, radii, opacities, motion | Re-skin the app |
+| `AppTheme`, `AppStatusColors`, `AppShadows` | What Material and the kit draw with, per brightness | Change how a role is used |
+| A widget's `variant`, `type`, `shape`, `size` | One look, at one call site | Change one place on one screen |
+
+The options are one vocabulary for the whole kit, in
+`shared/widgets/app_variants.dart`: `AppVariant` (primary, secondary, tertiary,
+danger), `AppShape` (square, rounded, pill) and `AppSize` (small, medium,
+large). Everything with corners takes a `shape`: cards, tags, banners, toasts,
+sheets, dialogs, tabs, tables, avatars, calendar days.
+
 **Corners are one setting.** `static const AppCorners corners =
-AppCorners.rounded;` in `AppConstants` — `square`, `soft` (half) or
+AppCorners.rounded;` in `AppDesign` — `square`, `soft` (half) or
 `rounded` — drives every radius token, so the theme and every widget (cards,
 sheets, dialogs, inputs, buttons, chips, tabs, toasts, pills) follow it, and
 icon buttons go square in a square app. True circles (avatars, radios, an
-explicit `circle`) stay round. Every shape option of the kit also has a
-`square` value for the one widget that differs.
+explicit `circle`) stay round. For the one widget that differs, pass
+`shape: AppShape.square`.
 
 The palette is laid out by the **60-30-10 rule**:
 
@@ -965,9 +978,9 @@ The palette is laid out by the **60-30-10 rule**:
 - **10%** is `primary`: the main action, selected and focused states, and
   progress. It is the only accent.
 
-`AppButtonVariant.secondary` is a tonal neutral and `.tertiary` an outline,
+`AppVariant.secondary` is a tonal neutral and `.tertiary` an outline,
 so a screen never has three competing accents. The colors moarch ships pass
-WCAG AA. The comment at the top of `app_constants.dart` lists the pairs to
+WCAG AA. The comment at the top of `app_design.dart` lists the pairs to
 check once you fill in your brand.
 
 `AppInput` is driven by an `AppInputFormat`: one enum that picks the keyboard, the
@@ -1096,8 +1109,8 @@ a plain flag says *now*. The notifier reports what happened; the screen decides
 what to do about it, which is what keeps routes, focus and controllers out of
 the notifier.
 
-All of it is part of `moarch init`, and `moarch create feature` writes it into an
-older project rather than generating a view that cannot compile.
+All of it is part of `moarch init`, and `moarch create feature` writes it into a
+project that lacks it rather than generating a view that cannot compile.
 
 ### Lists that load in pages — page, offset or cursor
 
@@ -1226,7 +1239,7 @@ same as three.
 
 `onMonthChanged` reports the *month's* own bounds, not the six weeks drawn
 around it — the range you actually want to fetch events for. Colors come from
-`AppInputVariant` like the rest of the family, `canChangeFormat` offers the
+`AppVariant` like the rest of the family, `canChangeFormat` offers the
 month/2-week/week toggle (and only then is a vertical swipe live), and leaving
 `onSelected` off makes it a read-only display.
 
@@ -1505,7 +1518,7 @@ Edit the literal in that file and you are done — no wiring, no `main()`:
 static AppInputConfig defaults = const AppInputConfig(
   labelMode: AppInputLabelMode.floating,   // above | floating | placeholder | none
   type: AppInputType.outlined,
-  shape: AppInputShape.pill,
+  shape: AppShape.pill,
   requiredMarker: ' (required)',
   autovalidateMode: AutovalidateMode.onUserInteraction,
 );
@@ -1518,21 +1531,23 @@ Any field still overrides it: `AppInput(label: 'Email', labelMode: AppInputLabel
 
 It also owns the numbers that used to be private constants — border widths, the
 resting-border and fill opacities, and the font/icon/padding metrics behind
-`small` / `medium` / `large`. Raw sizes stay in `AppConstants`; the config
+`small` / `medium` / `large`. Raw sizes stay in `AppDesign`; the config
 decides which token each input size picks.
 
-What it deliberately does **not** own is color. `AppInputConfig.variant` starts
-at `null`, and that null is the rule the whole kit is painted by:
+It configures inputs and nothing else: a tab bar or a calendar takes its color
+from its own `variant`. What it deliberately does **not** own is color.
+`AppInputConfig.variant` starts at `null`, and that null is the rule the whole
+kit is painted by:
 
 > **No variant means the theme paints it.** A checkbox with no variant is
 > colored by `checkboxTheme`, a card by `cardTheme`, a chip by `chipTheme`, a
 > field by `inputDecorationTheme` — so `lib/config/theme/app_theme.dart` is the
 > one file that restyles the app. Naming a variant hands that widget's colors
-> back to the kit: `AppInput(label: 'Amount', variant: AppInputVariant.danger)`
+> back to the kit: `AppInput(label: 'Amount', variant: AppVariant.danger)`
 > is danger-colored whatever the theme says.
 
-Geometry stays the kit's either way — `AppInputType`, `AppInputShape` and
-`AppInputSize` decide a field's borders and padding, because a theme has no way
+Geometry stays the kit's either way — `AppInputType`, `AppShape` and
+`AppSize` decide a field's borders and padding, because a theme has no way
 to describe four variants at once. A filled field with no variant takes
 `inputDecorationTheme.fillColor` **untinted**, which is the same color `AppCard`
 paints, so a field and a card standing next to each other match.
@@ -1602,12 +1617,14 @@ Every control shares one vocabulary — `variant`, `type`, `shape`, `size` — a
 all. It renders with the same `AppTheme` `main.dart` uses — so what you see there
 is what ships: edit `lib/config/theme/app_theme.dart` and the preview follows
 (with a light/dark toggle in its app bar when the project has both themes). Set
-`AppConstants.fontFamily` (or swap in `google_fonts`) to restyle the whole app's
-typography from one place.
+`AppDesign.displayFont` and `AppDesign.bodyFont` to restyle the whole app's
+typography from one place: `init` bundles Familjen Grotesk for headings and
+Figtree for text (Google Fonts, Open Font License) in `assets/fonts/`, so the
+app needs no network to draw them.
 
 ### One theme, or two
 
-A project scaffolds with **one brand palette**: `AppConstants` declares a single
+A project scaffolds with **one brand palette**: `AppDesign` declares a single
 set of colors and `AppTheme` has a single `light` getter that `main.dart` hands
 to `MaterialApp`. That is the common case, and it keeps the file you actually
 edit — the palette — half the size.
@@ -1633,16 +1650,14 @@ Success, warning and info have no slot in `ColorScheme`, so they live in
 `AppStatusColors` (`config/theme/app_status_colors.dart`), a `ThemeExtension`
 that each `ThemeData` registers. A widget reads `context.statusColors.success`
 and gets the right value for the current brightness. `AppToast`, `AppTag` and
-`AppBanner` read it, which is what makes them follow a dark theme. A project from
-before 9.0.0 keeps the `AppConstants` lookups until `moarch doctor --fix` adds the
-file; then `moarch update theme tag banner toast` moves them onto it.
+`AppBanner` read it, which is what makes them follow a dark theme.
 
-`AppConstants` also carries the motion curves: `curveStandard` for movement on
-screen, and `curveEnter` / `curveExit` for things arriving and leaving. An older
-`app_constants.dart` you have edited, which therefore never refreshes, does not
-declare them. Widgets refreshed into such a project get the literal curves
-instead, so they still compile. Shadows are not tokens: `AppCard` takes its
-shadow color from `cardTheme`, so elevation stays a theme setting.
+`AppShadows` (`config/theme/app_shadows.dart`) does the same for elevation:
+`context.shadows.card` under a card or a floating bar, `context.shadows.overlay`
+under a toast, both stronger on a dark theme.
+
+`AppDesign` also carries the motion curves: `curveStandard` for movement on
+screen, and `curveEnter` / `curveExit` for things arriving and leaving.
 
 Either way it is reversible, and moarch reads the scope off `app_theme.dart`
 rather than remembering it, so `moarch update` keeps regenerating what the
@@ -1653,12 +1668,6 @@ moarch create theme --dark      # add the dark half (and the switch) to a one-th
 moarch create theme --no-dark   # drop it again
 moarch create theme --dark -d   # ...or just print the diff first
 ```
-
-A project that has the dark theme from before 9.2.0 has no switch: `moarch
-create theme --dark` adds it, writing the two services, registering
-`PreferencesService` in `core_module.dart`, and adding shared_preferences to the
-pubspec. (A project whose locator is still the single pre-9.0.0 `injector.dart`
-keeps following the system.)
 
 The palette and everything reading it are generated against each other, so the
 switch is all of those files at once. Files moarch wrote and nobody edited are
@@ -1858,9 +1867,14 @@ it falls back to treating everything as needing review — safe, just less usefu
 Nothing in the third bucket is written unless you pass `--force`, which discards
 those edits. Run `git diff` after any update before committing.
 
-> A project scaffolded by an older moarch has no record of the non-widget files,
-> so they report as *needs review* until the first `update` re-records them.
-> That's the safe direction: nothing is overwritten on the strength of a guess.
+### Each major version starts afresh
+
+A major release looks after projects scaffolded by that major. On an older one,
+`moarch doctor` still runs its general checks, and `create`, `update` and `api`
+stop before writing anything, since today's templates would not compile against
+yesterday's layout. Keep using the version that wrote the project
+(`dart pub global activate moarch 11.7.1`), or move it over by hand with
+`CHANGELOG.md` and set `generated_with` in `.moarch.yaml` to the new major.
 
 ## Checking a project
 
@@ -1881,8 +1895,6 @@ those edits. Run `git diff` after any update before committing.
 - a generated service missing its platform declarations — the camera and
   photo permissions `MediaService` requests, the notification receivers, the
   URL launcher's `<queries>` — which denies or throws at runtime instead
-- a REST auth feature from before 9.3.0 without the `UserModel` its refreshed
-  files import
 - the `com.example` id `flutter create` gave the app, which Google Play
   refuses — a note, since it builds; `moarch package-name <id>` replaces it
 
@@ -1890,7 +1902,7 @@ Each finding says what to do about it, and `moarch doctor --fix` applies the
 mechanical ones — generating a missing widget dependency, adding a missing
 package, copying `CLIENT_ID` and `REVERSED_CLIENT_ID` out of
 `GoogleService-Info.plist` into `Info.plist`, declaring a service's
-permissions, writing the auth `UserModel`. Anything that's a genuine choice
+permissions, adding the guides and agent skills moarch gained since. Anything that's a genuine choice
 (which localization package to drop) is reported and left to you.
 
 ## Scopes (bloc)

@@ -9,7 +9,6 @@ void main() {
     bool withDio = false,
     bool withFirebase = false,
     bool withRouter = false,
-    bool withStatusColors = false,
     bool withLocalization = false,
     bool withEasyLocalization = false,
   }) => AgentsTemplates.agentsMd(
@@ -18,7 +17,6 @@ void main() {
     withDio: withDio,
     withFirebase: withFirebase,
     withRouter: withRouter,
-    withStatusColors: withStatusColors,
     withLocalization: withLocalization,
     withEasyLocalization: withEasyLocalization,
   );
@@ -178,15 +176,10 @@ void main() {
       );
     });
 
-    test('points status colors at the theme extension when it exists', () {
-      expect(
-        agents(StateManagement.riverpod, withStatusColors: true),
-        contains('context.statusColors'),
-      );
-      expect(
-        agents(StateManagement.riverpod),
-        isNot(contains('context.statusColors')),
-      );
+    test('points status colors and shadows at the theme extensions', () {
+      final output = agents(StateManagement.riverpod);
+      expect(output, contains('context.statusColors'));
+      expect(output, contains('context.shadows'));
     });
 
     test('adds the localization rule for whichever approach is installed', () {

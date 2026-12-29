@@ -32,8 +32,7 @@ class AppTemplates {
     bool? withSyncStatus,
   }) {
     if (withEasyLocalization) withLocalization = false;
-    // A project from before sync_status.dart existed has sync but no
-    // listener to mount, until `moarch doctor --fix` writes it.
+    // A project may have deleted sync_status.dart and kept the sync.
     final syncStatus = withSyncStatus ?? withSync;
     // The saved choice only means something with two themes to choose from.
     withThemeMode = withThemeMode && withDarkTheme;

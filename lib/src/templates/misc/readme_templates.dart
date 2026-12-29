@@ -671,7 +671,8 @@ At the root:
 | `analysis_options.yaml` | The lint contract — see `docs/CODE_STANDARDS.md` |
 | `.moarch.yaml` | Hashes of every generated file, so `moarch update` knows what you edited |
 | `flutter_native_splash.yaml` | Native splash configuration |
-| `flutter_launcher_icons.yaml` | The app icon, made from `assets/icon/icon.png` |${withFlavors ? '\n| `flavorizr.yaml` | The flavor definitions — see `docs/FLAVORS.md` |' : ''}
+| `flutter_launcher_icons.yaml` | The app icon, made from `assets/brand/launcher/icon.png` |${withFlavors ? '\n| `flavorizr.yaml` | The flavor definitions — see `docs/FLAVORS.md` |' : ''}
+| `assets/` | Brand files, fonts, icons and images — see `assets/README.md` |
 | `docs/` | The guides — see section 5 |
 | `.github/workflows/` | CI and release builds — see `docs/BUILD_AND_RELEASE.md` |
 | `android/` `ios/` | The native shells: signing, permissions, platform config |
@@ -1322,7 +1323,7 @@ To add or rename a flavor, edit `flavorizr.yaml` and re-run
 ### An icon per flavor
 
 `moarch create flavors` writes a `flutter_launcher_icons-<flavor>.yaml` for
-each flavor. Put a 1024x1024 PNG at `assets/icon/<flavor>.png` for each, then:
+each flavor. Put a 1024x1024 PNG at `assets/brand/launcher/<flavor>.png` for each, then:
 
 ```bash
 fvm dart run flutter_launcher_icons
@@ -1538,7 +1539,7 @@ AppButton(label: 'Save');         // ❌ when it could have been const
 ```
 
 - **Reach for `lib/shared/widgets/` before Material.** The kit is catalogued in
-  `docs/UI_KIT.md`, and `moarch create widget <name>` adds one on demand.${withDarkTheme ? '\n- **Never hard-code a `Color`.** The palette has a dark half; a literal colour\n  does not follow it. Take colours from the theme or from `AppConstants`.' : ''}
+  `docs/UI_KIT.md`, and `moarch create widget <name>` adds one on demand.${withDarkTheme ? '\n- **Never hard-code a `Color`.** The palette has a dark half; a literal colour\n  does not follow it. Take colours from the theme or from `AppDesign`.' : ''}
 
 ### Errors
 

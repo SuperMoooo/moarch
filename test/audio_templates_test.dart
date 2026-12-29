@@ -145,7 +145,7 @@ void main() {
       expect(spec.file, 'audio/app_audio_player.dart');
       expect(spec.category, 'Media');
       expect(spec.packages, ['just_audio: ']);
-      expect(spec.deps, ['input-style']);
+      expect(spec.deps, ['variants']);
       expect(spec.common, isFalse);
     });
   });

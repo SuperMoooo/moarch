@@ -124,22 +124,22 @@ class UpdateRequiredView extends StatelessWidget {
       body: SafeArea(
         child: Center(
           child: Padding(
-            padding: AppConstants.padding24,
+            padding: AppDesign.padding24,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   Icons.system_update_outlined,
-                  size: AppConstants.iconLarge * 2,
+                  size: AppDesign.iconLarge * 2,
                   color: theme.colorScheme.primary,
                 ),
-                const SizedBox(height: AppConstants.space24),
+                const SizedBox(height: AppDesign.space24),
                 Text(
                   policy.title ?? 'Update required',
                   style: theme.textTheme.titleLarge,
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: AppConstants.space8),
+                const SizedBox(height: AppDesign.space8),
                 Text(
                   policy.message ??
                       'This version of the app is no longer supported. '
@@ -148,7 +148,7 @@ class UpdateRequiredView extends StatelessWidget {
                   textAlign: TextAlign.center,
                 ),
                 if (policy.storeUrl != null) ...[
-                  const SizedBox(height: AppConstants.space32),
+                  const SizedBox(height: AppDesign.space32),
                   FilledButton(
                     onPressed: _openStore,
                     child: const Text('Update'),

@@ -32,7 +32,7 @@ class UpdateGateTemplates {
       if (withFirestore || withDio) "import '../../config/di/injector.dart';",
       if (withDio && !withFirestore)
         "import '../../core/constants/api_constants.dart';",
-      "import '../../core/constants/app_constants.dart';",
+      "import '../../core/constants/app_design.dart';",
     ].join('\n');
 
     final cubit = withFirestore
@@ -78,16 +78,18 @@ class UpdateGateCubit extends Cubit<UpdatePolicy?> {
         .doc('app_version')
         .snapshots()
         .listen(
-      (snapshot) {
-        final data = snapshot.data();
-        _apply(
-          installed,
-          data == null ? const UpdatePolicy.none() : UpdatePolicy.fromMap(data),
+          (snapshot) {
+            final data = snapshot.data();
+            _apply(
+              installed,
+              data == null
+                  ? const UpdatePolicy.none()
+                  : UpdatePolicy.fromMap(data),
+            );
+          },
+          // Fails open: see [UpdateGate].
+          onError: (Object _) => _apply(installed, const UpdatePolicy.none()),
         );
-      },
-      // Fails open: see [UpdateGate].
-      onError: (Object _) => _apply(installed, const UpdatePolicy.none()),
-    );
   }
 
   void _apply(String installed, UpdatePolicy policy) {

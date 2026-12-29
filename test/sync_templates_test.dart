@@ -594,47 +594,15 @@ void main() {
     });
 
     test(
-      'doctor offers the status file to a sync project without it',
+      'doctor leaves a sync project without the status file alone',
       () async {
         await File(
           p.join(tempDir.path, 'lib', 'core', 'sync', 'sync_service.dart'),
         ).create(recursive: true);
 
-        final before = await ProjectInspector.inspect(tempDir.path);
-        final finding = before.singleWhere(
-          (d) => d.message.contains('SyncStatusListener'),
-        );
-        expect(finding.isFixable, isTrue);
-
-        await finding.fix!();
+        final findings = await ProjectInspector.inspect(tempDir.path);
         expect(
-          File(
-            p.join(
-              tempDir.path,
-              'lib',
-              'shared',
-              'widgets',
-              'sync_status.dart',
-            ),
-          ).existsSync(),
-          isTrue,
-        );
-        expect(
-          File(
-            p.join(
-              tempDir.path,
-              'lib',
-              'shared',
-              'widgets',
-              'feedback',
-              'app_banner.dart',
-            ),
-          ).existsSync(),
-          isTrue,
-        );
-        final after = await ProjectInspector.inspect(tempDir.path);
-        expect(
-          after.where((d) => d.message.contains('SyncStatusListener')),
+          findings.where((d) => d.message.contains('SyncStatusListener')),
           isEmpty,
         );
       },

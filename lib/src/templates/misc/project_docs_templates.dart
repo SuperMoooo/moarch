@@ -33,7 +33,6 @@ class DocsOptions {
     this.services = const {},
     this.withDarkTheme = false,
     this.withThemeMode = false,
-    this.withStatusColors = false,
     this.withMoAdapt = false,
     this.withWorkflows = false,
     this.withLocalCache = false,
@@ -120,9 +119,6 @@ class DocsOptions {
 
   /// The light / dark / system choice is saved.
   final bool withThemeMode;
-
-  /// Success / warning / info are a ThemeExtension.
-  final bool withStatusColors;
 
   /// The app scales with MoAdapt.
   final bool withMoAdapt;
@@ -837,7 +833,7 @@ $auth$links''';
         ? '''
 ## Dark mode
 
-`AppConstants` has a dark half of every role, and `AppTheme` builds a dark
+`AppDesign` has a dark half of every role, and `AppTheme` builds a dark
 `ThemeData` from it. A literal `Color` in a widget is a bug in one of the two
 themes, so colors always come from the theme.${o.withThemeMode ? '''
 
@@ -859,17 +855,6 @@ This project has one theme. Add the dark half later with:
 moarch create theme --dark
 ```
 ''';
-    final status = o.withStatusColors
-        ? '''
-Success, warning and info have no slot in `ColorScheme`, so they are a
-`ThemeExtension` (`config/theme/app_status_colors.dart`) that follows the
-theme:
-
-```dart
-final color = context.statusColors.success;
-```
-'''
-        : '';
     final adapt = o.withMoAdapt
         ? '''
 ## Scaling: MoAdapt
@@ -885,9 +870,17 @@ app in `main.dart`.
         : '';
     return '''
 ${header('Theme & UI', 'Where the look of the app is defined, and how screens use it.')}
+## Three layers
+
+| Layer | Holds | Change it to |
+|---|---|---|
+| `AppDesign` | Raw values: palette, spacing, radii, opacities, motion | Re-skin the app |
+| `AppTheme` | What Material and the theme extensions draw with | Change how a role is used |
+| A widget's options | `variant`, `type`, `shape`, `size` | Change one place on one screen |
+
 ## One source for every value
 
-`lib/core/constants/app_constants.dart` (`AppConstants`) holds the design
+`lib/core/constants/app_design.dart` (`AppDesign`) holds the design
 tokens:
 
 - **Color roles** — `primary`, `secondary`, `surface`, `onSurface`,
@@ -895,18 +888,33 @@ tokens:
   palette; every widget reads the roles, never a hex value.
 - **Spacing and padding** — `space4` … `space48`, `padding16`,
   `paddingPage`.
-- **Radii, icon sizes, durations, curves and shadows** — `borderRadius12`,
-  `iconMedium`, `duration300`, `curveStandard`, `shadowCard`.
-- **Typography** — the font family and the size of each text role.
+- **Radii, icon sizes, durations and curves** — `borderRadius12`,
+  `iconMedium`, `duration300`, `curveStandard`.
+- **Opacities** — `disabledOpacity`, `tonalOpacity` (the tint behind a tonal
+  widget), `borderOpacity`.
+- **Typography** — `displayFont` and `bodyFont`, and the text sizes.
 
 `lib/config/theme/app_theme.dart` (`AppTheme`) builds the `ThemeData` from
 those values: the `ColorScheme`, the text theme and every component theme
-(buttons, inputs, cards, dialogs). Change a value in `AppConstants` and the
+(buttons, inputs, cards, dialogs). Change a value in `AppDesign` and the
 whole app follows.
+
+## Fonts
+
+Two families from Google Fonts come with the app, in `assets/fonts/`:
+**Familjen Grotesk** (`AppDesign.displayFont`) for the display, headline and
+large title roles, and **Figtree** (`AppDesign.bodyFont`) for all other text.
+Each is one variable font file, so every `FontWeight` between its lightest and
+boldest works. A character they lack falls back to the platform's font.
+
+To change one: download the family from fonts.google.com, put its variable
+`.ttf` and license in `assets/fonts/`, declare it under `flutter: fonts:` in
+`pubspec.yaml`, and set its family name in `AppDesign`. For the
+platform's own font, declare it as `static const String? bodyFont = null;`.
 
 ## Corners
 
-One line in `AppConstants` sets how round the whole app is:
+One line in `AppDesign` sets how round the whole app is:
 
 ```dart
 static const AppCorners corners = AppCorners.rounded;   // or .soft, or .square
@@ -917,19 +925,45 @@ so the theme and every widget of the kit — cards, sheets, dialogs, inputs,
 buttons, chips, tabs, toasts, menus, pills — change together. Icon buttons,
 which are round by default, go square in a square app. True circles stay
 round: avatars, radios, and anything given `shape: …circle` on purpose.
-A single widget still overrides it: every shape option of the kit has a
-`square` value (`AppButtonShape.square`, `AppInputShape.square`…).
+A single widget still overrides it with `shape: AppShape.square`.
 
 ## Rules for screens
 
-- **No magic numbers.** Spacing, radii, durations come from `AppConstants`;
+- **No magic numbers.** Spacing, radii, durations come from `AppDesign`;
   text sizes from `Theme.of(context).textTheme` roles (`bodyMedium`,
   `titleLarge`), never a `fontSize`.
 - **No hard-coded colors.** Read `Theme.of(context).colorScheme`.
 - **One accent.** `primary` marks the screen's main action and selected or
   focused states — nothing decorative. Other actions use the secondary
   (tonal) or tertiary (outlined) button variants.
-$status$dark
+## Status colors and shadows
+
+Success, warning, info and the shadows have no slot in `ColorScheme`, so they
+are `ThemeExtension`s beside the theme (`app_status_colors.dart`,
+`app_shadows.dart`) and follow it:
+
+```dart
+final color = context.statusColors.success;
+final shadow = context.shadows.card; // or .overlay, for what covers the screen
+```
+
+## The kit's shared options
+
+`lib/shared/widgets/app_variants.dart` holds the words every widget uses:
+
+| Option | Values | What it sets |
+|---|---|---|
+| `AppVariant` | `primary`, `secondary`, `tertiary`, `danger` | The color role |
+| `AppShape` | `square`, `rounded`, `pill` | The corners of one widget |
+| `AppSize` | `small`, `medium`, `large` | Its scale |
+
+`AppAccent.of(context, variant)` turns a variant into its theme color. A
+widget whose third shape is a circle (`AppIconButtonShape`,
+`AppLeadingIconShape`) keeps an enum of its own. How inputs behave — where the
+label goes, the required marker, the default look of a field — is
+`AppInputConfig.defaults`, and it touches nothing but inputs.
+
+$dark
 ## The UI kit
 
 `lib/shared/widgets/` is the kit: `AppButton`, `AppInput`, `AppAppBar`,
@@ -1089,8 +1123,17 @@ first launch, where it is most often refused.
 (`core/services/firebase_notifications_service.dart`) wraps
 `firebase_messaging`:
 
-- **The device token** — `getDeviceToken()`. Send it to your backend after
-  sign-in, and again when it changes; it is what the backend targets.
+- **The device's address** — `getDeviceToken()` returns its Firebase
+  Installation ID (FID), which replaced the FCM registration token. Send it to
+  your backend after sign-in and every time `onRegistered` fires, even
+  unchanged, so a lost record comes back.
+- **The backend** puts it in the `fid` field of the HTTP v1 message, or
+  `fids` in a recent Firebase Admin SDK. Keep tokens saved by an older version
+  of the app in `token`: `fid` rejects them
+  ([migration guide](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids)).
+- **The opt-in** for this is `firebase_messaging_installation_id_enabled` in
+  `AndroidManifest.xml` and `FirebaseMessagingInstallationIdEnabled` in
+  `Info.plist`; without them `register()` fails.
 ${o.withNotifications ? _foregroundShown : _foregroundLogged}
 - **Background and terminated messages** go to a top-level handler
   (`FirebaseMessaging.onBackgroundMessage`). It runs in its own isolate, with

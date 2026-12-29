@@ -5,6 +5,7 @@ import 'package:mason_logger/mason_logger.dart';
 import 'package:path/path.dart' as p;
 
 import '../../utils/model_field_parser.dart';
+import '../../utils/project_declarations.dart';
 import '../../utils/project_paths.dart';
 import '../../utils/string_utils.dart';
 
@@ -78,20 +79,19 @@ class CreateEmptyFactoriesCommand extends Command<int> {
       _logger.info('');
     }
 
+    final enums = ProjectDeclarations.read(libPath).enums;
     int patched = 0;
     int skipped = 0;
     int failed = 0;
 
     for (final featureDir in featureDirs) {
-      // `domain/models/` is where a feature from before 10.0.0 keeps them.
-      final modelFiles = [
-        for (final layer in const ['data', 'domain'])
-          if (Directory(p.join(featureDir.path, layer, 'models')) case final dir
-              when dir.existsSync())
-            ...dir.listSync().whereType<File>().where(
-              (f) => f.path.endsWith('_model.dart'),
-            ),
-      ];
+      final modelsDir = Directory(p.join(featureDir.path, 'data', 'models'));
+      if (!modelsDir.existsSync()) continue;
+      final modelFiles = modelsDir
+          .listSync()
+          .whereType<File>()
+          .where((file) => file.path.endsWith('_model.dart'))
+          .toList();
 
       if (modelFiles.isEmpty) continue;
 
@@ -99,7 +99,11 @@ class CreateEmptyFactoriesCommand extends Command<int> {
       _logger.info('📦 $featureName');
 
       for (final file in modelFiles) {
-        final result = await _processModel(file: file, dryRun: dryRun);
+        final result = await _processModel(
+          file: file,
+          enums: enums,
+          dryRun: dryRun,
+        );
         switch (result) {
           case _Result.patched:
             patched++;
@@ -134,6 +138,7 @@ class CreateEmptyFactoriesCommand extends Command<int> {
 
   Future<_Result> _processModel({
     required File file,
+    required Set<String> enums,
     required bool dryRun,
   }) async {
     final relativePath = file.path.replaceAll(
@@ -147,7 +152,11 @@ class CreateEmptyFactoriesCommand extends Command<int> {
       final className = StringUtils.toPascalCase(fileName);
 
       final fields = ModelFieldParser.parse(source, className);
-      final newFactory = ModelFieldParser.buildEmptyFactory(className, fields);
+      final newFactory = ModelFieldParser.buildEmptyFactory(
+        className,
+        fields,
+        enums: enums,
+      );
 
       // Regex to find an existing factory .empty()
       final factoryPattern = RegExp(

@@ -2,6 +2,110 @@
 
 All notable changes to this package are documented in this file, newest first.
 
+## 12.0.0
+
+**Breaking**
+
+- **Each major version starts afresh.** moarch now looks after projects
+  scaffolded by the running major. On an older project `moarch doctor` runs
+  only its general checks, and `create`, `update` and `api` stop before writing
+  anything. Keep using the version that wrote it
+  (`dart pub global activate moarch 11.7.1`), or move it over by hand with the
+  list below and set `generated_with: '12.0.0'` in `.moarch.yaml`.
+- **`AppConstants` is `AppDesign`**, in `core/constants/app_design.dart`.
+  Rename the class and the file with your editor.
+- **One set of options for the whole kit.** `AppVariant`, `AppShape` and
+  `AppSize` (`shared/widgets/app_variants.dart`) replace `AppButtonVariant`,
+  `AppInputVariant`, `AppIconButtonVariant`, `AppLeadingIconVariant` and the
+  shape and size enums beside them. The values keep their names.
+- **`AppInputConfig` configures inputs only.** Its `variant` no longer tints
+  the tabs, the bottom bar, the calendar and the other widgets that are not
+  inputs: they take their own `variant`. `AppAccent.of(context, variant)`
+  gives any widget its color.
+- **Push notifications register by Firebase Installation ID.** Firebase
+  replaced registration tokens, so the notifications service calls
+  `register()` and listens to `onRegistered` in place of `getToken()` and
+  `onTokenRefresh`. The value your backend stores is now an installation ID:
+  send to it with `fid` / `fids` in the Admin SDK. `init` and `doctor --fix`
+  add the Android and iOS flags it needs. See
+  [Firebase's migration guide](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
+- `AppAvatar(roundedSquare: true)` is `AppAvatar(shape: AppShape.rounded)`,
+  and `AppImageShape` is `square`, `rounded` and `circle`.
+
+### Added
+
+- **Every widget with corners takes a `shape`.** New on cards, list and
+  expansion tiles, tags, banners, toasts, sheets, dialogs, tabs, drawers,
+  rails, steps, progress bars, timelines, carousels, tables, calendar days,
+  avatars, segmented controls, choice chips and the OTP field. The checkbox
+  and the file picker now draw the shape they are given, and the signature pad
+  takes a `variant`, `type` and `shape`.
+- **Missing `variant`, `type` and `size` options**: a `variant` on cards,
+  tiles and badges, `type` (tonal, filled, outlined) on tags and banners, and a
+  `size` on radios, segmented controls, choice chips and the OTP field.
+- **`AppShadows`**, a theme extension: `context.shadows.card` and
+  `context.shadows.overlay`, stronger on a dark theme. The kit reads its
+  shadows there.
+- **Shared opacities** in `AppDesign`: `disabledOpacity`, `tonalOpacity` and
+  `borderOpacity`.
+- **One layout for `assets/`.** `init` creates `brand/`, `icons/`, `images/`
+  and `fonts/`, lists the bundled ones in `pubspec.yaml`, and writes
+  `assets/README.md` (what goes where, naming, 2x and 3x files) and
+  `AppAssets`, the constants for their paths. The launcher icon sources moved
+  from `assets/icon/` to `assets/brand/launcher/`, which is not bundled.
+- `AppImage` draws a themed icon when a picture is missing, instead of looking
+  for a placeholder file no project had.
+- **Two fonts, ready to use.** `init` bundles Familjen Grotesk for headings and
+  Figtree for text (Google Fonts, Open Font License) in `assets/fonts/`,
+  declares them in `pubspec.yaml` and wires them into `AppTheme` through
+  `AppDesign.displayFont` and `AppDesign.bodyFont`, which replace
+  `AppDesign.fontFamily`.
+- `AppActionSheet` takes a `shape`.
+- **Commands check before they write, and say what is wrong.**
+  - `create`, `update` and `api` refuse a folder that is not a project,
+    instead of building half of one there.
+  - `create feature`, `create bloc` and `create scope` refuse a name whose
+    classes the project or Flutter already has, and name the file.
+  - `create feature --tag` refuses a project with no API client.
+  - `create flavors` refuses repeated names, two production flavors, and names
+    Android or Dart keep (`test`, `debug`, `main`, `default`...).
+  - `create table` refuses a field named like a member of drift's `Table`
+    (`text`, `tableName`, `primaryKey`...).
+  - `create theme` with no terminal asks for `--yes`.
+  - A file that is not UTF-8, invalid YAML, a missing program or a question
+    with no terminal gets one sentence that says what to do.
+- The design-system screen shows each `AppShape` across the kit, and
+  `docs/THEME.md` explains which layer owns which value.
+
+### Fixed
+
+- **Firebase Auth with Crashlytics compiles.** `AppException` read a variable
+  that did not exist when both options were on.
+- Every widget `moarch create widget` writes passes `dart format`, so the
+  generated CI no longer fails after adding one.
+- A verification e-mail that could not be sent is logged instead of ignored.
+- `create table` and `.empty()` factories read every field of a model whose
+  fields carry doc comments with commas or apostrophes.
+- `.empty()` gives an enum its first value, and `Duration` and `Uri` a value
+  that exists.
+- `moarch api generate` refuses a spec nested more than 1,000 levels deep every
+  time, instead of only when the parser runs out of stack.
+- `create flavors` no longer records files it removed after a failure.
+- `BiometricService` no longer passes the iOS `cancelButton` that local_auth
+  deprecated, which failed `flutter analyze` in a new project.
+
+### Changed
+
+- Every package floor is at its latest release, except `geolocator`, whose
+  newest version conflicts with `connectivity_plus`. New projects pin Flutter
+  3.50.4.
+
+### Removed
+
+- The compatibility code for projects from before 12.0.0: moved files, the
+  single-file locator, the `domain/` folder, and the values written in place of
+  missing design tokens. `doctor` no longer offers what earlier releases added.
+
 ## 11.7.1
 
 ### Changed

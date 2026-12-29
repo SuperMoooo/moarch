@@ -63,10 +63,10 @@ void main() {
   });
 
   test('both packages are pinned as a pair', () {
-    expect(PackageVersions.entry('flutter_edge_ai'), 'flutter_edge_ai: ^2.7.1');
+    expect(PackageVersions.entry('flutter_edge_ai'), 'flutter_edge_ai: ^2.9.6');
     expect(
       PackageVersions.entry('flutter_edge_ai_litertlm'),
-      'flutter_edge_ai_litertlm: ^1.21.0',
+      'flutter_edge_ai_litertlm: ^1.25.2',
     );
   });
 

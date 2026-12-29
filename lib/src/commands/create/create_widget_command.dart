@@ -143,12 +143,6 @@ class CreateWidgetCommand extends Command<int> {
     // have written — so the manifest can vouch for them anyway.
     final adopted = <WidgetSpec>[];
 
-    // Entries the project still holds at the path moarch wrote before they
-    // moved. Writing the new path would leave the project with two copies of
-    // the same screen, so these are left for `moarch update`, which relocates
-    // rather than duplicates.
-    final unmoved = <WidgetSpec>[];
-
     // Records what was generated so `moarch update` can later tell these
     // files apart from ones the user edited. A skipped file whose content
     // differs is left out: that content is the user's, not ours to vouch for.
@@ -169,13 +163,6 @@ class CreateWidgetCommand extends Command<int> {
       for (final spec in specs) {
         final content = WidgetCatalog.sourceFor(spec, variants);
         final path = spec.pathIn(libPath);
-        final legacy = spec.legacyPathIn(libPath);
-        if (legacy != null &&
-            !File(path).existsSync() &&
-            File(legacy).existsSync()) {
-          unmoved.add(spec);
-          continue;
-        }
         final wrote = await FileUtils.writeFile(path, content);
         if (wrote) {
           manifest.record(projectRoot, path, content);
@@ -238,18 +225,6 @@ class CreateWidgetCommand extends Command<int> {
           '  recorded in ${ProjectManifest.fileName}, so `moarch update` can refresh them.',
         );
       }
-    }
-
-    if (unmoved.isNotEmpty) {
-      _logger.info('');
-      _logger.info('  Already present at their previous path:');
-      for (final spec in unmoved) {
-        _logger.info('    · lib/${spec.movedFrom}  →  lib/${spec.libFile}');
-      }
-      _logger.info(
-        '    Run `moarch update ${unmoved.map((s) => s.name).join(' ')}` '
-        'to move them.',
-      );
     }
 
     if (packages.isNotEmpty) {

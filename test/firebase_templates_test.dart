@@ -543,10 +543,11 @@ void main() {
 
       expect(output, contains('Future<String?> getDeviceToken({'));
       expect(output, contains('Future<String?> getApnsToken({'));
-      // FCM cannot mint a token before APNs handed the app its own.
+      // FCM cannot register the app before APNs handed it a token.
+      expect(output, contains('_messaging.register()'));
       expect(
         output.indexOf('await getApnsToken('),
-        lessThan(output.indexOf('await _messaging.getToken()')),
+        lessThan(output.indexOf('_messaging.register()')),
       );
       // Android has no APNs step to wait for.
       expect(output, contains('if (!_isApplePlatform) return null;'));

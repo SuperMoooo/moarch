@@ -61,16 +61,6 @@ class StackTemplates {
   /// type it does not know.
   bool get hasActionBase => true;
 
-  /// Whether an action base already on disk, given as its [source], predates
-  /// what a newly generated holder needs.
-  ///
-  /// Bloc's `app_status.dart` from before 8.2.0 carried only the enum; a bloc
-  /// generated now mixes in `ActionBlocMixin`, so it will not compile until
-  /// the file is refreshed. `writeFile` never overwrites, so the create
-  /// commands check this and point at `moarch update app-status`.
-  bool isStaleActionBase(String source) =>
-      isBloc && !source.contains('mixin ActionBlocMixin');
-
   /// The shared action base's file name, which differs by stack — see
   /// [hasActionBase].
   String get actionBaseFile =>
@@ -386,42 +376,6 @@ class StackTemplates {
 
   /// The pre-split single-file locator, for projects that still have one.
   ///
-  /// See [InjectorTemplates.singleFileInjector] — nothing new is generated
-  /// with this, but `moarch update` has to be able to refresh a project as
-  /// the shape it actually is.
-  String singleFileInjector({
-    bool withDio = false,
-    bool withFirestore = false,
-    bool withFirebaseAuth = false,
-    bool withAuthFeature = false,
-    bool withFirebaseAuthFeature = false,
-    bool withMedia = false,
-    bool withUrlLauncher = false,
-    bool withNotifications = false,
-    bool withFirebaseNotifications = false,
-    bool withDebouncer = false,
-    bool withBiometric = false,
-    bool withLocalization = false,
-    bool withConnectivity = false,
-  }) => InjectorTemplates.singleFileInjector(
-    stateManagement: stateManagement,
-    withDio: withDio,
-    withFirestore: withFirestore,
-    withFirebaseAuth: withFirebaseAuth,
-    withAuthFeature: withAuthFeature,
-    withFirebaseAuthFeature: withFirebaseAuthFeature,
-    withMedia: withMedia,
-    withUrlLauncher: withUrlLauncher,
-    withNotifications: withNotifications,
-    withFirebaseNotifications: withFirebaseNotifications,
-    withDebouncer: withDebouncer,
-    withBiometric: withBiometric,
-    withLocalization: withLocalization,
-    withConnectivity: withConnectivity,
-  );
-
-  // ── Shared widgets ──────────────────────────────────────────────────────────
-
   /// Whether this stack has the `AppAsyncView` / action-listener pair.
   ///
   /// Riverpod's, both of them: `AsyncValue` is one opaque type that something

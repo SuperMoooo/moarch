@@ -951,7 +951,7 @@ class RegisterView extends StatelessWidget {
     final syncOnRestore = withPushNotifications
         ? '''
 
-    // The FCM token can change across a reinstall, a restore or a rotation.
+    // The FCM registration can change across a reinstall, a restore or a rotation.
     unawaited(_repo.syncDeviceToken());
 '''
         : '';

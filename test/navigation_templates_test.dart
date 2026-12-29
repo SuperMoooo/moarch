@@ -45,12 +45,7 @@ void main() {
 
     test('never hands TabBar a zero indicator weight', () {
       // It is ignored once `indicator` is set, but TabBar asserts on it anyway.
-      expect(
-        output,
-        contains(
-          'indicatorWeight: AppInputStyle.config.focusedBorderWidth * 2,',
-        ),
-      );
+      expect(output, contains('indicatorWeight: 3,'));
     });
 
     test('AppTabs owns the controller, and replaces it when the count changes', () {
@@ -163,9 +158,7 @@ void main() {
       expect(output, contains('final bottomMargin ='));
       expect(
         output,
-        contains(
-          'inset + (inset > 0 ? AppConstants.space8 : AppConstants.space16);',
-        ),
+        contains('inset + (inset > 0 ? AppDesign.space8 : AppDesign.space16);'),
       );
     });
 
@@ -202,8 +195,8 @@ void main() {
       expect(
         output,
         contains(
-          'final selectedColor =\n'
-          '        pill ? AppInputStyle.onAccentOf(context, variant) : accent;',
+          'final selectedColor = '
+          'pill ? AppAccent.onOf(context, variant) : accent;',
         ),
       );
     });
@@ -228,8 +221,8 @@ void main() {
         output,
         contains(
           '  bool get _writes => switch (labels) {\n'
-          '        AppBottomNavLabels.none => false,\n'
-          '        AppBottomNavLabels.below => true,',
+          '    AppBottomNavLabels.none => false,\n'
+          '    AppBottomNavLabels.below => true,',
         ),
       );
       // Written and showing are two questions once the labels can fold away.
@@ -255,19 +248,16 @@ void main() {
       expect(
         output,
         contains(
-          '              : Column(\n'
-          '                  mainAxisSize: MainAxisSize.min,\n'
-          '                  children: stacked,\n'
-          '                ),',
+          '            : Column(mainAxisSize: MainAxisSize.min, children: stacked),',
         ),
       );
       // Stacked, the open pill's vertical air would push it past the bar.
       expect(
         output,
         contains(
-          '    final pillVertical =\n'
-          '        _labelled && !_opens ? AppConstants.space4 : '
-          'AppConstants.space8;',
+          '    final pillVertical = _labelled && !_opens\n'
+          '        ? AppDesign.space4\n'
+          '        : AppDesign.space8;',
         ),
       );
     });
@@ -297,12 +287,11 @@ void main() {
       expect(
         output,
         contains(
-          '  static BorderRadius _radiusOf(AppBottomNavShape shape) => '
-          'switch (shape) {\n'
-          '        AppBottomNavShape.full => AppConstants.borderRadiusFull,\n'
-          '        AppBottomNavShape.rounded => AppConstants.borderRadius16,\n'
-          '        AppBottomNavShape.square => BorderRadius.zero,\n'
-          '      };',
+          '  static BorderRadius _radiusOf(AppBottomNavShape shape) => switch (shape) {\n'
+          '    AppBottomNavShape.full => AppDesign.borderRadiusFull,\n'
+          '    AppBottomNavShape.rounded => AppDesign.borderRadius16,\n'
+          '    AppBottomNavShape.square => BorderRadius.zero,\n'
+          '  };',
         ),
       );
       expect(output, contains('this.floatingShape = AppBottomNavShape.full,'));
@@ -338,10 +327,11 @@ void main() {
       expect(
         output,
         contains(
-          '        pillRadius: _pillRadius ??\n'
-          '            (_opens || style == AppBottomNavStyle.tonal\n'
-          '                ? AppConstants.borderRadiusFull\n'
-          '                : AppConstants.borderRadius16),',
+          '    pillRadius:\n'
+          '        _pillRadius ??\n'
+          '        (_opens || style == AppBottomNavStyle.tonal\n'
+          '            ? AppDesign.borderRadiusFull\n'
+          '            : AppDesign.borderRadius16),',
         ),
       );
     });
@@ -376,7 +366,7 @@ void main() {
       );
       // spaceEvenly is what separated the items, and a min-size row has no
       // space to spread.
-      expect(output, contains('spacing: _hug ? AppConstants.space4 : 0.0,'));
+      expect(output, contains('spacing: _hug ? AppDesign.space4 : 0.0,'));
       // The open pill stays flexible either way, so a long label ellipsizes
       // instead of pushing the card past the screen.
       expect(
@@ -391,14 +381,13 @@ void main() {
     test('a hugging tab keeps its label off its neighbour\'s', () {
       // The row's own spacing is a hairline between touch targets; two written
       // labels need more than that to read as two words.
-      expect(output, contains('        hug: _hug,'));
+      expect(output, contains('    hug: _hug,'));
       expect(output, contains('  final bool hug;'));
       // The pill already pads its label inside the fill.
       expect(
         output,
         contains(
-          '    final gutter =\n'
-          '        hug && _labelled && !pill && !tonal ? AppConstants.space8 : 0.0;',
+          '    final gutter = hug && _labelled && !pill && !tonal ? AppDesign.space8 : 0.0;',
         ),
       );
       expect(
@@ -416,9 +405,9 @@ void main() {
       expect(
         output,
         contains(
-          '    final sized =\n'
-          '        _hug ? SizedBox(width: _materialWidth(context), child: bar) '
-          ': bar;',
+          '    final sized = _hug\n'
+          '        ? SizedBox(width: _materialWidth(context), child: bar)\n'
+          '        : bar;',
         ),
       );
       // Every destination gets the same share, so the widest sets it — and
@@ -433,7 +422,7 @@ void main() {
       expect(
         output,
         contains(
-          '    return destinations.length * (widest + AppConstants.space32);',
+          '    return destinations.length * (widest + AppDesign.space32);',
         ),
       );
     });
@@ -510,8 +499,8 @@ void main() {
         output,
         contains(
           '    final clearance = switch (radius.topLeft.x) {\n'
-          '      >= AppConstants.radius24 => AppConstants.space8,\n'
-          '      > 0 => AppConstants.space4,\n'
+          '      >= AppDesign.radius24 => AppDesign.space8,\n'
+          '      > 0 => AppDesign.space4,\n'
           '      _ => 0.0,\n'
           '    };',
         ),
@@ -528,8 +517,8 @@ void main() {
         contains(
           '  static Duration _durationOf(BuildContext context) =>\n'
           '      MediaQuery.disableAnimationsOf(context)\n'
-          '          ? Duration.zero\n'
-          '          : AppConstants.duration200;',
+          '      ? Duration.zero\n'
+          '      : AppDesign.duration200;',
         ),
       );
     });
@@ -560,9 +549,9 @@ void main() {
       expect(
         output,
         contains(
-          '            color: selected\n'
-          '                ? context.colorScheme.surfaceContainerHighest\n'
-          '                : Colors.transparent,',
+          '          color: selected\n'
+          '              ? context.colorScheme.surfaceContainerHighest\n'
+          '              : Colors.transparent,',
         ),
       );
     });
@@ -577,7 +566,10 @@ void main() {
       // Otherwise the icons hop as the selection moves.
       expect(
         output,
-        contains('width: _dotSize,\n              height: _dotSize,'),
+        contains(
+          'width: _dotSize,\n'
+          '            height: _dotSize,',
+        ),
       );
       expect(output, contains('opacity: selected ? 1 : 0,'));
     });
@@ -630,7 +622,10 @@ void main() {
       expect(output, contains('static const double _badgeOverhang = 4;'));
       expect(
         output,
-        contains('top: overhang,\n                      end: overhang,'),
+        contains(
+          'top: overhang,\n'
+          '                    end: overhang,',
+        ),
       );
       expect(output, contains('value: (destination.badgeCount ?? 0) > 0'));
     });
@@ -643,8 +638,8 @@ void main() {
     });
 
     test('reads the kit\'s accent rather than reaching for primary', () {
-      expect(output, contains("import '../inputs/app_input_style.dart';"));
-      expect(output, contains('AppInputStyle.accentOf(context, variant)'));
+      expect(output, contains("import '../app_variants.dart';"));
+      expect(output, contains('AppAccent.of(context, variant)'));
       expect(output, isNot(contains('colorScheme.primary.withValues')));
     });
   });
@@ -684,7 +679,7 @@ void main() {
 
     test('a header without a leading widget starts with no gap', () {
       expect(output, contains('if (leading != null) ...['));
-      expect(output, contains('const SizedBox(width: AppConstants.space12),'));
+      expect(output, contains('const SizedBox(width: AppDesign.space12),'));
     });
 
     test('ships the common header rather than only a slot for one', () {
@@ -807,7 +802,7 @@ void main() {
 
     test('wears AppButton\'s vocabulary rather than one of its own', () {
       expect(output, contains("import './app_button.dart';"));
-      expect(output, contains('final AppButtonVariant variant;'));
+      expect(output, contains('final AppVariant variant;'));
       expect(output, contains('final AppButtonType type;'));
       expect(output, isNot(contains('enum AppFabVariant')));
     });
@@ -921,9 +916,7 @@ void main() {
       expect(output, contains('class AppCarouselDots extends StatelessWidget'));
       expect(
         output,
-        contains(
-          'width: i == index ? AppConstants.space24 : AppConstants.space8,',
-        ),
+        contains('width: i == index ? AppDesign.space24 : AppDesign.space8,'),
       );
     });
   });
@@ -945,7 +938,7 @@ void main() {
     });
 
     test('the bar pulls in the accent it now reads', () {
-      expect(WidgetCatalog.byName('bottom-nav')!.deps, contains('input-style'));
+      expect(WidgetCatalog.byName('bottom-nav')!.deps, contains('variants'));
     });
 
     test('the fab sits with the buttons and pulls in their vocabulary', () {

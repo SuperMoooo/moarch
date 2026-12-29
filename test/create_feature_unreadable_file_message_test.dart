@@ -42,7 +42,7 @@ bool _sameBytes(List<int> a, List<int> b) {
   return true;
 }
 
-/// U41, EDITH round 6: when `create feature` stops on a project file it
+/// When `create feature` stops on a project file it
 /// cannot decode before writing anything, the error a user reads names that
 /// file, says nothing was written, and says what to do. Checked on both
 /// stacks, since the bloc project's checks read the same files.

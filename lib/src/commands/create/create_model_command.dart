@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../../templates/riverpod/feature_templates.dart';
 import '../../utils/file_utils.dart';
 import '../../utils/json_model_builder.dart';
+import '../../utils/project_declarations.dart';
 import '../../utils/project_paths.dart';
 import '../../utils/scaffold_catalog.dart';
 import '../../utils/string_utils.dart';
@@ -115,6 +116,7 @@ class CreateModelCommand extends Command<int> {
 
     if (addEmpty) {
       return _injectEmptyFactory(
+        libPath: libPath,
         modelName: modelName,
         modelClass: '${modelClass}Model',
         modelFile: modelFile,
@@ -271,6 +273,7 @@ class CreateModelCommand extends Command<int> {
   }
 
   Future<int> _injectEmptyFactory({
+    required String libPath,
     required String modelName,
     required String modelClass,
     required String modelFile,
@@ -299,7 +302,11 @@ class CreateModelCommand extends Command<int> {
       );
     }
 
-    final factory = ModelFieldParser.buildEmptyFactory(modelClass, fields);
+    final factory = ModelFieldParser.buildEmptyFactory(
+      modelClass,
+      fields,
+      enums: ProjectDeclarations.read(libPath).enums,
+    );
 
     // Inject at the end of the model's own body — the file's last brace may
     // belong to a second class declared below it.

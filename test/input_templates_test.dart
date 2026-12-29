@@ -95,14 +95,14 @@ void main() {
     test('takes its look from the config, not from hardcoded defaults', () {
       for (final field in [
         'final AppInputLabelMode? labelMode;',
-        'final AppInputVariant? variant;',
+        'final AppVariant? variant;',
         'final AppInputType? type;',
-        'final AppInputShape? shape;',
-        'final AppInputSize? size;',
+        'final AppShape? shape;',
+        'final AppSize? size;',
       ]) {
         expect(output, contains(field), reason: '$field is missing');
       }
-      expect(output, isNot(contains('this.variant = AppInputVariant')));
+      expect(output, isNot(contains('this.variant = AppVariant')));
       expect(output, contains('AppInputStyle.config.labelMode'));
       expect(
         output,
@@ -122,10 +122,18 @@ void main() {
 
     test('owns the vocabulary the whole family speaks', () {
       for (final declaration in [
-        'enum AppInputVariant',
+        'enum AppVariant',
+        'enum AppShape',
+        'enum AppSize',
+      ]) {
+        expect(
+          SharedTemplates.appVariants(),
+          contains(declaration),
+          reason: '$declaration is missing',
+        );
+      }
+      for (final declaration in [
         'enum AppInputType',
-        'enum AppInputShape',
-        'enum AppInputSize',
         'enum AppInputLabelMode { above, floating, placeholder, none }',
         'typedef InputSizeConfig',
       ]) {
@@ -140,7 +148,7 @@ void main() {
     test('is reachable as one assignment', () {
       expect(output, contains('static AppInputConfig defaults'));
       expect(output, contains('AppInputConfig copyWith('));
-      expect(output, contains('InputSizeConfig metricsOf(AppInputSize size)'));
+      expect(output, contains('InputSizeConfig metricsOf(AppSize size)'));
     });
 
     test('carries the knobs the widgets stopped hardcoding', () {
@@ -210,7 +218,7 @@ void main() {
       ]) {
         final output = template();
         for (final hardcoded in [
-          'this.variant = AppInputVariant',
+          'this.variant = AppVariant',
           'this.type = AppInputType',
           'this.shape = AppInputShape',
           'this.size = AppInputSize',
@@ -437,15 +445,25 @@ void main() {
   group('theme-first painting', () {
     test('the config names no variant, so the theme is what paints', () {
       final config = SharedTemplates.appInputConfig();
-      expect(config, contains('final AppInputVariant? variant;'));
-      expect(config, isNot(contains('this.variant = AppInputVariant')));
+      expect(config, contains('final AppVariant? variant;'));
+      expect(config, isNot(contains('this.variant = AppVariant')));
     });
 
     test('accentOrNull is what hands a color slot back to the theme', () {
       final style = SharedTemplates.appInputStyle();
       expect(style, contains('static Color? accentOrNull('));
       expect(style, contains('static Color? onAccentOrNull('));
-      expect(style, contains('if (resolved == null) return null;'));
+      expect(style, contains('AppAccent.orNull(context, variantOf(variant))'));
+      expect(
+        style,
+        contains('AppAccent.onOrNull(context, variantOf(variant))'),
+      );
+      expect(
+        'if (variant == null) return null;'
+            .allMatches(SharedTemplates.appVariants())
+            .length,
+        2,
+      );
       // The non-null pair stay, for the slots with no themed default to reach.
       expect(style, contains('static Color accentOf('));
       expect(style, contains('static Color onAccentOf('));
@@ -464,8 +482,8 @@ void main() {
       final card = SharedTemplates.appCard();
       expect(card, contains('final cardTheme = theme.cardTheme;'));
       expect(card, contains('cardTheme.color ??'));
-      expect(card, contains('cardTheme.shadowColor ??'));
-      expect(card, contains('final shape = cardTheme.shape;'));
+      expect(card, contains('boxShadow: context.shadows.card,'));
+      expect(card, contains('final themeShape = cardTheme.shape;'));
       // The hardcoded surface it used to paint whatever the theme said.
       expect(
         card,
@@ -506,11 +524,11 @@ void main() {
       // it starts reading the theme.
       final theme = ConfigTemplates.appTheme(withDark: true);
       expect(
-        'borderRadius: AppConstants.borderRadius16'.allMatches(theme).length,
+        'borderRadius: AppDesign.borderRadius16'.allMatches(theme).length,
         2,
       );
       expect(
-        'borderRadius: AppConstants.borderRadiusFull,'.allMatches(theme).length,
+        'borderRadius: AppDesign.borderRadiusFull)'.allMatches(theme).length,
         2,
       );
       expect('shadowColor: Colors.black,'.allMatches(theme).length, 2);
@@ -585,7 +603,7 @@ void main() {
         expect(output, contains('AppInputStyle.errorStyle(context)'));
         expect(
           output,
-          isNot(contains('left: AppConstants.space12')),
+          isNot(contains('left: AppDesign.space12')),
           reason: 'an error line indented to match the old decoration',
         );
       }

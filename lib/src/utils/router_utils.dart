@@ -17,8 +17,7 @@ enum RoutePatchResult {
   /// route is there.
   alreadyThere,
 
-  /// One of the two files has no [RouterUtils.anchor] (a project from before
-  /// the anchors, or one that removed them), so neither was touched.
+  /// One of the two files has no [RouterUtils.anchor], so neither was touched.
   missingAnchor,
 }
 

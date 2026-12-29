@@ -35,7 +35,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
-import '../../core/constants/app_constants.dart';
+import '../../core/constants/app_design.dart';
 import '../../core/utils/app_logger.dart';
 $_notificationsPreamble${_notificationsBody(constructor, ensureInitHint)}''');
   }
@@ -363,7 +363,7 @@ $_notificationsMethods
         importance: isHigh ? Importance.max : Importance.defaultImportance,
         priority: isHigh ? Priority.high : Priority.defaultPriority,
         ticker: 'ticker',
-        color: AppConstants.primary,
+        color: AppDesign.primary,
       ),
       iOS: DarwinNotificationDetails(
         presentAlert: true,
@@ -550,6 +550,7 @@ Future<void> _showLocally(RemoteMessage message) async {
   static const String _firebaseNotificationsBody = r'''
   static const int _tokenRetries = 5;
   static const Duration _tokenRetryDelay = Duration(seconds: 1);
+  static const Duration _registrationTimeout = Duration(seconds: 10);
 
   bool _initialized = false;
 
@@ -563,7 +564,8 @@ Future<void> _showLocally(RemoteMessage message) async {
   /// Shorthand for [getDeviceToken] with the default settings.
   Future<String?> get token => getDeviceToken();
 
-  /// The FCM registration token for this device — send it to your backend.
+  /// The Firebase Installation ID FCM reaches this device by — send it to your
+  /// backend.
   Future<String?> getDeviceToken({
     int retries = _tokenRetries,
     Duration retryDelay = _tokenRetryDelay,
@@ -574,23 +576,23 @@ Future<void> _showLocally(RemoteMessage message) async {
         retryDelay: retryDelay,
       );
       if (apnsToken == null) {
-        _log.e('No FCM token: APNs token never arrived');
+        _log.e('Not registered: APNs token never arrived');
         return null;
       }
     }
 
     for (var attempt = 1; attempt <= retries; attempt++) {
       try {
-        // On web, pass your VAPID key here: getToken(vapidKey: '...').
-        final fcmToken = await _messaging.getToken();
-        if (fcmToken != null) {
-          _log.i('FCM token acquired');
-          return fcmToken;
-        }
-        _log.w('FCM token null (attempt $attempt/$retries)');
+        // On web, pass your VAPID key here: register(vapidKey: '...').
+        final (installationId, _) = await (
+          _messaging.onRegistered.first.timeout(_registrationTimeout),
+          _messaging.register(),
+        ).wait;
+        _log.i('Registered');
+        return installationId;
       } catch (error, stackTrace) {
         _log.w(
-          'FCM token failed (attempt $attempt/$retries)',
+          'Registration failed (attempt $attempt/$retries)',
           error: error,
           stackTrace: stackTrace,
         );
@@ -600,7 +602,7 @@ Future<void> _showLocally(RemoteMessage message) async {
       }
     }
 
-    _log.e('No FCM token after $retries attempts');
+    _log.e('Not registered after $retries attempts');
     return null;
   }
 
@@ -661,9 +663,9 @@ Future<void> _showLocally(RemoteMessage message) async {
     FirebaseMessaging.onMessage.listen(_onForegroundMessage);
     FirebaseMessaging.onMessageOpenedApp.listen(_onMessageOpened);
 
-    _messaging.onTokenRefresh.listen((token) {
-      _log.i('Token refreshed');
-      // TODO: send the new token to your backend.
+    _messaging.onRegistered.listen((installationId) {
+      _log.i('Registration refreshed');
+      // TODO: send the installation id to your backend, even if unchanged.
     });
 
     _initialized = true;

@@ -29,9 +29,6 @@ import '../core/feature_flags_templates.dart';
 ///   `create feature` writes here.
 /// - `presentation_module.dart` — [presentationModule]: blocs. Bloc projects
 ///   only; `create feature` and `create bloc` write here.
-///
-/// [singleFileInjector] is the pre-split layout, kept for projects generated
-/// before the split so `moarch update` refreshes them as what they are.
 abstract final class InjectorTemplates {
   /// The root `lib/config/di/injector.dart`: `getIt`, and `setupInjector()`
   /// calling one registrar per layer.
@@ -41,8 +38,8 @@ abstract final class InjectorTemplates {
   /// is a presentation module to call.
   ///
   /// [withFeatureModule] calls `registerFeatureServices()` from
-  /// `feature_module.dart`. Read off disk: a project from before 9.0.0 has no
-  /// such file, and refreshing its root must not start calling one.
+  /// `feature_module.dart`. Read off disk: a project may have deleted
+  /// it, and refreshing its root must not call it again.
   static String injector({
     required StateManagement stateManagement,
     bool withFeatureModule = false,
@@ -493,188 +490,4 @@ ${_body(entries, _holderAnchor)}}
   static const String _holderAnchor =
       '  ${InjectorUtils.anchor} — `moarch create feature` / `create bloc`\n'
       '  // insert above this line. Keep it.';
-
-  /// The pre-split `lib/config/di/injector.dart`: every registration in one
-  /// file.
-  ///
-  /// Kept because projects scaffolded before the split still have it, and
-  /// `moarch update injector` has to refresh such a project as what it is
-  /// rather than replacing it with a root that calls modules the project does
-  /// not have. New projects get [injector] plus the four modules.
-  static String singleFileInjector({
-    required StateManagement stateManagement,
-    bool withDio = false,
-    bool withFirestore = false,
-    bool withFirebaseAuth = false,
-    bool withAuthFeature = false,
-    bool withFirebaseAuthFeature = false,
-    bool withMedia = false,
-    bool withUrlLauncher = false,
-    bool withNotifications = false,
-    bool withFirebaseNotifications = false,
-    bool withDebouncer = false,
-    bool withBiometric = false,
-    bool withLocalization = false,
-    bool withConnectivity = false,
-  }) {
-    final isBloc = stateManagement.isBloc;
-
-    // The state holders are the one thing the locator does not hold on
-    // Riverpod: `AuthNotifier` lives behind `authNotifierProvider` and
-    // `LanguageService` behind `languageProvider`, both of which need the
-    // `Ref` only Riverpod can hand them.
-    final withAuthHolder = withAuthFeature && isBloc;
-    final withLanguageHolder = withLocalization && isBloc;
-
-    final imports = <String>[
-      if (withFirestore)
-        "import 'package:cloud_firestore/cloud_firestore.dart';",
-      if (withDio) "import 'package:dio/dio.dart';",
-      if (withFirebaseAuth)
-        "import 'package:firebase_auth/firebase_auth.dart';",
-      "import 'package:flutter_secure_storage/flutter_secure_storage.dart';",
-      "import 'package:get_it/get_it.dart';",
-      if (withFirebaseAuthFeature)
-        "import 'package:google_sign_in/google_sign_in.dart';",
-      '',
-      if (withDio) "import '../../core/network/dio_client.dart';",
-      "import '../../core/security/secure_storage.dart';",
-      if (withBiometric) "import '../../core/security/biometric_service.dart';",
-      if (withConnectivity)
-        "import '../../core/services/connectivity_service.dart';",
-      if (withDebouncer) "import '../../core/services/debouncer_service.dart';",
-      if (withFirebaseNotifications)
-        "import '../../core/services/firebase_notifications_service.dart';",
-      if (withLanguageHolder)
-        "import '../../core/services/language_service.dart';",
-      if (withMedia) "import '../../core/services/media_service.dart';",
-      if (withNotifications)
-        "import '../../core/services/notifications_service.dart';",
-      "import '../../core/services/permission_service.dart';",
-      if (withUrlLauncher)
-        "import '../../core/services/url_launcher_service.dart';",
-      if (withAuthFeature) ...[
-        "import '../../features/auth/data/datasources/auth_remote_datasource.dart';",
-        "import '../../features/auth/data/repositories/auth_repository.dart';",
-        if (withAuthHolder)
-          "import '../../features/auth/presentation/blocs/auth_bloc.dart';",
-      ],
-    ].join('\n');
-
-    // ── Externals ─────────────────────────────────────────────────────────
-    final externals = <String>[
-      if (withFirebaseAuth)
-        '''
-    ..registerLazySingleton<FirebaseAuth>(() => FirebaseAuth.instance)''',
-      if (withFirestore)
-        '    ..registerLazySingleton<FirebaseFirestore>(() => FirebaseFirestore.instance)',
-      if (withFirebaseAuthFeature)
-        '    ..registerLazySingleton<GoogleSignIn>(() => GoogleSignIn.instance)',
-      '    ..registerLazySingleton<FlutterSecureStorage>(\n      () => const FlutterSecureStorage(),\n    )',
-      '    ..registerLazySingleton<TokenStorage>(\n      () => TokenStorage(getIt<FlutterSecureStorage>()),\n    )',
-      if (withDio && withAuthFeature && !withFirebaseAuthFeature)
-        '''
-    ..registerLazySingleton<Dio>(
-      () => buildDioClient(
-        getIt<TokenStorage>(),
-        // Resolved on a 401, not now: the repository is built on this client.
-        refreshSession: () => getIt<AuthRepository>().refresh(),
-      ),
-    )'''
-      else if (withDio)
-        '''
-    ..registerLazySingleton<Dio>(() => buildDioClient(getIt<TokenStorage>()))''',
-    ];
-
-    // ── Services ──────────────────────────────────────────────────────────
-    final services = <String>[
-      '    ..registerLazySingleton<PermissionService>(PermissionService.new)',
-      if (withMedia)
-        '    ..registerLazySingleton<MediaService>(\n      () => MediaService(getIt<PermissionService>()),\n    )',
-      if (withUrlLauncher)
-        '    ..registerLazySingleton<UrlLauncherService>(UrlLauncherService.new)',
-      if (withNotifications)
-        '    ..registerLazySingleton<NotificationService>(NotificationService.new)',
-      if (withFirebaseNotifications)
-        '    ..registerLazySingleton<FirebaseNotificationsService>(\n      FirebaseNotificationsService.new,\n    )',
-      if (withDebouncer)
-        '    ..registerFactory<DebouncerService>(DebouncerService.new)',
-      if (withBiometric)
-        '    ..registerLazySingleton<BiometricService>(BiometricService.new)',
-      if (withConnectivity)
-        '    ..registerLazySingleton<ConnectivityService>(ConnectivityService.new)',
-    ];
-
-    // ── Auth feature ──────────────────────────────────────────────────────
-    final authDatasource = withFirebaseAuthFeature
-        ? '''    ..registerLazySingleton<AuthRemoteDataSource>(
-      () => AuthRemoteDataSource(
-        getIt<FirebaseAuth>(),
-        getIt<GoogleSignIn>(),${withFirestore ? '\n        getIt<FirebaseFirestore>(),' : ''}
-      ),
-    )'''
-        : '''    ..registerLazySingleton<AuthRemoteDataSource>(
-      () => AuthRemoteDataSource(getIt<Dio>()),
-    )''';
-
-    final authRepository = withFirebaseAuthFeature
-        ? '''    ..registerLazySingleton<AuthRepository>(
-      () => AuthRepository(
-        getIt<AuthRemoteDataSource>(),${withFirebaseNotifications ? '\n        getIt<FirebaseNotificationsService>(),' : ''}
-      ),
-    )'''
-        : '''    ..registerLazySingleton<AuthRepository>(
-      () => AuthRepository(
-        getIt<AuthRemoteDataSource>(),
-        getIt<TokenStorage>(),${withFirebaseNotifications ? '\n        getIt<FirebaseNotificationsService>(),' : ''}
-      ),
-    )''';
-
-    final auth = <String>[
-      if (withAuthFeature) ...[
-        authDatasource,
-        authRepository,
-        if (withAuthHolder)
-          // A singleton, unlike feature blocs: the router's redirect and every
-          // screen have to read the same session.
-          '''    ..registerLazySingleton<AuthBloc>(
-      () => AuthBloc(getIt<AuthRepository>()),
-    )''',
-      ],
-      if (withLanguageHolder)
-        '    ..registerLazySingleton<LanguageCubit>(LanguageCubit.new)',
-    ];
-
-    String section(String heading, List<String> lines) => lines.isEmpty
-        ? ''
-        : '\n    // ── $heading ${'─' * (56 - heading.length)}\n${lines.join('\n')}';
-
-    // What the reader most needs to know about this file, which is not the
-    // same thing in the two stacks.
-    final holderNote = isBloc
-        ? '''///
-/// Feature blocs are factories (one per screen); session-wide ones are
-/// singletons.'''
-        : '''///
-/// Notifiers are not registered here: they read their dependencies with
-/// `getIt<OrdersRepository>()`.''';
-
-    return '''
-$imports
-
-/// The service locator.
-$holderNote
-final getIt = GetIt.instance;
-
-/// Called from `main()` before `runApp`.
-Future<void> setupInjector() async {
-  getIt${section('Externals', externals)}${section('Services', services)}${section('Features', auth)};
-
-  ${InjectorUtils.anchor} — `moarch create feature` inserts above this
-  // line. Keep it.
-
-  await getIt.allReady();
-}
-''';
-  }
 }

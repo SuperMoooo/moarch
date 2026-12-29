@@ -276,30 +276,6 @@ class OrderModel {
       expect(code, 0);
       expect(await File(modelPath('orders', 'order')).readAsString(), original);
     });
-
-    test('still finds a model under domain/, from before 10.0.0', () async {
-      final legacy = p.join(
-        libPath,
-        'features',
-        'orders',
-        'domain',
-        'models',
-        'order_model.dart',
-      );
-      await Directory(p.dirname(legacy)).create(recursive: true);
-      await File(legacy).writeAsString('''
-class OrderModel {
-  const OrderModel({required this.id});
-
-  final int id;
-}
-''');
-
-      final code = await runner.run(['empty-factories', '--path', libPath]);
-
-      expect(code, 0);
-      expect(await File(legacy).readAsString(), contains('id: 0,'));
-    });
   });
 
   group('create model --from-json --doc', () {

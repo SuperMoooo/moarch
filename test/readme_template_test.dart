@@ -90,7 +90,6 @@ DocsOptions everything(StateManagement stack) => DocsOptions(
   withBiometric: true,
   withDarkTheme: true,
   withThemeMode: true,
-  withStatusColors: true,
   withMoAdapt: true,
   withWorkflows: true,
   withLocalCache: true,

@@ -79,7 +79,7 @@ class BiometricService {
           signInTitle: 'Authentication required',
           cancelButton: 'Cancel',
         ),
-        IOSAuthMessages(cancelButton: 'Cancel'),
+        IOSAuthMessages(),
       ],
     );
   }

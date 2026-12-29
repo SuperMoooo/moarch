@@ -7,8 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../indicators/app_badge.dart';
-import '../inputs/app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../app_variants.dart';
+import '../../../config/theme/app_shadows.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// A single destination for [AppBottomNav] — and for the rail and the drawer,
@@ -119,8 +120,8 @@ class AppBottomNav extends StatelessWidget {
   /// of its icons.
   final bool labelsCollapsed;
 
-  /// Null follows [AppInputConfig.defaults].
-  final AppInputVariant? variant;
+  /// Null uses the primary color.
+  final AppVariant? variant;
 
   static const double _height = 64;
 
@@ -129,10 +130,10 @@ class AppBottomNav extends StatelessWidget {
   static const double _indicatorWidth = 64;
 
   static BorderRadius _radiusOf(AppBottomNavShape shape) => switch (shape) {
-        AppBottomNavShape.full => AppConstants.borderRadiusFull,
-        AppBottomNavShape.rounded => AppConstants.borderRadius16,
-        AppBottomNavShape.square => BorderRadius.zero,
-      };
+    AppBottomNavShape.full => AppDesign.borderRadiusFull,
+    AppBottomNavShape.rounded => AppDesign.borderRadius16,
+    AppBottomNavShape.square => BorderRadius.zero,
+  };
 
   BorderRadius get _radius => floatingBorderRadius ?? _radiusOf(floatingShape);
 
@@ -145,10 +146,10 @@ class AppBottomNav extends StatelessWidget {
       style == AppBottomNavStyle.pill && labels == AppBottomNavLabels.auto;
 
   bool get _writesLabels => switch (labels) {
-        AppBottomNavLabels.none => false,
-        AppBottomNavLabels.below => true,
-        AppBottomNavLabels.auto => style != AppBottomNavStyle.dot,
-      };
+    AppBottomNavLabels.none => false,
+    AppBottomNavLabels.below => true,
+    AppBottomNavLabels.auto => style != AppBottomNavStyle.dot,
+  };
 
   bool get _collapsed => labelsCollapsed && _writesLabels;
 
@@ -180,7 +181,7 @@ class AppBottomNav extends StatelessWidget {
   }
 
   Widget _material(BuildContext context) {
-    final accent = AppInputStyle.accentOf(context, variant);
+    final accent = AppAccent.of(context, variant);
     final pillRadius = _pillRadius;
 
     final bar = NavigationBar(
@@ -188,10 +189,10 @@ class AppBottomNav extends StatelessWidget {
       height: _collapsed ? _height : null,
       backgroundColor: floating ? Colors.transparent : null,
       elevation: floating ? 0 : null,
-      indicatorColor: AppInputStyle.accentOrNull(
+      indicatorColor: AppAccent.orNull(
         context,
         variant,
-      )?.withValues(alpha: AppInputStyle.config.fillOpacity * 2),
+      )?.withValues(alpha: AppDesign.tonalOpacity),
       indicatorShape: pillRadius == null
           ? null
           : RoundedRectangleBorder(borderRadius: pillRadius),
@@ -218,8 +219,9 @@ class AppBottomNav extends StatelessWidget {
     );
 
     // NavigationBar answers an IntrinsicWidth with zero (a custom delegate), so the width is worked out here.
-    final sized =
-        _hug ? SizedBox(width: _materialWidth(context), child: bar) : bar;
+    final sized = _hug
+        ? SizedBox(width: _materialWidth(context), child: bar)
+        : bar;
 
     final border = borderColor;
     if (floating || border == null) return sized;
@@ -237,8 +239,8 @@ class AppBottomNav extends StatelessWidget {
     var widest = _indicatorWidth;
 
     if (labels != AppBottomNavLabels.none && !_collapsed) {
-      final labelStyle = NavigationBarTheme.of(context)
-              .labelTextStyle
+      final labelStyle =
+          NavigationBarTheme.of(context).labelTextStyle
               ?.resolve(const {WidgetState.selected}) ??
           context.textTheme.labelMedium;
       final textDirection = Directionality.of(context);
@@ -256,7 +258,7 @@ class AppBottomNav extends StatelessWidget {
       }
     }
 
-    return destinations.length * (widest + AppConstants.space32);
+    return destinations.length * (widest + AppDesign.space32);
   }
 
   Widget _drawn(BuildContext context) {
@@ -267,7 +269,7 @@ class AppBottomNav extends StatelessWidget {
       child: Row(
         mainAxisSize: _hug ? MainAxisSize.min : MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        spacing: _hug ? AppConstants.space4 : 0.0,
+        spacing: _hug ? AppDesign.space4 : 0.0,
         children: [
           for (var i = 0; i < destinations.length; i++)
             if (!_hug && !_opens)
@@ -299,48 +301,43 @@ class AppBottomNav extends StatelessWidget {
   }
 
   Widget _item(int i) => _AppNavItem(
-        destination: destinations[i],
-        selected: i == index,
-        style: style,
-        labels: labels,
-        pillRadius: _pillRadius ??
-            (_opens || style == AppBottomNavStyle.tonal
-                ? AppConstants.borderRadiusFull
-                : AppConstants.borderRadius16),
-        hug: _hug,
-        collapsed: _collapsed,
-        variant: variant,
-        onTap: () => _select(i),
-      );
+    destination: destinations[i],
+    selected: i == index,
+    style: style,
+    labels: labels,
+    pillRadius:
+        _pillRadius ??
+        (_opens || style == AppBottomNavStyle.tonal
+            ? AppDesign.borderRadiusFull
+            : AppDesign.borderRadius16),
+    hug: _hug,
+    collapsed: _collapsed,
+    variant: variant,
+    onTap: () => _select(i),
+  );
 
   static Duration _durationOf(BuildContext context) =>
       MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : AppConstants.duration200;
+      ? Duration.zero
+      : AppDesign.duration200;
 
   Widget _floated(BuildContext context, Widget bar) {
     final inset = MediaQuery.paddingOf(context).bottom;
     final bottomMargin =
-        inset + (inset > 0 ? AppConstants.space8 : AppConstants.space16);
+        inset + (inset > 0 ? AppDesign.space8 : AppDesign.space16);
     final radius = _radius;
     final border = borderColor;
 
     final clearance = switch (radius.topLeft.x) {
-      >= AppConstants.radius24 => AppConstants.space8,
-      > 0 => AppConstants.space4,
+      >= AppDesign.radius24 => AppDesign.space8,
+      > 0 => AppDesign.space4,
       _ => 0.0,
     };
 
     Widget card = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: context.theme.colorScheme.shadow.withValues(alpha: 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        boxShadow: context.shadows.card,
       ),
       child: Material(
         color: context.colorScheme.surfaceContainer,
@@ -385,9 +382,9 @@ class AppBottomNav extends StatelessWidget {
 
     final padded = Padding(
       padding: EdgeInsets.only(
-        left: AppConstants.space16,
-        right: AppConstants.space16,
-        top: AppConstants.space8,
+        left: AppDesign.space16,
+        right: AppDesign.space16,
+        top: AppDesign.space8,
         bottom: bottomMargin,
       ),
       child: placed,
@@ -446,7 +443,7 @@ class _AppNavItem extends StatelessWidget {
   /// Whether the bar has folded its labels away.
   final bool collapsed;
 
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final VoidCallback onTap;
 
   static const double _dotSize = 6;
@@ -454,17 +451,16 @@ class _AppNavItem extends StatelessWidget {
   static const double _badgeOverhang = 4;
 
   bool get _writes => switch (labels) {
-        AppBottomNavLabels.none => false,
-        AppBottomNavLabels.below => true,
-        AppBottomNavLabels.auto => switch (style) {
-            AppBottomNavStyle.material ||
-            AppBottomNavStyle.classic ||
-            AppBottomNavStyle.tonal =>
-              true,
-            AppBottomNavStyle.pill => selected,
-            AppBottomNavStyle.dot => false,
-          },
-      };
+    AppBottomNavLabels.none => false,
+    AppBottomNavLabels.below => true,
+    AppBottomNavLabels.auto => switch (style) {
+      AppBottomNavStyle.material ||
+      AppBottomNavStyle.classic ||
+      AppBottomNavStyle.tonal => true,
+      AppBottomNavStyle.pill => selected,
+      AppBottomNavStyle.dot => false,
+    },
+  };
 
   bool get _labelled => _writes && !collapsed;
 
@@ -473,30 +469,31 @@ class _AppNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppInputStyle.accentOf(context, variant);
+    final accent = AppAccent.of(context, variant);
     final idle = context.colorScheme.onSurfaceVariant;
     final pill = style == AppBottomNavStyle.pill;
     final tonal = style == AppBottomNavStyle.tonal;
 
-    final selectedColor =
-        pill ? AppInputStyle.onAccentOf(context, variant) : accent;
+    final selectedColor = pill ? AppAccent.onOf(context, variant) : accent;
 
     final duration = AppBottomNav._durationOf(context);
 
     final icon = destination.badged(
       Icon(
         selected ? destination.selectedIcon : destination.icon,
-        size: AppConstants.iconMedium,
+        size: AppDesign.iconMedium,
         color: selected ? selectedColor : idle,
       ),
     );
 
     // The opening pill's AnimatedSize clips to its own box, which would cut the badge's overhang.
     final overhang = destination.hasBadge ? _badgeOverhang : 0.0;
-    final pillHorizontal =
-        _opens && selected ? AppConstants.space16 : AppConstants.space12;
-    final pillVertical =
-        _labelled && !_opens ? AppConstants.space4 : AppConstants.space8;
+    final pillHorizontal = _opens && selected
+        ? AppDesign.space16
+        : AppDesign.space12;
+    final pillVertical = _labelled && !_opens
+        ? AppDesign.space4
+        : AppDesign.space8;
 
     final label = Text(
       destination.label,
@@ -515,7 +512,7 @@ class _AppNavItem extends StatelessWidget {
           folded: collapsed,
           duration: duration,
           child: Padding(
-            padding: const EdgeInsets.only(top: AppConstants.space4),
+            padding: const EdgeInsets.only(top: AppDesign.space4),
             child: label,
           ),
         ),
@@ -523,103 +520,94 @@ class _AppNavItem extends StatelessWidget {
 
     final Widget content = switch (style) {
       AppBottomNavStyle.classic || AppBottomNavStyle.material => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: stacked,
-        ),
+        mainAxisSize: MainAxisSize.min,
+        children: stacked,
+      ),
       AppBottomNavStyle.dot => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ...stacked,
-            SizedBox(
-              height: _labelled ? AppConstants.space4 : AppConstants.space8,
-            ),
-            SizedBox(
-              width: _dotSize,
-              height: _dotSize,
-              child: AnimatedOpacity(
-                duration: duration,
-                opacity: selected ? 1 : 0,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: accent,
-                    shape: BoxShape.circle,
-                  ),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ...stacked,
+          SizedBox(height: _labelled ? AppDesign.space4 : AppDesign.space8),
+          SizedBox(
+            width: _dotSize,
+            height: _dotSize,
+            child: AnimatedOpacity(
+              duration: duration,
+              opacity: selected ? 1 : 0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
       AppBottomNavStyle.pill => AnimatedContainer(
-          duration: duration,
-          curve: Curves.easeOut,
-          padding: _opens
-              ? EdgeInsetsDirectional.fromSTEB(
-                  pillHorizontal,
-                  pillVertical - overhang,
-                  pillHorizontal - overhang,
-                  pillVertical,
-                )
-              : EdgeInsets.symmetric(
-                  horizontal: pillHorizontal,
-                  vertical: pillVertical,
-                ),
-          decoration: BoxDecoration(
-            color: selected ? accent : Colors.transparent,
-            borderRadius: pillRadius,
-          ),
-          child: _opens
-              ? AnimatedSize(
-                  duration: duration,
-                  curve: Curves.easeOut,
-                  child: Padding(
-                    padding: EdgeInsetsDirectional.only(
-                      top: overhang,
-                      end: overhang,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        icon,
-                        if (selected && !collapsed) ...[
-                          const SizedBox(width: AppConstants.space8),
-                          Flexible(child: label),
-                        ],
-                      ],
-                    ),
+        duration: duration,
+        curve: Curves.easeOut,
+        padding: _opens
+            ? EdgeInsetsDirectional.fromSTEB(
+                pillHorizontal,
+                pillVertical - overhang,
+                pillHorizontal - overhang,
+                pillVertical,
+              )
+            : EdgeInsets.symmetric(
+                horizontal: pillHorizontal,
+                vertical: pillVertical,
+              ),
+        decoration: BoxDecoration(
+          color: selected ? accent : Colors.transparent,
+          borderRadius: pillRadius,
+        ),
+        child: _opens
+            ? AnimatedSize(
+                duration: duration,
+                curve: Curves.easeOut,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    top: overhang,
+                    end: overhang,
                   ),
-                )
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: stacked,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      icon,
+                      if (selected && !collapsed) ...[
+                        const SizedBox(width: AppDesign.space8),
+                        Flexible(child: label),
+                      ],
+                    ],
+                  ),
                 ),
-        ),
+              )
+            : Column(mainAxisSize: MainAxisSize.min, children: stacked),
+      ),
       AppBottomNavStyle.tonal => AnimatedContainer(
-          duration: duration,
-          curve: Curves.easeOut,
-          padding: EdgeInsets.symmetric(
-            horizontal: AppConstants.space16,
-            vertical: _labelled ? AppConstants.space4 : AppConstants.space8,
-          ),
-          decoration: BoxDecoration(
-            color: selected
-                ? context.colorScheme.surfaceContainerHighest
-                : Colors.transparent,
-            borderRadius: pillRadius,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: stacked,
-          ),
+        duration: duration,
+        curve: Curves.easeOut,
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDesign.space16,
+          vertical: _labelled ? AppDesign.space4 : AppDesign.space8,
         ),
+        decoration: BoxDecoration(
+          color: selected
+              ? context.colorScheme.surfaceContainerHighest
+              : Colors.transparent,
+          borderRadius: pillRadius,
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: stacked),
+      ),
     };
 
-    final gutter =
-        hug && _labelled && !pill && !tonal ? AppConstants.space8 : 0.0;
+    final gutter = hug && _labelled && !pill && !tonal ? AppDesign.space8 : 0.0;
 
     final target = ConstrainedBox(
       constraints: const BoxConstraints(
-        minWidth: AppConstants.touchTarget,
-        minHeight: AppConstants.touchTarget,
+        minWidth: AppDesign.touchTarget,
+        minHeight: AppDesign.touchTarget,
       ),
       child: Center(
         widthFactor: 1,
@@ -643,8 +631,9 @@ class _AppNavItem extends StatelessWidget {
         child: _tooltipped(
           child: InkWell(
             onTap: onTap,
-            borderRadius:
-                pill || tonal ? pillRadius : AppConstants.borderRadiusFull,
+            borderRadius: pill || tonal
+                ? pillRadius
+                : AppDesign.borderRadiusFull,
             child: target,
           ),
         ),
@@ -694,8 +683,7 @@ class _AppNavFold extends StatelessWidget {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../inputs/app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../app_variants.dart';
 import '../../../core/utils/extensions.dart';
 
 /// One tab in an [AppTabBar].
@@ -717,6 +705,7 @@ class AppTabBar extends StatelessWidget implements PreferredSizeWidget {
     this.controller,
     this.onTap,
     this.style = AppTabsStyle.underline,
+    this.shape = AppShape.pill,
     this.isScrollable = false,
     this.variant,
   });
@@ -732,11 +721,14 @@ class AppTabBar extends StatelessWidget implements PreferredSizeWidget {
 
   final AppTabsStyle style;
 
+  /// Corners of the [AppTabsStyle.pill] indicator.
+  final AppShape shape;
+
   /// Lets the row scroll instead of dividing the width evenly.
   final bool isScrollable;
 
-  /// Null follows [AppInputConfig.defaults].
-  final AppInputVariant? variant;
+  /// Null uses the primary color.
+  final AppVariant? variant;
 
   List<Widget> get _tabWidgets => [
     for (final tab in tabs)
@@ -751,11 +743,12 @@ class AppTabBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppInputStyle.accentOrNull(context, variant);
+    final accent = AppAccent.orNull(context, variant);
     // An indicator painted null is not drawn, and `tabBarTheme` cannot describe the pill.
-    final pillFill = AppInputStyle.accentOf(context, variant);
-    final onPill = AppInputStyle.onAccentOf(context, variant);
+    final pillFill = AppAccent.of(context, variant);
+    final onPill = AppAccent.onOf(context, variant);
     final pill = style == AppTabsStyle.pill;
+    final radius = shape.radius();
 
     return TabBar(
       controller: controller,
@@ -769,14 +762,11 @@ class AppTabBar extends StatelessWidget implements PreferredSizeWidget {
             },
       indicatorSize: pill ? TabBarIndicatorSize.tab : TabBarIndicatorSize.label,
       indicator: pill
-          ? BoxDecoration(
-              color: pillFill,
-              borderRadius: AppConstants.borderRadiusFull,
-            )
+          ? BoxDecoration(color: pillFill, borderRadius: radius)
           : null,
       indicatorColor: pill ? null : accent,
       // Ignored once `indicator` is set, but TabBar asserts it is positive.
-      indicatorWeight: AppInputStyle.config.focusedBorderWidth * 2,
+      indicatorWeight: 3,
       labelColor: pill ? onPill : accent,
       unselectedLabelColor: accent == null
           ? null
@@ -786,7 +776,7 @@ class AppTabBar extends StatelessWidget implements PreferredSizeWidget {
       ),
       unselectedLabelStyle: context.textTheme.titleSmall,
       dividerColor: pill ? Colors.transparent : null,
-      splashBorderRadius: AppConstants.borderRadiusFull,
+      splashBorderRadius: radius,
     );
   }
 }
@@ -801,6 +791,7 @@ class AppTabs extends StatefulWidget {
     this.initialIndex = 0,
     this.onChanged,
     this.style = AppTabsStyle.underline,
+    this.shape = AppShape.pill,
     this.isScrollable = false,
     this.variant,
     this.padding,
@@ -817,10 +808,13 @@ class AppTabs extends StatefulWidget {
   final ValueChanged<int>? onChanged;
 
   final AppTabsStyle style;
+
+  /// Corners of the [AppTabsStyle.pill] indicator.
+  final AppShape shape;
   final bool isScrollable;
 
-  /// Null follows [AppInputConfig.defaults].
-  final AppInputVariant? variant;
+  /// Null uses the primary color.
+  final AppVariant? variant;
 
   /// Inset around the bar.
   final EdgeInsetsGeometry? padding;
@@ -860,7 +854,8 @@ class _AppTabsState extends State<AppTabs> with TickerProviderStateMixin {
   TabController _createController({int? index}) {
     return TabController(
       length: widget.tabs.length,
-      initialIndex: index ?? widget.initialIndex.clamp(0, widget.tabs.length - 1),
+      initialIndex:
+          index ?? widget.initialIndex.clamp(0, widget.tabs.length - 1),
       vsync: this,
     )..addListener(_onControllerChanged);
   }
@@ -892,6 +887,7 @@ class _AppTabsState extends State<AppTabs> with TickerProviderStateMixin {
       tabs: widget.tabs,
       controller: _controller,
       style: widget.style,
+      shape: widget.shape,
       isScrollable: widget.isScrollable,
       variant: widget.variant,
     );
@@ -916,8 +912,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import './app_bottom_nav.dart';
-import '../inputs/app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../app_variants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// The side menu, reading the same [AppNavDestination] list as [AppBottomNav]
@@ -931,6 +927,7 @@ class AppDrawer extends StatelessWidget {
     this.header,
     this.footer,
     this.variant,
+    this.shape = AppShape.pill,
   });
 
   final List<AppNavDestination> destinations;
@@ -944,8 +941,11 @@ class AppDrawer extends StatelessWidget {
   /// Shown under the destinations — a sign-out row, a version string.
   final Widget? footer;
 
-  /// Null follows [AppInputConfig.defaults].
-  final AppInputVariant? variant;
+  /// Null uses the primary color.
+  final AppVariant? variant;
+
+  /// Corners of the fill behind the selected destination.
+  final AppShape shape;
 
   void _dismiss(BuildContext context) {
     final scaffold = Scaffold.maybeOf(context);
@@ -959,7 +959,7 @@ class AppDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppInputStyle.accentOf(context, variant);
+    final accent = AppAccent.of(context, variant);
     final colorScheme = context.colorScheme;
 
     // Material writes the picked label in onSecondaryContainer, which falls back to the surface color.
@@ -976,12 +976,8 @@ class AppDrawer extends StatelessWidget {
       child: NavigationDrawer(
         selectedIndex: selectedIndex,
         backgroundColor: context.colorScheme.surface,
-        indicatorColor: accent.withValues(
-          alpha: AppInputStyle.config.fillOpacity * 2,
-        ),
-        indicatorShape: RoundedRectangleBorder(
-          borderRadius: AppConstants.borderRadiusFull,
-        ),
+        indicatorColor: accent.withValues(alpha: AppDesign.tonalOpacity),
+        indicatorShape: RoundedRectangleBorder(borderRadius: shape.radius()),
         onDestinationSelected: (index) {
           HapticFeedback.selectionClick();
           _dismiss(context);
@@ -1000,7 +996,7 @@ class AppDrawer extends StatelessWidget {
             ),
           if (footer != null) ...[
             const Padding(
-              padding: AppConstants.paddingV8,
+              padding: AppDesign.paddingV8,
               child: Divider(height: 1),
             ),
             footer!,
@@ -1029,16 +1025,16 @@ class AppDrawerHeader extends StatelessWidget {
     return Padding(
       // NavigationDrawer does not inset its children.
       padding: EdgeInsets.only(
-        top: MediaQuery.paddingOf(context).top + AppConstants.space16,
-        left: AppConstants.space24,
-        right: AppConstants.space16,
-        bottom: AppConstants.space16,
+        top: MediaQuery.paddingOf(context).top + AppDesign.space16,
+        left: AppDesign.space24,
+        right: AppDesign.space16,
+        bottom: AppDesign.space16,
       ),
       child: Row(
         children: [
           if (leading != null) ...[
             leading!,
-            const SizedBox(width: AppConstants.space12),
+            const SizedBox(width: AppDesign.space12),
           ],
           Expanded(
             child: Column(
@@ -1077,7 +1073,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import './app_bottom_nav.dart';
-import '../inputs/app_input_style.dart';
+import '../app_variants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// The vertical navigation a wide screen shows instead of a bottom bar, reading
@@ -1092,6 +1089,7 @@ class AppNavRail extends StatelessWidget {
     this.leading,
     this.trailing,
     this.variant,
+    this.shape = AppShape.pill,
   });
 
   final List<AppNavDestination> destinations;
@@ -1109,30 +1107,29 @@ class AppNavRail extends StatelessWidget {
   /// Below the destinations, pushed to the bottom of the rail.
   final Widget? trailing;
 
-  /// Null follows [AppInputConfig.defaults].
-  final AppInputVariant? variant;
+  /// Null uses the primary color.
+  final AppVariant? variant;
+
+  /// Corners of the fill behind the selected destination.
+  final AppShape shape;
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppInputStyle.accentOf(context, variant);
+    final accent = AppAccent.of(context, variant);
 
     return NavigationRail(
       selectedIndex: index,
       extended: extended,
       backgroundColor: context.colorScheme.surface,
-      indicatorColor: accent.withValues(
-        alpha: AppInputStyle.config.fillOpacity * 2,
-      ),
+      indicatorColor: accent.withValues(alpha: AppDesign.tonalOpacity),
+      indicatorShape: RoundedRectangleBorder(borderRadius: shape.radius()),
       // NavigationRail asserts against labels on an extended rail.
       labelType: extended ? null : NavigationRailLabelType.all,
       leading: leading,
       trailing: trailing == null
           ? null
           : Expanded(
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: trailing,
-              ),
+              child: Align(alignment: Alignment.bottomCenter, child: trailing),
             ),
       onDestinationSelected: (i) {
         HapticFeedback.selectionClick();
@@ -1165,6 +1162,7 @@ class AppAdaptiveNav extends StatefulWidget {
     this.floatingActionButton,
     this.drawer,
     this.extendedRail = false,
+    this.railShape = AppShape.pill,
     this.bottomNavStyle = AppBottomNavStyle.material,
     this.bottomNavLabels = AppBottomNavLabels.auto,
     this.floatingBottomNav = false,
@@ -1193,6 +1191,9 @@ class AppAdaptiveNav extends StatefulWidget {
 
   /// Whether the rail shows its labels beside the icons.
   final bool extendedRail;
+
+  /// Corners of the fill behind the rail's selected destination.
+  final AppShape railShape;
 
   /// How the bar marks the selected destination.
   final AppBottomNavStyle bottomNavStyle;
@@ -1233,8 +1234,8 @@ class AppAdaptiveNav extends StatefulWidget {
   /// [AppBottomNav.labelsCollapsed].
   final bool collapseBottomNavLabelsOnScroll;
 
-  /// Null follows [AppInputConfig.defaults].
-  final AppInputVariant? variant;
+  /// Null uses the primary color.
+  final AppVariant? variant;
 
   @override
   State<AppAdaptiveNav> createState() => _AppAdaptiveNavState();
@@ -1292,6 +1293,7 @@ class _AppAdaptiveNavState extends State<AppAdaptiveNav> {
                   index: index,
                   onDestinationSelected: onDestinationSelected,
                   extended: widget.extendedRail,
+                  shape: widget.railShape,
                   variant: variant,
                 ),
                 const VerticalDivider(width: 1),

@@ -10,7 +10,7 @@ import './app_country.dart';
 import './app_input_style.dart';
 import './input_title.dart';
 import './search_picker_sheet.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 
 /// What a country reads as in a closed field.
 enum AppCountryDisplay {
@@ -105,10 +105,10 @@ class AppCountryPicker extends StatelessWidget {
 
   /// Null follows [AppInputConfig.defaults].
   final AppInputLabelMode? labelMode;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputType? type;
-  final AppInputShape? shape;
-  final AppInputSize? size;
+  final AppShape? shape;
+  final AppSize? size;
 
   static const double _flagSize = 20;
 
@@ -121,7 +121,7 @@ class AppCountryPicker extends StatelessWidget {
     String title = 'Select a country',
     String searchHint = 'Search country',
     bool showDialCode = true,
-    AppInputVariant? variant,
+    AppVariant? variant,
   }) {
     return SearchPickerSheet.show<AppCountry>(
       context,
@@ -131,11 +131,10 @@ class AppCountryPicker extends StatelessWidget {
       idOf: (country) => country.iso,
       labelOf: (country) => country.name,
       trailingLabelOf: showDialCode ? (country) => country.dialCode : null,
-      leadingOf: (country) => Text(
-        country.flag,
-        style: const TextStyle(fontSize: _flagSize),
-      ),
-      filter: (countries, query) => AppCountries.search(query, within: countries),
+      leadingOf: (country) =>
+          Text(country.flag, style: const TextStyle(fontSize: _flagSize)),
+      filter: (countries, query) =>
+          AppCountries.search(query, within: countries),
       selectedId: selectedIso,
       variant: variant,
     );
@@ -155,17 +154,13 @@ class AppCountryPicker extends StatelessWidget {
   }
 
   String _labelFor(AppCountry country) => switch (display) {
-        AppCountryDisplay.flagAndName => '${country.flag}  ${country.name}',
-        AppCountryDisplay.name => country.name,
-        AppCountryDisplay.flagAndDialCode =>
-          '${country.flag}  ${country.dialCode}',
-        AppCountryDisplay.flag => country.flag,
-      };
+    AppCountryDisplay.flagAndName => '${country.flag}  ${country.name}',
+    AppCountryDisplay.name => country.name,
+    AppCountryDisplay.flagAndDialCode => '${country.flag}  ${country.dialCode}',
+    AppCountryDisplay.flag => country.flag,
+  };
 
-  Future<void> _open(
-    BuildContext context,
-    FormFieldState<String> state,
-  ) async {
+  Future<void> _open(BuildContext context, FormFieldState<String> state) async {
     HapticFeedback.selectionClick();
     final picked = await show(
       context,
@@ -218,28 +213,29 @@ class AppCountryPicker extends StatelessWidget {
               enabled: enabled,
               child: InkWell(
                 onTap: enabled ? () => _open(context, state) : null,
-                borderRadius: AppConstants.borderRadius12,
+                borderRadius: AppDesign.borderRadius12,
                 child: InputDecorator(
-                  decoration: AppInputStyle.decoration(
-                    context,
-                    variant: variant,
-                    type: type,
-                    shape: shape,
-                    size: size,
-                    label: label,
-                    labelMode: labelMode,
-                    required: required,
-                    hint: hint,
-                    prefixIcon: prefixIcon,
-                    suffixIcon: suffixIcon ?? _trailing(state, country),
-                    enabled: enabled,
-                  ).copyWith(
-                    error: AppInputStyle.decorationErrorOrNull(
-                      context,
-                      state.errorText,
-                      type: type,
-                    ),
-                  ),
+                  decoration:
+                      AppInputStyle.decoration(
+                        context,
+                        variant: variant,
+                        type: type,
+                        shape: shape,
+                        size: size,
+                        label: label,
+                        labelMode: labelMode,
+                        required: required,
+                        hint: hint,
+                        prefixIcon: prefixIcon,
+                        suffixIcon: suffixIcon ?? _trailing(state, country),
+                        enabled: enabled,
+                      ).copyWith(
+                        error: AppInputStyle.decorationErrorOrNull(
+                          context,
+                          state.errorText,
+                          type: type,
+                        ),
+                      ),
                   isEmpty: country == null,
                   child: country == null
                       ? null

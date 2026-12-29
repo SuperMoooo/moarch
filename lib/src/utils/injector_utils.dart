@@ -25,8 +25,7 @@ class InjectorRegistrations {
   /// for.
   ///
   /// Held apart from the two halves because how many of it a file wants
-  /// depends on how many halves land in it: one per block on the split
-  /// layout, one for both blocks on the pre-split one. It is also what
+  /// depends on how many halves land in it. It is also what
   /// [InjectorUtils.insert] reads as "already registered", so it has to be
   /// present exactly once wherever a block is written.
   final String heading;
@@ -51,17 +50,6 @@ class InjectorRegistrations {
   /// [holders] under its heading, ready to insert into
   /// `presentation_module.dart`.
   String get holderBlock => holders.isEmpty ? '' : '$heading\n$holders';
-
-  /// Both halves as one block under one heading, for the pre-split
-  /// single-file locator.
-  String get combined {
-    final body = [data, holders].where((s) => s.isNotEmpty).join('\n');
-    return body.isEmpty ? '' : '$heading\n$body';
-  }
-
-  /// Every import either half needs, for the pre-split single-file locator.
-  List<String> get combinedImports =>
-      {...dataImports, ...holderImports}.toList();
 
   /// Whether there is nothing to register at all.
   bool get isEmpty => data.isEmpty && holders.isEmpty;
@@ -120,11 +108,6 @@ class InjectorPatchResult {
 /// plist and the manifest. The state holder is the only difference — a bloc
 /// goes in `presentation_module.dart`, a Riverpod notifier stays behind its
 /// provider and is not registered anywhere.
-///
-/// Two layouts are supported, and which one a project has is read off disk
-/// rather than remembered: the current one splits the registrations one file
-/// per layer, and projects scaffolded before that split have everything in a
-/// single `injector.dart`. Both carry the same [anchor].
 abstract final class InjectorUtils {
   /// The line new registrations are inserted above.
   ///
@@ -137,8 +120,7 @@ abstract final class InjectorUtils {
   /// anchor.
   static const String anchor = '// moarch:registrations';
 
-  /// Project-relative path of the locator's root, and of the whole locator in
-  /// a project on the pre-split layout.
+  /// Project-relative path of the locator's root.
   static const String path = 'lib/config/di/injector.dart';
 
   /// Project-relative path of the data layer's registrations.
@@ -160,15 +142,6 @@ abstract final class InjectorUtils {
   /// [libPath].
   static String presentationFileFor(String libPath) =>
       p.join(libPath, 'config', 'di', 'presentation_module.dart');
-
-  /// Whether the project owning [libPath] has the registrations split one
-  /// file per layer.
-  ///
-  /// Detected, not remembered: the project outlives the run that made it, and
-  /// a project generated before the split keeps the single file until someone
-  /// migrates it by hand.
-  static bool isSplit(String libPath) =>
-      File(dataFileFor(libPath)).existsSync();
 
   /// The registration block for a feature, ready to insert.
   ///
@@ -356,9 +329,7 @@ ${blocRepo == null ? '  getIt.registerFactory<${className}Bloc>(${className}Bloc
   /// Patches the locator for the project owning [libPath], reporting which
   /// files it wrote and which it meant to.
   ///
-  /// On the split layout the data layer and the state holder go into their
-  /// own module files; on the pre-split layout both go into `injector.dart`.
-  /// Either way a file that is not there, or has lost its anchor, is left
+  /// The data layer and the state holder go into their own module files. A file that is not there, or has lost its anchor, is left
   /// alone and reported — the caller decides whether that is worth saying,
   /// since only it knows what was asked for.
   static Future<InjectorPatchResult> register(
@@ -368,17 +339,9 @@ ${blocRepo == null ? '  getIt.registerFactory<${className}Bloc>(${className}Bloc
   }) async {
     if (registrations.isEmpty) return InjectorPatchResult.none;
 
-    if (!isSplit(libPath)) {
-      final wrote = await _patch(
-        fileFor(libPath),
-        registrations: registrations.combined,
-        imports: registrations.combinedImports,
-        className: className,
-      );
-      return InjectorPatchResult(
-        written: wrote ? const [path] : const [],
-        targets: const [path],
-      );
+    final dependencyDir = Directory(p.dirname(fileFor(libPath)));
+    if (!dependencyDir.existsSync()) {
+      return const InjectorPatchResult(written: [], targets: [path]);
     }
 
     final targets = <String>[];

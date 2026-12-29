@@ -53,6 +53,9 @@ class ErrorTemplates {
     final crashlyticsFirebase = hasCrashlytics
         ? '\n    FirebaseCrashlytics.instance.recordError(error, error.stackTrace, reason: message);'
         : '';
+    final crashlyticsFirebaseAuth = hasCrashlytics
+        ? '\n    FirebaseCrashlytics.instance.recordError(error, error.stackTrace, reason: error.message);'
+        : '';
 
     // Sentry, where Crashlytics records. A Dio failure carries its request ID
     // as a tag: the key to the backend's log lines for that call.
@@ -175,7 +178,7 @@ final class _ServerError {
       '[AppException] — auth/\${error.code}',
       error: error,
       stackTrace: error.stackTrace,
-    );$crashlyticsFirebase$sentryFirebase
+    );$crashlyticsFirebaseAuth$sentryFirebase
 
     switch (error.code) {
       // Older SDKs still send user-not-found / wrong-password.

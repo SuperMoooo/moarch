@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../../templates/bloc/scope_templates.dart' show ScopeTemplates;
 import '../../templates/stack_templates.dart';
 import '../../utils/file_utils.dart';
+import '../../utils/project_declarations.dart';
 import '../../utils/project_paths.dart';
 import '../../utils/state_management.dart';
 import '../../utils/string_utils.dart';
@@ -121,6 +122,16 @@ class CreateScopeCommand extends Command<int> {
       _logger.err(
         '${stem}Scope already exists at ${_rel(scopeFile, libPath)}.',
       );
+      return 1;
+    }
+
+    final clash =
+        StringUtils.scopeStemProblem(stem) ??
+        ProjectDeclarations.read(
+          libPath,
+        ).clashProblem(['${stem}Scope'], name: rest[1], what: 'scope');
+    if (clash != null) {
+      _logger.err(clash);
       return 1;
     }
 

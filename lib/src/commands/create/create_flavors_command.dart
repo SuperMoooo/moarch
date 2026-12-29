@@ -12,6 +12,7 @@ import '../../utils/package_versions.dart';
 import '../../utils/project_manifest.dart';
 import '../../utils/pubspec_utils.dart';
 import '../../utils/scaffold_catalog.dart';
+import '../../utils/string_utils.dart';
 
 /// Sets a project up for flavors via [flutter_flavorizr], without touching
 /// `lib/main.dart`.
@@ -70,6 +71,12 @@ class CreateFlavorsCommand extends Command<int> {
       return 1;
     }
 
+    final problem = _flavorsProblem(flavors);
+    if (problem != null) {
+      _logger.err(problem);
+      return 1;
+    }
+
     final pubspecFile = File(p.join(root, 'pubspec.yaml'));
     if (!pubspecFile.existsSync()) {
       _logger.err('No pubspec.yaml at $root — is this a Flutter project?');
@@ -125,9 +132,6 @@ class CreateFlavorsCommand extends Command<int> {
           icons.add(p.basename(path));
         }
       }
-      if (!await manifest.save(root)) {
-        _logger.warn(ProjectManifest.unrecordedWarning);
-      }
       await PubspecUtils.ensureDependencies(
         root,
         dependencies: const [],
@@ -136,6 +140,9 @@ class CreateFlavorsCommand extends Command<int> {
           PackageVersions.entry('flutter_launcher_icons'),
         ],
       );
+      if (!await manifest.save(root)) {
+        _logger.warn(ProjectManifest.unrecordedWarning);
+      }
       progress.complete('Done');
     } catch (e) {
       progress.fail('Failed: $e');
@@ -166,7 +173,7 @@ class CreateFlavorsCommand extends Command<int> {
     _logger.info('    3. flutter run --flavor ${flavors.first}');
     if (icons.isNotEmpty) {
       _logger.info(
-        '    4. put assets/icon/<flavor>.png (1024x1024) for each flavor, '
+        '    4. put assets/brand/launcher/<flavor>.png (1024x1024) for each flavor, '
         'then dart run flutter_launcher_icons',
       );
       _logger.info(
@@ -197,6 +204,32 @@ class CreateFlavorsCommand extends Command<int> {
     }
     _logger.info('');
     return 0;
+  }
+
+  /// Android build types and source sets, which a product flavor cannot share
+  /// a name with.
+  static const _androidNames = {'debug', 'lint', 'main', 'profile', 'release'};
+
+  /// Why [flavors] cannot be set up together, or null when they can.
+  String? _flavorsProblem(List<String> flavors) {
+    for (final flavor in flavors) {
+      if (_androidNames.contains(flavor) || flavor.startsWith('test')) {
+        return '"$flavor" cannot name a flavor: Android keeps it for its own '
+            'builds. Pick another name (qa, staging, beta...).';
+      }
+      if (StringUtils.dartReservedWords.contains(flavor)) {
+        return '"$flavor" cannot name a flavor: it is a reserved word in '
+            'Dart, and each flavor is an enum value there.';
+      }
+      if (flavors.where((other) => other == flavor).length > 1) {
+        return 'The flavor "$flavor" is named more than once.';
+      }
+    }
+    if (flavors.contains('prod') && flavors.contains('production')) {
+      return 'prod and production are both the production flavor, and would '
+          'share one app id. Keep one of them.';
+    }
+    return null;
   }
 
   /// The app's display name, title-cased from the pubspec `name` field

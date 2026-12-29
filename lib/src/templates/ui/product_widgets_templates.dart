@@ -11,7 +11,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_constants.dart';
+import './app_input_style.dart';
 
 /// Holds the strokes of an [AppSignaturePad]: read [isEmpty], [clear] it, and
 /// [toPng] the signature for upload.
@@ -66,6 +66,9 @@ class AppSignaturePad extends StatelessWidget {
     required this.controller,
     this.height = 180,
     this.hint = 'Sign here',
+    this.variant,
+    this.type = AppInputType.outlined,
+    this.shape,
   });
 
   final AppSignatureController controller;
@@ -74,17 +77,35 @@ class AppSignaturePad extends StatelessWidget {
   /// Shown on the empty pad.
   final String hint;
 
+  /// Colors the border and the ink.
+  final AppVariant? variant;
+  final AppInputType type;
+
+  /// Null follows [AppInputConfig.defaults].
+  final AppShape? shape;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final accent = AppInputStyle.accentOrNull(context, variant);
+    final edge = BorderSide(color: accent ?? scheme.outlineVariant);
+    final isUnderline = type == AppInputType.underline;
     return Semantics(
       label: hint,
       child: Container(
         height: height,
         decoration: BoxDecoration(
-          color: scheme.surfaceContainerLowest,
-          border: Border.all(color: scheme.outlineVariant),
-          borderRadius: BorderRadius.circular(AppConstants.radius12),
+          color: type == AppInputType.filled
+              ? scheme.surfaceContainerHighest
+              : scheme.surfaceContainerLowest,
+          border: switch (type) {
+            AppInputType.filled => null,
+            AppInputType.outlined => Border.fromBorderSide(edge),
+            AppInputType.underline => Border(bottom: edge),
+          },
+          borderRadius: isUnderline
+              ? null
+              : AppInputStyle.radiusOf(type: type, shape: shape),
         ),
         clipBehavior: Clip.antiAlias,
         child: LayoutBuilder(
@@ -99,7 +120,7 @@ class AppSignaturePad extends StatelessWidget {
                 builder: (context, _) => CustomPaint(
                   painter: _SignaturePainter(
                     controller._strokes,
-                    scheme.onSurface,
+                    accent ?? scheme.onSurface,
                   ),
                   child: controller.isEmpty
                       ? Center(
@@ -135,7 +156,11 @@ class _SignaturePainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
     for (final stroke in strokes) {
       if (stroke.length == 1) {
-        canvas.drawCircle(stroke.first, 1.25, paint..style = PaintingStyle.fill);
+        canvas.drawCircle(
+          stroke.first,
+          1.25,
+          paint..style = PaintingStyle.fill,
+        );
         paint.style = PaintingStyle.stroke;
         continue;
       }
@@ -159,7 +184,7 @@ class _SignaturePainter extends CustomPainter {
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/di/injector.dart';
-import '../../core/constants/app_constants.dart';
+import '../../core/constants/app_design.dart';
 import '../../core/services/preferences_service.dart';
 import 'buttons/app_button.dart';
 import 'navigation/app_step_indicator.dart';
@@ -202,8 +227,7 @@ class OnboardingGate extends StatefulWidget {
   static const _seenKey = 'onboarding_seen';
 
   /// Shows the pages again on the next launch.
-  static Future<void> reset() =>
-      getIt<PreferencesService>().remove(_seenKey);
+  static Future<void> reset() => getIt<PreferencesService>().remove(_seenKey);
 
   @override
   State<OnboardingGate> createState() => _OnboardingGateState();
@@ -232,8 +256,8 @@ class _OnboardingGateState extends State<OnboardingGate> {
       return;
     }
     _controller.nextPage(
-      duration: AppConstants.duration300,
-      curve: AppConstants.curveStandard,
+      duration: AppDesign.duration300,
+      curve: AppDesign.curveStandard,
     );
   }
 
@@ -247,7 +271,7 @@ class _OnboardingGateState extends State<OnboardingGate> {
       color: theme.colorScheme.surface,
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(AppConstants.space24),
+          padding: const EdgeInsets.all(AppDesign.space24),
           child: Column(
             children: [
               Align(
@@ -272,13 +296,13 @@ class _OnboardingGateState extends State<OnboardingGate> {
                             size: 72,
                             color: theme.colorScheme.primary,
                           ),
-                        const SizedBox(height: AppConstants.space24),
+                        const SizedBox(height: AppDesign.space24),
                         Text(
                           page.title,
                           style: theme.textTheme.headlineSmall,
                           textAlign: TextAlign.center,
                         ),
-                        const SizedBox(height: AppConstants.space12),
+                        const SizedBox(height: AppDesign.space12),
                         Text(
                           page.body,
                           style: theme.textTheme.bodyLarge,
@@ -294,9 +318,9 @@ class _OnboardingGateState extends State<OnboardingGate> {
                 stepCount: pages.length,
                 type: AppStepIndicatorType.dots,
               ),
-              const SizedBox(height: AppConstants.space24),
+              const SizedBox(height: AppDesign.space24),
               AppButton(
-                variant: AppButtonVariant.primary,
+                variant: AppVariant.primary,
                 label: last ? 'Get started' : 'Next',
                 width: double.infinity,
                 onPressed: _next,

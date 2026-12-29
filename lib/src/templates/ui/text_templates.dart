@@ -7,8 +7,11 @@ abstract final class TextTemplates {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
+import '../app_variants.dart';
+
+export '../app_variants.dart';
 
 /// Color role of [AppTextButton] — what the action is about, not how it is
 /// drawn.
@@ -16,11 +19,6 @@ enum AppTextButtonVariant { primary, secondary, tertiary, danger, neutral }
 
 /// How the [AppTextButtonVariant] color is applied.
 enum AppTextButtonType { plain, underlined, tonal }
-
-/// Corner shape of the [AppTextButtonType.tonal] pill.
-enum AppTextButtonShape { square, rounded, pill }
-
-enum AppTextButtonSize { small, medium, large }
 
 typedef _TextButtonSizeConfig = ({
   double fontSize,
@@ -37,8 +35,8 @@ class AppTextButton extends StatelessWidget {
     this.onPressed,
     this.variant = AppTextButtonVariant.primary,
     this.type = AppTextButtonType.plain,
-    this.shape = AppTextButtonShape.rounded,
-    this.size = AppTextButtonSize.medium,
+    this.shape = AppShape.rounded,
+    this.size = AppSize.medium,
     this.prefixIcon,
     this.suffixIcon,
     this.isLoading = false,
@@ -61,8 +59,8 @@ class AppTextButton extends StatelessWidget {
 
   /// Only read by [AppTextButtonType.tonal] — the other types have no container
   /// to shape.
-  final AppTextButtonShape shape;
-  final AppTextButtonSize size;
+  final AppShape shape;
+  final AppSize size;
   final IconData? prefixIcon;
   final IconData? suffixIcon;
 
@@ -97,39 +95,37 @@ class AppTextButton extends StatelessWidget {
   /// Long-press label.
   final String? tooltip;
 
-  static const double _tonalFillOpacity = 0.12;
-  static const double _disabledOpacity = 0.38;
   static const FontWeight _defaultWeight = FontWeight.w600;
 
   _TextButtonSizeConfig _sizeConfig() => switch (size) {
-        AppTextButtonSize.small => (
-            fontSize: AppConstants.fontSize12,
-            iconSize: AppConstants.iconSmall,
-            minHeight: AppConstants.space32,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.space8,
-              vertical: AppConstants.space4,
-            ),
-          ),
-        AppTextButtonSize.medium => (
-            fontSize: AppConstants.fontSize14,
-            iconSize: AppConstants.iconSmall,
-            minHeight: AppConstants.space32 + AppConstants.space8,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.space12,
-              vertical: AppConstants.space8,
-            ),
-          ),
-        AppTextButtonSize.large => (
-            fontSize: AppConstants.fontSize16,
-            iconSize: AppConstants.iconSmall + AppConstants.space4,
-            minHeight: AppConstants.touchTarget,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.space16,
-              vertical: AppConstants.space12,
-            ),
-          ),
-      };
+    AppSize.small => (
+      fontSize: AppDesign.fontSize12,
+      iconSize: AppDesign.iconSmall,
+      minHeight: AppDesign.space32,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDesign.space8,
+        vertical: AppDesign.space4,
+      ),
+    ),
+    AppSize.medium => (
+      fontSize: AppDesign.fontSize14,
+      iconSize: AppDesign.iconSmall,
+      minHeight: AppDesign.space32 + AppDesign.space8,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDesign.space12,
+        vertical: AppDesign.space8,
+      ),
+    ),
+    AppSize.large => (
+      fontSize: AppDesign.fontSize16,
+      iconSize: AppDesign.iconSmall + AppDesign.space4,
+      minHeight: AppDesign.touchTarget,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDesign.space16,
+        vertical: AppDesign.space12,
+      ),
+    ),
+  };
 
   (Color, Color) _colorsOf(ThemeData theme) {
     final override = color;
@@ -141,25 +137,25 @@ class AppTextButton extends StatelessWidget {
     }
     return switch (variant) {
       AppTextButtonVariant.primary => (
-          theme.colorScheme.primary,
-          theme.colorScheme.onPrimary,
-        ),
+        theme.colorScheme.primary,
+        theme.colorScheme.onPrimary,
+      ),
       AppTextButtonVariant.secondary => (
-          theme.colorScheme.onSurface,
-          theme.colorScheme.surface,
-        ),
+        theme.colorScheme.onSurface,
+        theme.colorScheme.surface,
+      ),
       AppTextButtonVariant.tertiary => (
-          theme.colorScheme.onSurfaceVariant,
-          theme.colorScheme.surface,
-        ),
+        theme.colorScheme.onSurfaceVariant,
+        theme.colorScheme.surface,
+      ),
       AppTextButtonVariant.danger => (
-          theme.colorScheme.error,
-          theme.colorScheme.onError,
-        ),
+        theme.colorScheme.error,
+        theme.colorScheme.onError,
+      ),
       AppTextButtonVariant.neutral => (
-          theme.colorScheme.onSurface,
-          theme.colorScheme.surface,
-        ),
+        theme.colorScheme.onSurface,
+        theme.colorScheme.surface,
+      ),
     };
   }
 
@@ -172,21 +168,25 @@ class AppTextButton extends StatelessWidget {
 
     final background = switch (type) {
       AppTextButtonType.tonal => Color.alphaBlend(
-          accent.withValues(alpha: _tonalFillOpacity),
-          theme.colorScheme.surface,
-        ),
-      AppTextButtonType.plain || AppTextButtonType.underlined =>
-        Colors.transparent,
+        accent.withValues(alpha: AppDesign.tonalOpacity),
+        theme.colorScheme.surface,
+      ),
+      AppTextButtonType.plain ||
+      AppTextButtonType.underlined => Colors.transparent,
     };
 
-    final foreground =
-        enabled ? accent : accent.withValues(alpha: _disabledOpacity);
+    final foreground = enabled
+        ? accent
+        : accent.withValues(alpha: AppDesign.disabledOpacity);
     final resolvedBackground = enabled
         ? background
         // Scaled, not set: setting an alpha on Colors.transparent paints black.
-        : background.withValues(alpha: background.a * _disabledOpacity);
+        : background.withValues(
+            alpha: background.a * AppDesign.disabledOpacity,
+          );
 
-    final textStyle = theme.textTheme.labelLarge?.copyWith(
+    final textStyle =
+        theme.textTheme.labelLarge?.copyWith(
           color: foreground,
           fontSize: sizeConfig.fontSize,
           fontWeight: fontWeight ?? _defaultWeight,
@@ -214,7 +214,7 @@ class AppTextButton extends StatelessWidget {
       children: [
         if (prefixIcon != null) ...[
           Icon(prefixIcon, size: sizeConfig.iconSize, color: foreground),
-          const SizedBox(width: AppConstants.space4),
+          const SizedBox(width: AppDesign.space4),
         ],
         Flexible(
           child: Text(
@@ -226,7 +226,7 @@ class AppTextButton extends StatelessWidget {
           ),
         ),
         if (suffixIcon != null) ...[
-          const SizedBox(width: AppConstants.space4),
+          const SizedBox(width: AppDesign.space4),
           Icon(suffixIcon, size: sizeConfig.iconSize, color: foreground),
         ],
       ],
@@ -278,14 +278,11 @@ class AppTextButton extends StatelessWidget {
         padding: dense ? EdgeInsets.zero : sizeConfig.padding,
         alignment: resolvedAlignment,
         minimumSize: dense ? Size.zero : Size(0, sizeConfig.minHeight),
-        tapTargetSize:
-            dense ? MaterialTapTargetSize.shrinkWrap : MaterialTapTargetSize.padded,
+        tapTargetSize: dense
+            ? MaterialTapTargetSize.shrinkWrap
+            : MaterialTapTargetSize.padded,
         shape: RoundedRectangleBorder(
-          borderRadius: switch (shape) {
-            AppTextButtonShape.square => BorderRadius.zero,
-            AppTextButtonShape.rounded => AppConstants.borderRadius8,
-            AppTextButtonShape.pill => AppConstants.borderRadiusFull,
-          },
+          borderRadius: shape.radius(rounded: AppDesign.borderRadius8),
         ),
       ),
       child: child,
@@ -295,8 +292,9 @@ class AppTextButton extends StatelessWidget {
   }
 
   Widget _wrap(Widget button) {
-    final sized =
-        expand ? SizedBox(width: double.infinity, child: button) : button;
+    final sized = expand
+        ? SizedBox(width: double.infinity, child: button)
+        : button;
     final aligned = alignment != null && !expand
         ? Align(alignment: alignment!, child: sized)
         : sized;
@@ -312,7 +310,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// Color role of one [AppSpan] — the four app roles plus [neutral] for body
@@ -337,8 +335,8 @@ class AppSpan {
     this.onTap,
     this.onLongPress,
     this.semanticsLabel,
-  })  : icon = null,
-        child = null;
+  }) : icon = null,
+       child = null;
 
   /// A run set in bold — the emphasized name, figure or date inside a sentence.
   const AppSpan.bold(
@@ -354,9 +352,9 @@ class AppSpan {
     this.onTap,
     this.onLongPress,
     this.semanticsLabel,
-  })  : weight = FontWeight.w700,
-        icon = null,
-        child = null;
+  }) : weight = FontWeight.w700,
+       icon = null,
+       child = null;
 
   /// A tappable run: variant-colored and underlined, recognizer and cursor
   /// handled for you.
@@ -374,10 +372,9 @@ class AppSpan {
     this.background,
     this.onLongPress,
     this.semanticsLabel,
-  })  : decoration =
-            underline ? TextDecoration.underline : TextDecoration.none,
-        icon = null,
-        child = null;
+  }) : decoration = underline ? TextDecoration.underline : TextDecoration.none,
+       icon = null,
+       child = null;
 
   /// An icon sitting on the text baseline's line box, sized off the text around
   /// it — the arrow after "Learn more", the lock before a private note.
@@ -391,12 +388,12 @@ class AppSpan {
     this.onTap,
     this.onLongPress,
     this.semanticsLabel,
-  })  : text = null,
-        child = null,
-        weight = null,
-        italic = false,
-        decoration = null,
-        background = null;
+  }) : text = null,
+       child = null,
+       weight = null,
+       italic = false,
+       decoration = null,
+       background = null;
 
   /// Any widget, inline in the paragraph — a chip, an avatar, a countdown.
   const AppSpan.widget(
@@ -404,17 +401,17 @@ class AppSpan {
     this.onTap,
     this.onLongPress,
     this.semanticsLabel,
-  })  : text = null,
-        icon = null,
-        style = null,
-        variant = null,
-        color = null,
-        weight = null,
-        italic = false,
-        fontSize = null,
-        scale = null,
-        decoration = null,
-        background = null;
+  }) : text = null,
+       icon = null,
+       style = null,
+       variant = null,
+       color = null,
+       weight = null,
+       italic = false,
+       fontSize = null,
+       scale = null,
+       decoration = null,
+       background = null;
 
   /// A hard line break, for the sentence that has to start on its own line.
   static const AppSpan lineBreak = AppSpan('\n');
@@ -527,17 +524,17 @@ class AppSpan {
   }
 
   Color? _variantColor(ThemeData theme) => switch (variant) {
-        null => null,
-        AppSpanVariant.primary => theme.colorScheme.primary,
-        AppSpanVariant.secondary => theme.colorScheme.secondary,
-        AppSpanVariant.tertiary => theme.colorScheme.tertiary,
-        AppSpanVariant.danger => theme.colorScheme.error,
-        AppSpanVariant.neutral => theme.colorScheme.onSurface,
-        AppSpanVariant.muted => theme.colorScheme.onSurfaceVariant,
-      };
+    null => null,
+    AppSpanVariant.primary => theme.colorScheme.primary,
+    AppSpanVariant.secondary => theme.colorScheme.secondary,
+    AppSpanVariant.tertiary => theme.colorScheme.tertiary,
+    AppSpanVariant.danger => theme.colorScheme.error,
+    AppSpanVariant.neutral => theme.colorScheme.onSurface,
+    AppSpanVariant.muted => theme.colorScheme.onSurfaceVariant,
+  };
 
   TextStyle _resolveStyle(TextStyle base, ThemeData theme) {
-    final baseSize = base.fontSize ?? AppConstants.fontSize14;
+    final baseSize = base.fontSize ?? AppDesign.fontSize14;
     final scaled = scale == null ? null : baseSize * scale!;
     return base
         .copyWith(
@@ -592,7 +589,7 @@ class AppSpan {
 
     final inlineIcon = icon;
     if (inlineIcon != null) {
-      final size = (resolved.fontSize ?? AppConstants.fontSize14) * _iconScale;
+      final size = (resolved.fontSize ?? AppDesign.fontSize14) * _iconScale;
       return WidgetSpan(
         alignment: PlaceholderAlignment.middle,
         child: _wrapGestures(
@@ -616,8 +613,7 @@ class AppSpan {
       style: resolved,
       semanticsLabel: semanticsLabel,
       recognizer: recognizer,
-      mouseCursor:
-          _isTappable ? SystemMouseCursors.click : MouseCursor.defer,
+      mouseCursor: _isTappable ? SystemMouseCursors.click : MouseCursor.defer,
     );
   }
 
@@ -690,9 +686,10 @@ class _AppRichTextState extends State<AppRichText> {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final base = widget.style ??
+    final base =
+        widget.style ??
         theme.textTheme.bodyMedium ??
-        const TextStyle(fontSize: AppConstants.fontSize14);
+        const TextStyle(fontSize: AppDesign.fontSize14);
 
     final children = <InlineSpan>[];
     var gestureIndex = 0;
@@ -701,10 +698,7 @@ class _AppRichTextState extends State<AppRichText> {
       final kind = span._gestureKind;
       if (kind != null) {
         final gesture = _gestureAt(gestureIndex++, kind)
-          ..bind(
-            span.onTap ?? span.onLongPress,
-            haptics: widget.haptics,
-          );
+          ..bind(span.onTap ?? span.onLongPress, haptics: widget.haptics);
         recognizer = gesture.recognizer;
       }
       children.add(
@@ -737,8 +731,8 @@ class _SpanGesture {
   _SpanGesture(this.kind) {
     recognizer = switch (kind) {
       _SpanGestureKind.tap => TapGestureRecognizer()..onTap = _handleTap,
-      _SpanGestureKind.longPress => LongPressGestureRecognizer()
-        ..onLongPress = _handleLongPress,
+      _SpanGestureKind.longPress =>
+        LongPressGestureRecognizer()..onLongPress = _handleLongPress,
     };
   }
 
@@ -775,7 +769,7 @@ class _SpanGesture {
   static String appHeading() => r'''
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// Visual weight of an [AppHeading] — how much of the screen the title claims.
@@ -812,7 +806,7 @@ class AppHeading extends StatelessWidget {
     this.uppercase,
     this.maxLines,
     this.divider = false,
-    this.padding = const EdgeInsets.symmetric(vertical: AppConstants.space8),
+    this.padding = const EdgeInsets.symmetric(vertical: AppDesign.space8),
   });
 
   final String title;
@@ -862,67 +856,67 @@ class AppHeading extends StatelessWidget {
   static const double _iconScale = 1.15;
 
   _HeadingSizeConfig _sizeConfig() => switch (size) {
-        AppHeadingSize.display => (
-            weight: FontWeight.w700,
-            letterSpacing: -0.5,
-            uppercase: false,
-          ),
-        AppHeadingSize.large => (
-            weight: FontWeight.w700,
-            letterSpacing: -0.25,
-            uppercase: false,
-          ),
-        AppHeadingSize.medium => (
-            weight: FontWeight.w600,
-            letterSpacing: 0,
-            uppercase: false,
-          ),
-        AppHeadingSize.small => (
-            weight: FontWeight.w600,
-            letterSpacing: 0,
-            uppercase: false,
-          ),
-        AppHeadingSize.label => (
-            weight: FontWeight.w600,
-            letterSpacing: _capsLetterSpacing,
-            uppercase: true,
-          ),
-      };
+    AppHeadingSize.display => (
+      weight: FontWeight.w700,
+      letterSpacing: -0.5,
+      uppercase: false,
+    ),
+    AppHeadingSize.large => (
+      weight: FontWeight.w700,
+      letterSpacing: -0.25,
+      uppercase: false,
+    ),
+    AppHeadingSize.medium => (
+      weight: FontWeight.w600,
+      letterSpacing: 0,
+      uppercase: false,
+    ),
+    AppHeadingSize.small => (
+      weight: FontWeight.w600,
+      letterSpacing: 0,
+      uppercase: false,
+    ),
+    AppHeadingSize.label => (
+      weight: FontWeight.w600,
+      letterSpacing: _capsLetterSpacing,
+      uppercase: true,
+    ),
+  };
 
   TextStyle? _baseStyle(TextTheme textTheme) => switch (size) {
-        AppHeadingSize.display => textTheme.headlineLarge,
-        AppHeadingSize.large => textTheme.headlineMedium,
-        AppHeadingSize.medium => textTheme.titleLarge,
-        AppHeadingSize.small => textTheme.titleMedium,
-        AppHeadingSize.label => textTheme.labelMedium,
-      };
+    AppHeadingSize.display => textTheme.headlineLarge,
+    AppHeadingSize.large => textTheme.headlineMedium,
+    AppHeadingSize.medium => textTheme.titleLarge,
+    AppHeadingSize.small => textTheme.titleMedium,
+    AppHeadingSize.label => textTheme.labelMedium,
+  };
 
   TextStyle? _subtitleStyle(TextTheme textTheme) => switch (size) {
-        AppHeadingSize.display || AppHeadingSize.large => textTheme.bodyLarge,
-        AppHeadingSize.medium || AppHeadingSize.small => textTheme.bodyMedium,
-        AppHeadingSize.label => textTheme.bodySmall,
-      };
+    AppHeadingSize.display || AppHeadingSize.large => textTheme.bodyLarge,
+    AppHeadingSize.medium || AppHeadingSize.small => textTheme.bodyMedium,
+    AppHeadingSize.label => textTheme.bodySmall,
+  };
 
   Color _variantColor(ThemeData theme) => switch (variant) {
-        AppHeadingVariant.primary => theme.colorScheme.primary,
-        AppHeadingVariant.secondary => theme.colorScheme.secondary,
-        AppHeadingVariant.tertiary => theme.colorScheme.tertiary,
-        AppHeadingVariant.danger => theme.colorScheme.error,
-        AppHeadingVariant.neutral => theme.colorScheme.onSurface,
-        AppHeadingVariant.muted => theme.colorScheme.onSurfaceVariant,
-      };
+    AppHeadingVariant.primary => theme.colorScheme.primary,
+    AppHeadingVariant.secondary => theme.colorScheme.secondary,
+    AppHeadingVariant.tertiary => theme.colorScheme.tertiary,
+    AppHeadingVariant.danger => theme.colorScheme.error,
+    AppHeadingVariant.neutral => theme.colorScheme.onSurface,
+    AppHeadingVariant.muted => theme.colorScheme.onSurfaceVariant,
+  };
 
   TextAlign get _textAlign => switch (align) {
-        AppHeadingAlign.start => TextAlign.start,
-        AppHeadingAlign.center => TextAlign.center,
-        AppHeadingAlign.end => TextAlign.end,
-      };
+    AppHeadingAlign.start => TextAlign.start,
+    AppHeadingAlign.center => TextAlign.center,
+    AppHeadingAlign.end => TextAlign.end,
+  };
 
   CrossAxisAlignment get _crossAlign => switch (align) {
-        AppHeadingAlign.start => CrossAxisAlignment.start,
-        AppHeadingAlign.center => CrossAxisAlignment.center,
-        AppHeadingAlign.end => CrossAxisAlignment.end,
-      };
+    AppHeadingAlign.start => CrossAxisAlignment.start,
+    AppHeadingAlign.center => CrossAxisAlignment.center,
+    AppHeadingAlign.end => CrossAxisAlignment.end,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -932,7 +926,7 @@ class AppHeading extends StatelessWidget {
     final caps = uppercase ?? config.uppercase;
 
     final baseStyle = _baseStyle(theme.textTheme) ?? const TextStyle();
-    final fontSize = baseStyle.fontSize ?? AppConstants.fontSize16;
+    final fontSize = baseStyle.fontSize ?? AppDesign.fontSize16;
     final titleStyle = baseStyle.copyWith(
       color: accent,
       fontWeight: weight ?? config.weight,
@@ -953,7 +947,7 @@ class AppHeading extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: fontSize * _iconScale, color: accent),
-          const SizedBox(width: AppConstants.space8),
+          const SizedBox(width: AppDesign.space8),
           Flexible(child: titleLine),
         ],
       );
@@ -965,14 +959,14 @@ class AppHeading extends StatelessWidget {
       children: [
         titleLine,
         if (subtitle != null) ...[
-          const SizedBox(height: AppConstants.space4),
+          const SizedBox(height: AppDesign.space4),
           Text(
             subtitle!,
             textAlign: _textAlign,
             style: (_subtitleStyle(theme.textTheme) ?? const TextStyle())
                 .copyWith(
-              color: subtitleColor ?? theme.colorScheme.onSurfaceVariant,
-            ),
+                  color: subtitleColor ?? theme.colorScheme.onSurfaceVariant,
+                ),
           ),
         ],
       ],
@@ -983,7 +977,7 @@ class AppHeading extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: content),
-          const SizedBox(width: AppConstants.space8),
+          const SizedBox(width: AppDesign.space8),
           trailing!,
         ],
       );
@@ -995,7 +989,7 @@ class AppHeading extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           content,
-          const SizedBox(height: AppConstants.space8),
+          const SizedBox(height: AppDesign.space8),
           Divider(
             height: 1,
             thickness: 1,

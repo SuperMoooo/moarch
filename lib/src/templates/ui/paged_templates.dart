@@ -22,7 +22,7 @@ class PagedTemplates {
   static String appPagedList() => r'''
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 
 /// A list that asks for its next page as the user nears the end.
 class AppPagedList<T> extends StatelessWidget {
@@ -311,7 +311,10 @@ class _AppPagedSliverState<T> extends State<AppPagedSliver<T>> {
 
     if (footer == null) return body;
     return SliverMainAxisGroup(
-      slivers: [body, SliverToBoxAdapter(child: footer)],
+      slivers: [
+        body,
+        SliverToBoxAdapter(child: footer),
+      ],
     );
   }
 }
@@ -370,7 +373,7 @@ class _LoadingMore extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Padding(
-      padding: AppConstants.padding16,
+      padding: AppDesign.padding16,
       child: Center(child: CircularProgressIndicator.adaptive()),
     );
   }
@@ -386,11 +389,11 @@ class _LoadMoreError extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: AppConstants.padding12,
+      padding: AppDesign.padding12,
       child: Wrap(
         alignment: WrapAlignment.center,
         crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: AppConstants.space8,
+        spacing: AppDesign.space8,
         children: [
           Text(
             message,
@@ -401,7 +404,7 @@ class _LoadMoreError extends StatelessWidget {
           ),
           TextButton.icon(
             onPressed: onRetry,
-            icon: const Icon(Icons.refresh, size: AppConstants.iconSmall),
+            icon: const Icon(Icons.refresh, size: AppDesign.iconSmall),
             label: const Text('Try again'),
           ),
         ],

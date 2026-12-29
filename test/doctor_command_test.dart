@@ -3,7 +3,10 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 import 'package:mason_logger/mason_logger.dart';
 import 'package:moarch/src/commands/doctor_command.dart';
+import 'package:moarch/src/templates/config/injector_templates.dart';
 import 'package:moarch/src/templates/misc/dev_templates.dart';
+import 'package:moarch/src/templates/misc/skills_templates.dart';
+import 'package:moarch/src/utils/state_management.dart';
 import 'package:moarch/src/utils/widget_catalog.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -29,19 +32,20 @@ void main() {
     await Directory(
       p.join(root, '.fvm', 'flutter_sdk'),
     ).create(recursive: true);
-    // The locator is part of a healthy project in both stacks now: it is
-    // where the data layer is wired, whichever one holds the state.
-    await File(p.join(libPath, 'config', 'di', 'injector.dart'))
-        .create(recursive: true)
-        .then(
-          (file) => file.writeAsString('''
-final getIt = GetIt.instance;
-
-Future<void> setupInjector() async {
-  // moarch:registrations
-}
-'''),
-        );
+    // The locator is part of a healthy project in both stacks: it is where
+    // the data layer is wired, whichever one holds the state.
+    for (final MapEntry(key: name, value: source) in {
+      'injector.dart': InjectorTemplates.injector(
+        stateManagement: StateManagement.riverpod,
+      ),
+      'external_module.dart': InjectorTemplates.externalModule(),
+      'core_module.dart': InjectorTemplates.coreModule(),
+      'data_module.dart': InjectorTemplates.dataModule(),
+    }.entries) {
+      final file = File(p.join(libPath, 'config', 'di', name));
+      await file.create(recursive: true);
+      await file.writeAsString(source);
+    }
     await File(p.join(root, 'pubspec.yaml')).writeAsString('''
 name: demo
 
@@ -57,6 +61,17 @@ dependencies:
     final path = spec.pathIn(libPath);
     await Directory(p.dirname(path)).create(recursive: true);
     await File(path).writeAsString(spec.template());
+  }
+
+  File skillFile(AgentSkill skill) =>
+      File(p.joinAll([root, ...p.posix.split(skill.agentsPath)]));
+
+  /// A project with the agent skills of an earlier release: the first one, and
+  /// none of those added since.
+  Future<void> writeFirstSkillOnly() async {
+    final file = skillFile(SkillsTemplates.all.first);
+    await file.create(recursive: true);
+    await file.writeAsString('---\nname: first\n---\n');
   }
 
   Future<int?> runDoctor(List<String> args) =>
@@ -133,15 +148,16 @@ dependencies:
   });
 
   test('--fix applies a note that carries a fix', () async {
-    // The fixture has no AGENTS.md and no manifest: an info finding whose fix
-    // generates the agent guide. A note does not fail the run, but --fix
-    // applies it.
+    // Skills added since the project was scaffolded are an info finding whose
+    // fix generates them. A note does not fail the run, but --fix applies it.
     await scaffoldHealthyProject();
+    await writeFirstSkillOnly();
+    final newSkill = skillFile(SkillsTemplates.all[1]);
     expect(await runDoctor([]), 0);
-    expect(File(p.join(root, 'AGENTS.md')).existsSync(), isFalse);
+    expect(newSkill.existsSync(), isFalse);
 
     expect(await runDoctor(['--fix']), 0);
-    expect(File(p.join(root, 'AGENTS.md')).existsSync(), isTrue);
+    expect(newSkill.existsSync(), isTrue);
     expect(
       File(
         p.join(root, '.agents', 'skills', 'moarch-review', 'SKILL.md'),
@@ -152,12 +168,13 @@ dependencies:
 
   test('--fix applies the notes beside an issue it cannot fix', () async {
     await scaffoldHealthyProject();
+    await writeFirstSkillOnly();
     final envDir = p.join(libPath, 'config', 'env');
     await Directory(envDir).create(recursive: true);
     await File(p.join(envDir, 'app_env.dart')).writeAsString('// envied');
 
     expect(await runDoctor(['--fix']), 1);
-    expect(File(p.join(root, 'AGENTS.md')).existsSync(), isTrue);
+    expect(skillFile(SkillsTemplates.all[1]).existsSync(), isTrue);
   });
 
   test('--fix records what it generated in the manifest', () async {

@@ -13,6 +13,15 @@ here: every file the CLI generates is a **Dart string** in `lib/src/templates/`.
 Editing a template changes what other people's projects get, so treat template
 text as production code.
 
+**Android and iOS are the only targets.** A new template, option, package or
+check is designed, tested and documented for those two. Do not add code, docs
+or setup for web, macOS, Windows or Linux apps, and do not turn a package or
+an API down because it lacks them. What already handles them (`package-name`
+renaming the macOS and Linux ids, `kIsWeb` in the notifications service) stays
+until it gets in the way; a bug that only shows there is not worth a fix. The
+CLI itself still has to run on Windows, macOS and Linux, where developers use
+it.
+
 The templates encode one team's conventions on purpose. The intended path for
 someone whose conventions differ is to clone and edit the templates, not to add
 a flag for every taste (`README.md` → "Make it your own").
@@ -143,8 +152,6 @@ Two lists decide what exists:
   `lib/shared/` it lands in: `widgets` for the kit, `views` for the one entry
   that is a whole route (the design-system preview). Never join
   `shared/widgets` by hand — go through `spec.pathIn(libPath)` / `spec.libFile`.
-  A spec that has moved carries `movedFrom`, and `update` reads it to relocate
-  a project's file rather than leave a second copy behind.
 
 `moarch update <name|group|all>`, `--list`, and `doctor` are all driven from
 these. **A new generated file is a template function plus a catalog entry** —
@@ -153,6 +160,20 @@ miss the entry and `update` can never refresh it. Slugs share one namespace:
 group slug, or `all`. A new widget must also be rendered by the generated
 design-system preview screen or listed with a reason in `_notPreviewed` in
 `test/widget_catalog_test.dart`.
+
+### A refused name or project costs nothing
+
+Commands check before the first write. `MoarchRunner` refuses `create`,
+`update` and `api` outside a project (no `pubspec.yaml` and no `.moarch.yaml`)
+and turns the errors a command lets through (an undecodable file, invalid
+YAML, a missing program, a question with no terminal) into one sentence
+through `MoarchRunner.explain`. Names go through `StringUtils` for what Dart,
+Flutter and the platforms take, then through `ProjectDeclarations`
+(`utils/project_declarations.dart`), which reads the classes and enums the
+project declares: `create feature`, `bloc` and `scope` refuse a name that
+would declare one twice, and say which file has it. A generator that declares
+a new class adds its suffix to that check. A command that prompts takes the
+`hasTerminal` gate `UpdateCommand` has.
 
 ### Options are detected, never remembered
 
@@ -173,9 +194,22 @@ untouched files refresh silently, **edited files are never overwritten** without
 `lib/src/utils/text_diff.dart` renders `update --diff`. Hashes normalize line
 endings so a CRLF checkout isn't misread as an edit. The manifest carries two
 versions: `version` is restamped by whoever saves it, `generated_with` is the
-one `init` wrote and never changes — `doctor` gates its "a project from before
-X" offers on the second, so a `create` or `update` cannot make an old project
-look new.
+one `init` wrote and never changes — the support window reads the second, so
+a `create` or `update` cannot make an old project look new.
+
+### Each major version starts afresh
+
+`supportedSince` (`lib/src/version.dart`) is the oldest version whose projects
+moarch still looks after, and it is always the first release of the running
+major — [ADR 0003](docs/adr/0003-each-major-starts-afresh.md). For an older
+project (`SupportWindow`, `utils/support_window.dart`) `doctor` runs only its
+general checks and offers nothing new, and `create`, `update` and `api` refuse
+before writing (`MoarchRunner`). So no template, detector or check carries
+code for a layout an earlier major wrote. A major bump moves `supportedSince`
+and deletes whatever only served the major before it. Within a major, a file
+an existing project should get is a `doctor` offer under "New features" in
+`project_inspector.dart`, like the new skills and guides, gated on the manifest
+having no record of it.
 
 ### Writing and patching
 
@@ -190,9 +224,7 @@ Files moarch does not own are patched, not rewritten, by one util per format:
 since Flutter 3.44 plugins arrive through Swift Package Manager and a new
 project has no `ios/Podfile`, and writing one would switch it back to
 CocoaPods, so `podfile_utils` only narrows a Podfile that is already there.
-`swift_utils` anchors on the UIScene-era `AppDelegate` (3.41+), and `doctor`
-moves a project that `init` patched before UIScene — which the Flutter CLI's
-own migration refuses, since it only touches a byte-for-byte stock file.
+`swift_utils` adds the notification delegate to `AppDelegate`.
 `gradle_utils` floors `compileSdk` at what permission_handler and
 flutter_local_notifications compile against. Generated files that get
 patched later carry an anchor comment — `injector_utils.dart` inserts get_it
@@ -208,10 +240,10 @@ What a service needs declared in `AndroidManifest.xml` / `Info.plist`
 `doctor --fix` per service found on disk. A new service that needs a
 declaration gets a `PlatformRequirement` there, not a patch in `init`.
 
-Every endpoint lives in `ApiConstants`. A template that names one an older
-project may not declare goes in `CoreTemplates.endpointLiterals`, and its
-refresh is passed through `inlineMissingEndpoints` — the `ApiConstants`
-counterpart of `inlineMissingTokens`.
+Every endpoint lives in `ApiConstants`. A template that names one the
+project's constants may not declare (a gate added after `init`) goes in
+`CoreTemplates.endpointLiterals`, and its refresh is passed through
+`inlineMissingEndpoints`.
 
 ### The locator is one file per layer
 
@@ -219,20 +251,14 @@ counterpart of `inlineMissingTokens`.
 `setupInjector()` calling one registrar per layer, and the registrations live
 in `external_module.dart`, `core_module.dart`, `data_module.dart`,
 `feature_module.dart` (a feature's long-lived services, plus the
-`openScope`/`closeScope` helpers — since 9.0.0, and called only when present:
+`openScope`/`closeScope` helpers; called only when present:
 `ScaffoldContext.hasFeatureModule`) and — bloc only — `presentation_module.dart`. So `injector.dart` does not grow with the
 app, and Riverpod's lack of a presentation module is the layout stating the
 rule: notifiers are the one thing get_it does not hold.
 
 `create feature` writes each half of a feature into its own module, so
 `InjectorUtils.registrationsFor` returns an `InjectorRegistrations` split into
-`data`/`holders` rather than one string. Projects scaffolded before the split
-still have everything in `injector.dart`; which layout a project has is
-**detected** (`InjectorUtils.isSplit`, `ScaffoldContext.hasSplitDi`), and both
-are supported — `InjectorTemplates.singleFileInjector` exists so
-`moarch update injector` refreshes an old project as what it is instead of
-handing it a root that calls modules it does not have. Do not delete it
-without a migration.
+`data`/`holders` rather than one string.
 
 ### `l10n extract` rewrites screens, so it reads them first
 
@@ -246,14 +272,33 @@ accessor, no braces — and the `const` on every enclosing expression goes with
 it. Anything else is reported. It never touches `lib/shared/widgets/`, which
 `update` owns.
 
-### Corners are one token
+### The design system has three layers
 
-`AppConstants.corners` scales every radius token, so the kit must keep
-reading radii through `AppConstants` — never `BorderRadius.circular(n)` —
-or that widget stops following it. A widget that is a circle by default
-(the icon button) reads `AppConstants.squareCorners`; a project whose
-constants predate it gets `false` inlined (`CoreTemplates.cornerTokenLiterals`).
-A new shape enum starts with `square`.
+- **`AppDesign`** (`core/constants/app_design.dart`) holds raw values: palette,
+  spacing, radii, opacities, type, motion.
+- **The theme** (`config/theme/`) turns them into what Material draws, plus two
+  `ThemeExtension`s for what `ColorScheme` has no slot for: `AppStatusColors`
+  and `AppShadows` (`context.statusColors`, `context.shadows`).
+- **A widget's options** are the shared `AppVariant`, `AppShape` and `AppSize`
+  in `shared/widgets/app_variants.dart`, and `AppAccent` colors a variant. A
+  widget declares its own enum only for a value the shared one lacks (an icon
+  button's `circle`, a text button's `neutral`), starting with `square` for a
+  shape. `AppInputConfig` is how inputs behave and nothing else reads it. Do
+  not add a config class per widget.
+
+The two fonts are files, not templates: `templates/assets/` holds each `.ttf`
+in base64 (a globally activated CLI cannot read its own package's files), and
+`BundledFont` names the family, the asset path and the license. `init` writes
+them through `FileUtils.writeBytes` and declares them with
+`PubspecUtils.ensureFonts`. A family's name is also in `AppDesign`, and
+`test/bundled_fonts_test.dart` fails when the two differ.
+
+`AppDesign.corners` scales every radius token, so the kit must keep reading
+radii through `AppDesign` or `AppShape.radius()` — never
+`BorderRadius.circular(n)` — or that widget stops following it. A widget that
+is a circle by default (the icon button) reads `AppDesign.squareCorners`. A
+widget that draws corners takes a `shape`; `test/widget_catalog_test.dart`
+lists them.
 
 ### Feature tables are read from the model
 
@@ -336,9 +381,8 @@ alone). Enforce a rule through `.claude/settings.json` or state it in
 All of it is in the catalog's `ai` group (`moarch update ai`). AGENTS.md
 lists the skills only when `ScaffoldContext.hasAgentSkills` finds them on disk
 — it looks for the first entry of `SkillsTemplates.all`, so a new skill goes
-after it — and `doctor` offers them to projects from before 9.1.0. A skill
-added later reaches a project that already has the others the same way:
-`doctor` offers every skill the manifest has no record of, so one a project
+after it — and a skill added later reaches a project that already has the others
+through `doctor`, which offers every skill the manifest has no record of, so one a project
 generated and deleted stays deleted. **When a template
 changes a convention an agent follows** (a path, a command, a state pattern),
 update `agents_templates.dart` and `skills_templates.dart` in the same change.
@@ -397,6 +441,7 @@ lib/core/{constants,database,errors,network,security,services,sync,utils}
 lib/features/<feature>/{data/{datasources,models,repositories,tables},
                         presentation/{notifiers|blocs,states,views,pages}}
 lib/shared/{widgets,views}/      README.md   docs/*.md   .moarch.yaml   .fvmrc
+assets/{brand/launcher,fonts,icons,images}/
 AGENTS.md   CLAUDE.md   .agents/skills/   .claude/{skills,settings.json}   .gemini/   .mcp.json
 ```
 
@@ -404,11 +449,7 @@ There is no domain layer: a feature is `data/` and `presentation/`. Its one
 data type is the freezed model in `data/models/`, which the repository, the
 state and the screens all use directly, and the repository is one concrete
 class, `data/repositories/<x>_repository.dart` — no interface, no `_impl`.
-(From 8.0.0 to 10.0.0 the models lived in `domain/models/` and each repository
-was a `domain/` interface plus a `data/` `_impl`; the auth model specs and
-`auth-repository` carry `movedFrom` so `update` relocates them, and the
-commands that read a project's models or repositories — `create
-empty-factories`, `create tests`, `doctor` — still look in `domain/`.) Do not
+Do not
 reintroduce a `domain/` folder, repository interfaces, entities or
 `toEntity`/`fromEntity` mapping.
 

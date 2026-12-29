@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
@@ -13,8 +14,9 @@ Map<String, String> _snapshot(String root) => {
   for (final file in Directory(
     root,
   ).listSync(recursive: true).whereType<File>())
-    p.relative(file.path, from: root).replaceAll(r'\', '/'): file
-        .readAsStringSync(),
+    p.relative(file.path, from: root).replaceAll(r'\', '/'): base64.encode(
+      file.readAsBytesSync(),
+    ),
 };
 
 /// Makes [path] read-only, or writable again, the way the platform does it:

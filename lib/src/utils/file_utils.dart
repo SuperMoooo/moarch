@@ -192,6 +192,22 @@ class FileUtils {
     return true;
   }
 
+  /// Writes [bytes] to [filePath] unless a file is already there, tracked for
+  /// [rollback] like [writeFile]. Not recorded in the manifest, which hashes
+  /// text.
+  static Future<bool> writeBytes(String filePath, List<int> bytes) async {
+    final file = File(filePath);
+    if (file.existsSync()) return false;
+    if (_dryRun) {
+      _plannedWrites.add(filePath);
+      return true;
+    }
+    await createDir(p.dirname(filePath));
+    await file.writeAsBytes(bytes);
+    _createdFiles.add(filePath);
+    return true;
+  }
+
   /// Notes [content] as what moarch wrote to [filePath], when the session was
   /// given a manifest to record into.
   static void _record(String filePath, String content) {

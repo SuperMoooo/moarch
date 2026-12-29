@@ -12,7 +12,8 @@ class ModalsTemplates {
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/router/app_router.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
+import '../app_variants.dart';
 
 abstract class IAppBottomModals {
   Future<T?> showAppBottomModal<T>({
@@ -22,6 +23,7 @@ abstract class IAppBottomModals {
     bool isScrollControlled = true,
     bool useSafeArea = true,
     double barrierOpacity = 0.5,
+    AppShape shape = AppShape.rounded,
   });
 }
 
@@ -34,6 +36,7 @@ class AppBottomModals implements IAppBottomModals {
     bool isScrollControlled = true,
     bool useSafeArea = true,
     double barrierOpacity = 0.5,
+    AppShape shape = AppShape.rounded,
   }) async {
     final context = rootNavigatorKey.currentContext;
     if (context == null) return null;
@@ -47,10 +50,11 @@ class AppBottomModals implements IAppBottomModals {
       enableDrag: enableDrag,
       isDismissible: isDismissible,
       builder: (_) {
+        if (shape == AppShape.square) return child;
         return ClipRRect(
           borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(AppConstants.radius24),
-            topRight: Radius.circular(AppConstants.radius24),
+            topLeft: Radius.circular(AppDesign.radius24),
+            topRight: Radius.circular(AppDesign.radius24),
           ),
           child: child,
         );
@@ -68,7 +72,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import 'app_bottom_sheet_scaffold.dart';
 
 /// Which shape [AppActionSheet] takes.
@@ -92,8 +96,8 @@ class AppSheetAction<T> {
     this.icon,
     this.enabled = true,
     this.onTap,
-  })  : isDestructive = true,
-        color = null;
+  }) : isDestructive = true,
+       color = null;
 
   final String label;
 
@@ -125,6 +129,7 @@ class AppActionSheet<T> extends StatelessWidget {
     this.cancelLabel = 'Cancel',
     this.showCancel = true,
     this.style = AppActionSheetStyle.adaptive,
+    this.shape = AppShape.rounded,
   });
 
   final List<AppSheetAction<T>> actions;
@@ -136,8 +141,8 @@ class AppActionSheet<T> extends StatelessWidget {
   final bool showCancel;
 
   final AppActionSheetStyle style;
+  final AppShape shape;
 
-  static const double _disabledOpacity = 0.38;
   static const double _cupertinoRowHeight = 56;
 
   /// Opens the sheet and resolves to the picked row's [AppSheetAction.value] —
@@ -150,6 +155,7 @@ class AppActionSheet<T> extends StatelessWidget {
     String cancelLabel = 'Cancel',
     bool showCancel = true,
     AppActionSheetStyle style = AppActionSheetStyle.adaptive,
+    AppShape shape = AppShape.rounded,
     bool isDismissible = true,
   }) async {
     HapticFeedback.selectionClick();
@@ -168,6 +174,7 @@ class AppActionSheet<T> extends StatelessWidget {
         cancelLabel: cancelLabel,
         showCancel: showCancel,
         style: style,
+        shape: shape,
       ),
     );
 
@@ -179,7 +186,7 @@ class AppActionSheet<T> extends StatelessWidget {
   Color _colorFor(BuildContext context, AppSheetAction<T> action) {
     final colorScheme = Theme.of(context).colorScheme;
     if (!action.enabled) {
-      return colorScheme.onSurface.withValues(alpha: _disabledOpacity);
+      return colorScheme.onSurface.withValues(alpha: AppDesign.disabledOpacity);
     }
     if (action.isDestructive) return colorScheme.error;
     return action.color ?? colorScheme.onSurface;
@@ -206,8 +213,9 @@ class AppActionSheet<T> extends StatelessWidget {
 
     return AppBottomSheetScaffold(
       title: title,
+      shape: shape,
       // The rows carry their own inset, so their ripple reaches the sheet's edges.
-      padding: const EdgeInsets.only(bottom: AppConstants.space8),
+      padding: const EdgeInsets.only(bottom: AppDesign.space8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -215,10 +223,10 @@ class AppActionSheet<T> extends StatelessWidget {
           if (note != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                AppConstants.space24,
+                AppDesign.space24,
                 0,
-                AppConstants.space24,
-                AppConstants.space8,
+                AppDesign.space24,
+                AppDesign.space8,
               ),
               child: Text(
                 note,
@@ -256,14 +264,14 @@ class AppActionSheet<T> extends StatelessWidget {
         onTap: action.enabled ? () => _pick(context, action) : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppConstants.space24,
-            vertical: AppConstants.space16,
+            horizontal: AppDesign.space24,
+            vertical: AppDesign.space16,
           ),
           child: Row(
             children: [
               if (icon != null) ...[
-                Icon(icon, size: AppConstants.iconMedium, color: color),
-                const SizedBox(width: AppConstants.space16),
+                Icon(icon, size: AppDesign.iconMedium, color: color),
+                const SizedBox(width: AppDesign.space16),
               ],
               Expanded(
                 child: Text(
@@ -286,7 +294,7 @@ class AppActionSheet<T> extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.all(AppConstants.space8),
+        padding: const EdgeInsets.all(AppDesign.space8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -327,7 +335,7 @@ class AppActionSheet<T> extends StatelessWidget {
               ),
             ),
             if (showCancel) ...[
-              const SizedBox(height: AppConstants.space8),
+              const SizedBox(height: AppDesign.space8),
               _card(
                 context,
                 child: _cupertinoRow(
@@ -347,7 +355,9 @@ class AppActionSheet<T> extends StatelessWidget {
 
   Widget _card(BuildContext context, {required Widget child}) {
     return ClipRRect(
-      borderRadius: AppConstants.borderRadius16,
+      borderRadius: shape == AppShape.square
+          ? BorderRadius.zero
+          : AppDesign.borderRadius16,
       child: ColoredBox(
         color: Theme.of(context).colorScheme.surface,
         child: child,
@@ -361,7 +371,7 @@ class AppActionSheet<T> extends StatelessWidget {
     final note = message;
 
     return Padding(
-      padding: const EdgeInsets.all(AppConstants.space16),
+      padding: const EdgeInsets.all(AppDesign.space16),
       child: Column(
         children: [
           if (heading != null)
@@ -373,7 +383,7 @@ class AppActionSheet<T> extends StatelessWidget {
               ),
             ),
           if (heading != null && note != null)
-            const SizedBox(height: AppConstants.space4),
+            const SizedBox(height: AppDesign.space4),
           if (note != null)
             Text(
               note,
@@ -404,12 +414,12 @@ class AppActionSheet<T> extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: _cupertinoRowHeight),
           padding: const EdgeInsets.symmetric(
-            horizontal: AppConstants.space16,
-            vertical: AppConstants.space12,
+            horizontal: AppDesign.space16,
+            vertical: AppDesign.space12,
           ),
           child: Row(
             children: [
-              if (icon != null) const SizedBox(width: AppConstants.iconMedium),
+              if (icon != null) const SizedBox(width: AppDesign.iconMedium),
               Expanded(
                 child: Text(
                   label,
@@ -421,7 +431,7 @@ class AppActionSheet<T> extends StatelessWidget {
                 ),
               ),
               if (icon != null)
-                Icon(icon, size: AppConstants.iconMedium, color: color),
+                Icon(icon, size: AppDesign.iconMedium, color: color),
             ],
           ),
         ),

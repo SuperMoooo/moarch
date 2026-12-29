@@ -34,7 +34,7 @@ void main() {
       File(p.joinAll([root, ...relative.split('/')]));
 
   setUp(() {
-    tempDir = Directory.systemTemp.createTempSync('edith_spec_read_only');
+    tempDir = Directory.systemTemp.createTempSync('moarch_spec_read_only');
     root = tempDir.path;
     logger = _RecordingLogger();
     projectFile('pubspec.yaml')

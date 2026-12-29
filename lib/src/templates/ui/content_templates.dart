@@ -6,8 +6,8 @@ class ContentTemplates {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../inputs/app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../app_variants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// Where one [AppTimelineEntry] stands in the sequence — which is what its node
@@ -49,16 +49,20 @@ class AppTimeline extends StatelessWidget {
     required this.entries,
     this.variant,
     this.nodeSize = 16,
+    this.shape = AppShape.pill,
     this.padding,
   });
 
   final List<AppTimelineEntry> entries;
 
-  /// Null follows [AppInputConfig.defaults].
-  final AppInputVariant? variant;
+  /// Null uses the primary color.
+  final AppVariant? variant;
 
   /// Diameter of a node.
   final double nodeSize;
+
+  /// Corners of a node.
+  final AppShape shape;
 
   final EdgeInsetsGeometry? padding;
 
@@ -66,13 +70,15 @@ class AppTimeline extends StatelessWidget {
   static Widget entryBuilder(
     AppTimelineEntry entry, {
     required bool isLast,
-    AppInputVariant? variant,
+    AppVariant? variant,
     double nodeSize = 16,
+    AppShape shape = AppShape.pill,
   }) => _TimelineRow(
     entry: entry,
     isLast: isLast,
     variant: variant,
     nodeSize: nodeSize,
+    shape: shape,
   );
 
   @override
@@ -86,6 +92,7 @@ class AppTimeline extends StatelessWidget {
             isLast: i == entries.length - 1,
             variant: variant,
             nodeSize: nodeSize,
+            shape: shape,
           ),
       ],
     );
@@ -99,20 +106,22 @@ class _TimelineRow extends StatelessWidget {
     required this.entry,
     required this.isLast,
     required this.nodeSize,
+    required this.shape,
     this.variant,
   });
 
   final AppTimelineEntry entry;
   final bool isLast;
   final double nodeSize;
-  final AppInputVariant? variant;
+  final AppShape shape;
+  final AppVariant? variant;
 
   Color _colorOf(BuildContext context) {
-    final accent = AppInputStyle.accentOf(context, variant);
+    final accent = AppAccent.of(context, variant);
     return switch (entry.status) {
       AppTimelineStatus.failed => context.colorScheme.error,
       AppTimelineStatus.pending => accent.withValues(
-        alpha: AppInputStyle.config.idleBorderOpacity,
+        alpha: AppDesign.borderOpacity,
       ),
       _ => accent,
     };
@@ -138,7 +147,7 @@ class _TimelineRow extends StatelessWidget {
                     child: Container(
                       width: nodeSize / 8,
                       margin: const EdgeInsets.symmetric(
-                        vertical: AppConstants.space4,
+                        vertical: AppDesign.space4,
                       ),
                       color: color.withValues(alpha: 0.4),
                     ),
@@ -149,8 +158,8 @@ class _TimelineRow extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: EdgeInsets.only(
-                left: AppConstants.space4,
-                bottom: isLast ? 0 : AppConstants.space16,
+                left: AppDesign.space4,
+                bottom: isLast ? 0 : AppDesign.space16,
               ),
               child: entry.onTap == null
                   ? content
@@ -162,7 +171,7 @@ class _TimelineRow extends StatelessWidget {
                           HapticFeedback.selectionClick();
                           entry.onTap!();
                         },
-                        borderRadius: AppConstants.borderRadius8,
+                        borderRadius: AppDesign.borderRadius8,
                         child: content,
                       ),
                     ),
@@ -179,11 +188,11 @@ class _TimelineRow extends StatelessWidget {
     final icon = entry.icon;
 
     return Container(
-      margin: const EdgeInsets.only(top: AppConstants.space4),
+      margin: const EdgeInsets.only(top: AppDesign.space4),
       width: nodeSize,
       height: nodeSize,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
+        borderRadius: shape.radius(rounded: AppDesign.borderRadius4),
         color: hollow ? Colors.transparent : color,
         border: Border.all(
           color: color,
@@ -237,7 +246,7 @@ class _TimelineRow extends StatelessWidget {
                 ),
               if (timestamp != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: AppConstants.space4),
+                  padding: const EdgeInsets.only(top: AppDesign.space4),
                   child: Text(
                     timestamp,
                     style: context.textTheme.bodySmall?.copyWith(
@@ -262,8 +271,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../inputs/app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../app_variants.dart';
+import '../../../core/constants/app_design.dart';
 
 /// A swipeable row of pages with dots underneath — a product gallery, an
 /// onboarding sequence, a set of promo cards.
@@ -280,6 +289,7 @@ class AppCarousel extends StatefulWidget {
     this.onPageChanged,
     this.initialPage = 0,
     this.padEnds = true,
+    this.shape,
     this.variant,
   });
 
@@ -311,8 +321,11 @@ class AppCarousel extends StatefulWidget {
   /// still be centered.
   final bool padEnds;
 
-  /// Null follows [AppInputConfig.defaults].
-  final AppInputVariant? variant;
+  /// Clips each page; null leaves the pages as they are.
+  final AppShape? shape;
+
+  /// Null uses the primary color.
+  final AppVariant? variant;
 
   @override
   State<AppCarousel> createState() => _AppCarouselState();
@@ -369,14 +382,14 @@ class _AppCarouselState extends State<AppCarousel> {
     if (next >= widget.children.length) {
       _controller.animateToPage(
         0,
-        duration: AppConstants.duration500,
-        curve: AppConstants.curveStandard,
+        duration: AppDesign.duration500,
+        curve: AppDesign.curveStandard,
       );
       return;
     }
     _controller.nextPage(
-      duration: AppConstants.duration300,
-      curve: AppConstants.curveStandard,
+      duration: AppDesign.duration300,
+      curve: AppDesign.curveStandard,
     );
   }
 
@@ -401,6 +414,7 @@ class _AppCarouselState extends State<AppCarousel> {
 
   @override
   Widget build(BuildContext context) {
+    final shape = widget.shape;
     final pages = NotificationListener<ScrollStartNotification>(
       onNotification: (notification) {
         if (notification.dragDetails != null) _onUserScroll();
@@ -410,7 +424,17 @@ class _AppCarouselState extends State<AppCarousel> {
         controller: _controller,
         onPageChanged: _onPageChanged,
         padEnds: widget.padEnds,
-        children: widget.children,
+        children: [
+          for (final child in widget.children)
+            shape == null
+                ? child
+                : ClipRRect(
+                    borderRadius: shape.radius(
+                      rounded: AppDesign.borderRadius16,
+                    ),
+                    child: child,
+                  ),
+        ],
       ),
     );
 
@@ -431,7 +455,7 @@ class _AppCarouselState extends State<AppCarousel> {
         mainAxisSize: MainAxisSize.min,
         children: [
           sized,
-          const SizedBox(height: AppConstants.space8),
+          const SizedBox(height: AppDesign.space8),
           dots,
         ],
       );
@@ -441,7 +465,7 @@ class _AppCarouselState extends State<AppCarousel> {
       alignment: Alignment.bottomCenter,
       children: [
         sized,
-        Padding(padding: AppConstants.padding12, child: dots),
+        Padding(padding: AppDesign.padding12, child: dots),
       ],
     );
   }
@@ -459,28 +483,26 @@ class AppCarouselDots extends StatelessWidget {
 
   final int count;
   final int index;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppInputStyle.accentOf(context, variant);
+    final accent = AppAccent.of(context, variant);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
-      spacing: AppConstants.space4,
+      spacing: AppDesign.space4,
       children: [
         for (var i = 0; i < count; i++)
           AnimatedContainer(
-            duration: AppConstants.duration200,
-            height: AppConstants.space8,
-            width: i == index ? AppConstants.space24 : AppConstants.space8,
+            duration: AppDesign.duration200,
+            height: AppDesign.space8,
+            width: i == index ? AppDesign.space24 : AppDesign.space8,
             decoration: BoxDecoration(
               color: i == index
                   ? accent
-                  : accent.withValues(
-                      alpha: AppInputStyle.config.idleBorderOpacity,
-                    ),
-              borderRadius: AppConstants.borderRadiusFull,
+                  : accent.withValues(alpha: AppDesign.borderOpacity),
+              borderRadius: AppDesign.borderRadiusFull,
             ),
           ),
       ],

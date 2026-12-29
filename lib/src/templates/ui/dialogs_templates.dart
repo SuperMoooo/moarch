@@ -12,14 +12,14 @@ class DialogsTemplates {
 import 'package:material_ui/material_ui.dart';
 
 import '../../../config/router/app_router.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 
 abstract class IAppDialogs {
   Future<T?> showAppDialog<T>({
     required Widget child,
     bool dismissible = true,
     bool useRootNavigator = true,
-    Duration duration = AppConstants.duration300,
+    Duration duration = AppDesign.duration300,
     Color? barrierColor,
   });
 }
@@ -30,7 +30,7 @@ class AppDialogs implements IAppDialogs {
     required Widget child,
     bool dismissible = true,
     bool useRootNavigator = true,
-    Duration duration = AppConstants.duration300,
+    Duration duration = AppDesign.duration300,
     Color? barrierColor,
   }) async {
     final context = rootNavigatorKey.currentContext;
@@ -70,7 +70,7 @@ class AppDialogs implements IAppDialogs {
   static String confirmDialog() => r'''
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../buttons/app_button.dart';
 import '../icons/app_leading_icon.dart';
 import 'app_dialogs.dart';
@@ -82,7 +82,8 @@ class AppConfirmDialog extends StatelessWidget {
     required this.title,
     this.message,
     this.icon,
-    this.variant = AppButtonVariant.primary,
+    this.variant = AppVariant.primary,
+    this.shape = AppShape.rounded,
     this.confirmLabel = 'Confirm',
     this.cancelLabel = 'Cancel',
   });
@@ -92,8 +93,11 @@ class AppConfirmDialog extends StatelessWidget {
   final IconData? icon;
 
   /// Colors both the leading icon and the confirm button — pass
-  /// [AppButtonVariant.danger] for a destructive action.
-  final AppButtonVariant variant;
+  /// [AppVariant.danger] for a destructive action.
+  final AppVariant variant;
+
+  /// Corners of the dialog and its buttons.
+  final AppShape shape;
   final String confirmLabel;
   final String cancelLabel;
 
@@ -104,7 +108,8 @@ class AppConfirmDialog extends StatelessWidget {
     required String title,
     String? message,
     IconData? icon,
-    AppButtonVariant variant = AppButtonVariant.primary,
+    AppVariant variant = AppVariant.primary,
+    AppShape shape = AppShape.rounded,
     String confirmLabel = 'Confirm',
     String cancelLabel = 'Cancel',
   }) async {
@@ -114,6 +119,7 @@ class AppConfirmDialog extends StatelessWidget {
         message: message,
         icon: icon,
         variant: variant,
+        shape: shape,
         confirmLabel: confirmLabel,
         cancelLabel: cancelLabel,
       ),
@@ -121,28 +127,24 @@ class AppConfirmDialog extends StatelessWidget {
     return confirmed ?? false;
   }
 
-  static AppLeadingIconVariant _leadingVariantOf(AppButtonVariant variant) =>
-      switch (variant) {
-        AppButtonVariant.primary => AppLeadingIconVariant.primary,
-        AppButtonVariant.secondary => AppLeadingIconVariant.secondary,
-        AppButtonVariant.tertiary => AppLeadingIconVariant.tertiary,
-        AppButtonVariant.danger => AppLeadingIconVariant.danger,
-      };
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: AppConstants.borderRadius16),
+      shape: RoundedRectangleBorder(
+        borderRadius: shape == AppShape.square
+            ? BorderRadius.zero
+            : AppDesign.borderRadius16,
+      ),
       child: Padding(
-        padding: AppConstants.padding24,
+        padding: AppDesign.padding24,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              AppLeadingIcon(icon: icon!, variant: _leadingVariantOf(variant)),
-              const SizedBox(height: AppConstants.space16),
+              AppLeadingIcon(icon: icon!, variant: variant),
+              const SizedBox(height: AppDesign.space16),
             ],
             Text(
               title,
@@ -150,7 +152,7 @@ class AppConfirmDialog extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             if (message != null) ...[
-              const SizedBox(height: AppConstants.space8),
+              const SizedBox(height: AppDesign.space8),
               Text(
                 message!,
                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -159,21 +161,23 @@ class AppConfirmDialog extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
             ],
-            const SizedBox(height: AppConstants.space24),
+            const SizedBox(height: AppDesign.space24),
             Row(
               children: [
                 Expanded(
                   child: AppButton(
-                    variant: AppButtonVariant.secondary,
+                    variant: AppVariant.secondary,
                     type: AppButtonType.ghost,
+                    shape: shape,
                     label: cancelLabel,
                     onPressed: () => Navigator.of(context).pop(false),
                   ),
                 ),
-                const SizedBox(width: AppConstants.space12),
+                const SizedBox(width: AppDesign.space12),
                 Expanded(
                   child: AppButton(
                     variant: variant,
+                    shape: shape,
                     label: confirmLabel,
                     onPressed: () => Navigator.of(context).pop(true),
                   ),

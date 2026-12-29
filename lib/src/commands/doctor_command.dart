@@ -66,7 +66,7 @@ class DoctorCommand extends Command<int> {
     }
 
     // An info finding can carry a fix too — the files a newer moarch
-    // generates, offered to an older project — and `--fix` applies it: the
+    // generates, offered to a project from before them — and `--fix` applies it: the
     // note does not fail the run, but asking for fixes is asking for it.
     final fixable = reported.where((f) => f.isFixable).toList();
     final fixableIssues = findings.where((f) => f.isFixable).length;

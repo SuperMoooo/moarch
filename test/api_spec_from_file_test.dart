@@ -217,6 +217,23 @@ void main() {
         'openapi: 3.0.0\n',
       );
     });
+
+    test(
+      'is refused in JSON too, whose parser never runs out of stack',
+      () async {
+        final code = await generate([
+          '--from',
+          specFile(
+            '{"openapi": "3.0.0", "x": ${'[' * 2000}${']' * 2000}}',
+            name: 'openapi.json',
+          ),
+        ]);
+
+        expect(code, 1);
+        expect(logger.errors.join(), contains('nested too deeply'));
+        expect(projectFile('api/openapi.json').existsSync(), isFalse);
+      },
+    );
   });
 
   test(

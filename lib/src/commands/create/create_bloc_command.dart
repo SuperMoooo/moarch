@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../../templates/stack_templates.dart';
 import '../../utils/file_utils.dart';
 import '../../utils/injector_utils.dart';
+import '../../utils/project_declarations.dart';
 import '../../utils/project_paths.dart';
 import '../../utils/state_management.dart';
 import '../../utils/string_utils.dart';
@@ -67,7 +68,7 @@ class CreateBlocCommand extends Command<int> {
 
     final nameProblem =
         StringUtils.nameProblem(rest[0], what: 'feature name') ??
-        StringUtils.nameProblem(rest[1], what: 'bloc name');
+        StringUtils.blocNameProblem(rest[1]);
     if (nameProblem != null) {
       _logger.err(nameProblem);
       return 1;
@@ -100,6 +101,19 @@ class CreateBlocCommand extends Command<int> {
       return 1;
     }
 
+    final clash = ProjectDeclarations.read(libPath).clashProblem(
+      [
+        for (final suffix in ['Bloc', 'Event', 'Started', 'State'])
+          '$className$suffix',
+      ],
+      name: rest[1],
+      what: 'bloc',
+    );
+    if (clash != null) {
+      _logger.err(clash);
+      return 1;
+    }
+
     // The bloc takes the feature's repository, which is what makes this an
     // addition to a feature rather than a feature of its own.
     final featureClass = StringUtils.toPascalCase(featureName);
@@ -121,11 +135,10 @@ class CreateBlocCommand extends Command<int> {
     FileUtils.beginSession();
 
     var patch = InjectorPatchResult.none;
-    var staleActionBase = false;
 
     try {
       // The bloc mixes in ActionBlocMixin from here — write it if the project
-      // lacks it (writeFile never overwrites, so an older copy is reported).
+      // lacks it.
       final actionBase = p.join(
         libPath,
         'core',
@@ -133,11 +146,6 @@ class CreateBlocCommand extends Command<int> {
         templates.actionBaseFile,
       );
       await FileUtils.writeFile(actionBase, templates.actionBase());
-      final actionBaseFile = File(actionBase);
-      staleActionBase =
-          actionBaseFile.existsSync() &&
-          templates.isStaleActionBase(actionBaseFile.readAsStringSync());
-
       await FileUtils.writeFile(
         p.join(
           featurePath,
@@ -218,13 +226,6 @@ class CreateBlocCommand extends Command<int> {
         '`${InjectorUtils.anchor}`',
       );
       _logger.info('  comment.');
-    }
-    if (staleActionBase) {
-      _logger.warn(
-        '  core/utils/${templates.actionBaseFile} predates '
-        'ActionBlocMixin, which ${className}Bloc uses —',
-      );
-      _logger.info('  run `moarch update app-status` before building.');
     }
     _logger.info('');
     return 0;

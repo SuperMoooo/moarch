@@ -223,23 +223,15 @@ void main() {
       expect(ScaffoldContext.detect(tempDir.path).hasRequestId, isTrue);
     });
 
-    test('doctor adds request_id.dart to an older Dio project', () async {
+    test('doctor leaves a Dio project without request_id.dart alone', () async {
       await writePubspec('  dio: ^5.11.1\n');
       await writeDioClient();
 
-      final before = await ProjectInspector.inspect(tempDir.path);
-      final finding = before.singleWhere(
-        (d) => d.message.contains('X-Request-ID'),
+      final findings = await ProjectInspector.inspect(tempDir.path);
+      expect(
+        findings.where((d) => d.message.contains('X-Request-ID')),
+        isEmpty,
       );
-      expect(finding.fix, isNotNull);
-
-      await finding.fix!();
-      final written = File(
-        p.join(tempDir.path, 'lib', 'core', 'network', 'request_id.dart'),
-      );
-      expect(written.readAsStringSync(), CoreTemplates.requestId());
-      final after = await ProjectInspector.inspect(tempDir.path);
-      expect(after.where((d) => d.message.contains('X-Request-ID')), isEmpty);
     });
   });
 }

@@ -106,6 +106,49 @@ class PubspecUtils {
     await pubspecFile.writeAsString(editor.toString());
   }
 
+  /// Declares each family of [assetsByFamily] under `flutter: fonts:`. A
+  /// family already declared keeps the files it has.
+  static Future<void> ensureFonts(
+    String projectPath, {
+    required Map<String, String> assetsByFamily,
+  }) async {
+    final pubspecFile = File(p.join(projectPath, 'pubspec.yaml'));
+    if (!await pubspecFile.exists()) return;
+
+    final content = await pubspecFile.readAsString();
+    final editor = YamlEditor(content);
+    final root = loadYaml(content);
+    final flutterSection = root is Map ? root['flutter'] : null;
+    final declared = flutterSection is Map ? flutterSection['fonts'] : null;
+    final declaredFamilies = {
+      if (declared is List)
+        for (final entry in declared.whereType<Map<Object?, Object?>>())
+          entry['family'],
+    };
+    final missing = [
+      for (final MapEntry(key: family, value: asset) in assetsByFamily.entries)
+        if (!declaredFamilies.contains(family))
+          {
+            'family': family,
+            'fonts': [
+              {'asset': asset},
+            ],
+          },
+    ];
+    if (missing.isEmpty) return;
+
+    if (flutterSection is! Map) {
+      editor.update(['flutter'], {'fonts': missing});
+    } else if (declared is! List) {
+      editor.update(['flutter', 'fonts'], missing);
+    } else {
+      for (final entry in missing) {
+        editor.appendToList(['flutter', 'fonts'], entry);
+      }
+    }
+    await pubspecFile.writeAsString(editor.toString());
+  }
+
   /// Ensures key: value flag entries are present directly under the flutter: section.
   static Future<void> ensureFlutterFlags(
     String projectPath, {

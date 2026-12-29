@@ -69,6 +69,31 @@ abstract final class DriftTableBuilder {
   /// model field: drift leaves a column the row class lacks out of the row.
   static const String orderColumn = 'listOrder';
 
+  /// The members of drift's `Table`, plus the ones every object has: a column
+  /// getter of the same name overrides them with another type.
+  static const _tableMembers = {
+    'blob',
+    'boolean',
+    'customConstraints',
+    'customType',
+    'dateTime',
+    'dontWriteConstraints',
+    'hashCode',
+    'int64',
+    'intEnum',
+    'integer',
+    'isStrict',
+    'primaryKey',
+    'real',
+    'runtimeType',
+    'sqliteAny',
+    'tableName',
+    'text',
+    'textEnum',
+    'uniqueKeys',
+    'withoutRowId',
+  };
+
   static const _primitiveColumns = <String, (String, String)>{
     'int': ('IntColumn', 'integer()'),
     'double': ('RealColumn', 'real()'),
@@ -100,6 +125,14 @@ abstract final class DriftTableBuilder {
         unsupported.add(
           '${field.name}: $type (the table keeps the list order under this '
           'name; rename the field)',
+        );
+        continue;
+      }
+
+      if (_tableMembers.contains(field.name)) {
+        unsupported.add(
+          "${field.name}: $type (drift's Table already has a member of this "
+          'name; rename the field and keep the API key with @JsonKey(name:))',
         );
         continue;
       }

@@ -22,6 +22,7 @@ const _unresolvedImports = <String, String>{};
 const _notPreviewed = {
   // Read by every field in the family; there is nothing to look at on its own.
   'input-config': 'configuration, not a widget',
+  'variants': 'the shared options, shown by the AppShape section',
   'input-title': 'drawn by every labeled field already on the screen',
   // Opened by the widgets that use them, which the screen does preview.
   'picker-sheet': 'opened by the date and time fields',
@@ -43,6 +44,87 @@ const _notPreviewed = {
 };
 
 void main() {
+  group('the shared options', () {
+    /// Every kit file as a project gets it, by slug.
+    final kit = {
+      for (final spec in WidgetCatalog.all)
+        spec.name: WidgetCatalog.sourceFor(spec, const WidgetVariants()),
+    };
+
+    test('are declared once, in app_variants.dart', () {
+      for (final option in ['AppVariant', 'AppShape', 'AppSize']) {
+        final owners = [
+          for (final MapEntry(:key, :value) in kit.entries)
+            if (value.contains('enum $option {')) key,
+        ];
+        expect(owners, ['variants'], reason: option);
+      }
+    });
+
+    test('a widget that draws corners takes a shape', () {
+      for (final name in [
+        'avatar',
+        'image',
+        'button',
+        'text-button',
+        'icon-button',
+        'leading-icon',
+        'card',
+        'list-tile',
+        'expansion-tile',
+        'tag',
+        'banner',
+        'toast',
+        'bottom-sheet',
+        'action-sheet',
+        'progress-bar',
+        'step-indicator',
+        'tabs',
+        'nav-rail',
+        'drawer',
+        'bottom-nav',
+        'timeline',
+        'carousel',
+        'calendar',
+        'audio-player',
+        'drag-section',
+        'table',
+        'signature-pad',
+      ]) {
+        expect(
+          kit[name],
+          contains(RegExp(r'final App\w*Shape\?? \w*[sS]hape;')),
+          reason: name,
+        );
+      }
+    });
+
+    test('each file imports only kit files its spec pulls in', () {
+      final byFile = {for (final spec in WidgetCatalog.all) spec.file: spec};
+      for (final spec in WidgetCatalog.all.where((s) => s.dir == 'widgets')) {
+        final pulledIn = {
+          for (final dep in WidgetCatalog.resolve([spec.name])) dep.name,
+        };
+        final imports = RegExp(
+          r"^import '(\.[^']+)';",
+          multiLine: true,
+        ).allMatches(kit[spec.name]!);
+        for (final import in imports) {
+          final file = p.posix.normalize(
+            p.posix.join(p.posix.dirname(spec.file), import[1]),
+          );
+          final imported = byFile[file];
+          if (imported == null) continue;
+          expect(
+            pulledIn,
+            contains(imported.name),
+            reason: '${spec.name} imports $file without depending on it',
+          );
+        }
+      }
+    });
+  });
+
   group('WidgetCatalog', () {
     test('slugs are unique', () {
       final names = WidgetCatalog.names;

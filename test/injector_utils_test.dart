@@ -11,7 +11,7 @@ void main() {
   late String libPath;
 
   /// The current layout: `injector.dart` plus one module per layer.
-  Future<void> scaffoldSplit({required StateManagement stateManagement}) async {
+  Future<void> scaffold({required StateManagement stateManagement}) async {
     final di = Directory(p.join(libPath, 'config', 'di'));
     await di.create(recursive: true);
 
@@ -39,20 +39,6 @@ void main() {
     }
   }
 
-  /// The pre-split layout, as projects scaffolded before the split have it.
-  Future<void> scaffoldSingleFile({
-    required StateManagement stateManagement,
-  }) async {
-    final di = Directory(p.join(libPath, 'config', 'di'));
-    await di.create(recursive: true);
-    await File(p.join(di.path, 'injector.dart')).writeAsString(
-      InjectorTemplates.singleFileInjector(
-        stateManagement: stateManagement,
-        withDio: true,
-      ),
-    );
-  }
-
   String read(String name) =>
       File(p.join(libPath, 'config', 'di', name)).readAsStringSync();
 
@@ -75,17 +61,9 @@ void main() {
 
   tearDown(() async => tempDir.delete(recursive: true));
 
-  group('the split layout', () {
-    test('is detected off disk rather than remembered', () async {
-      await scaffoldSingleFile(stateManagement: StateManagement.riverpod);
-      expect(InjectorUtils.isSplit(libPath), isFalse);
-
-      await scaffoldSplit(stateManagement: StateManagement.riverpod);
-      expect(InjectorUtils.isSplit(libPath), isTrue);
-    });
-
+  group('the modules', () {
     test('sends each half of a feature to the layer it belongs to', () async {
-      await scaffoldSplit(stateManagement: StateManagement.bloc);
+      await scaffold(stateManagement: StateManagement.bloc);
 
       final result = await InjectorUtils.register(
         libPath,
@@ -114,7 +92,7 @@ void main() {
     });
 
     test('each module gets only the imports its own half needs', () async {
-      await scaffoldSplit(stateManagement: StateManagement.bloc);
+      await scaffold(stateManagement: StateManagement.bloc);
       await InjectorUtils.register(
         libPath,
         className: 'Orders',
@@ -150,7 +128,7 @@ void main() {
     });
 
     test('a Riverpod feature touches the data module alone', () async {
-      await scaffoldSplit(stateManagement: StateManagement.riverpod);
+      await scaffold(stateManagement: StateManagement.riverpod);
 
       final result = await InjectorUtils.register(
         libPath,
@@ -171,7 +149,7 @@ void main() {
     });
 
     test('registering the same feature twice writes nothing', () async {
-      await scaffoldSplit(stateManagement: StateManagement.bloc);
+      await scaffold(stateManagement: StateManagement.bloc);
       await InjectorUtils.register(
         libPath,
         className: 'Orders',
@@ -190,7 +168,7 @@ void main() {
     });
 
     test('a module that lost its anchor is left alone and reported', () async {
-      await scaffoldSplit(stateManagement: StateManagement.bloc);
+      await scaffold(stateManagement: StateManagement.bloc);
       final dataFile = File(InjectorUtils.dataFileFor(libPath));
       await dataFile.writeAsString(
         dataFile.readAsStringSync().replaceAll(InjectorUtils.anchor, '//'),
@@ -212,45 +190,7 @@ void main() {
     });
   });
 
-  group('the pre-split layout', () {
-    test('takes both halves in the one file', () async {
-      await scaffoldSingleFile(stateManagement: StateManagement.bloc);
-
-      final result = await InjectorUtils.register(
-        libPath,
-        className: 'Orders',
-        registrations: ordersFeature(),
-      );
-
-      expect(result.complete, isTrue);
-      expect(result.written, [InjectorUtils.path]);
-
-      final source = read('injector.dart');
-      expect(source, contains('registerLazySingleton<OrdersRepository>'));
-      expect(source, contains('registerFactory<OrdersBloc>'));
-      // One heading, not one per half — it is one block here.
-      expect('// ── Orders '.allMatches(source).length, 1);
-    });
-
-    test('gets every import either half needs, once each', () async {
-      await scaffoldSingleFile(stateManagement: StateManagement.bloc);
-      await InjectorUtils.register(
-        libPath,
-        className: 'Orders',
-        registrations: ordersFeature(),
-      );
-
-      final source = read('injector.dart');
-      for (final import in [
-        "import 'package:dio/dio.dart';",
-        "import '../../features/orders/data/datasources/orders_remote_datasource.dart';",
-        "import '../../features/orders/data/repositories/orders_repository.dart';",
-        "import '../../features/orders/presentation/blocs/orders_bloc.dart';",
-      ]) {
-        expect(import.allMatches(source).length, 1, reason: import);
-      }
-    });
-
+  group('without a locator', () {
     test('a project with no locator at all reports the root file', () async {
       await Directory(libPath).create(recursive: true);
 
@@ -266,7 +206,7 @@ void main() {
   });
 
   test('a feature with nothing the locator holds asks nothing of it', () async {
-    await scaffoldSplit(stateManagement: StateManagement.riverpod);
+    await scaffold(stateManagement: StateManagement.riverpod);
 
     final result = await InjectorUtils.register(
       libPath,

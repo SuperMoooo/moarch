@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 import './app_input_style.dart';
 import './input_title.dart';
 import './search_picker_sheet.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// How a multi-select field shows what is in it.
@@ -124,10 +124,10 @@ class AppMultiSelectInput<T> extends StatelessWidget {
 
   /// Null follows [AppInputConfig.defaults].
   final AppInputLabelMode? labelMode;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputType? type;
-  final AppInputShape? shape;
-  final AppInputSize? size;
+  final AppShape? shape;
+  final AppSize? size;
 
   /// The default rule: a required field holds at least one id, and the
   /// selection sits inside [min] and [max].
@@ -154,12 +154,7 @@ class AppMultiSelectInput<T> extends StatelessWidget {
     final rule = validator;
     return rule != null
         ? rule(ids)
-        : validate(
-            ids,
-            required: required,
-            min: minSelected,
-            max: maxSelected,
-          );
+        : validate(ids, required: required, min: minSelected, max: maxSelected);
   }
 
   Future<void> _openSheet(
@@ -263,28 +258,29 @@ class AppMultiSelectInput<T> extends StatelessWidget {
               enabled: enabled,
               child: InkWell(
                 onTap: enabled ? () => _openSheet(context, state) : null,
-                borderRadius: AppConstants.borderRadius12,
+                borderRadius: AppDesign.borderRadius12,
                 child: InputDecorator(
-                  decoration: AppInputStyle.decoration(
-                    context,
-                    variant: variant,
-                    type: type,
-                    shape: shape,
-                    size: size,
-                    label: label,
-                    labelMode: labelMode,
-                    required: required,
-                    hint: hint,
-                    prefixIcon: prefixIcon,
-                    suffixIcon: _trailing(state),
-                    enabled: enabled,
-                  ).copyWith(
-                    error: AppInputStyle.decorationErrorOrNull(
-                      context,
-                      state.errorText,
-                      type: type,
-                    ),
-                  ),
+                  decoration:
+                      AppInputStyle.decoration(
+                        context,
+                        variant: variant,
+                        type: type,
+                        shape: shape,
+                        size: size,
+                        label: label,
+                        labelMode: labelMode,
+                        required: required,
+                        hint: hint,
+                        prefixIcon: prefixIcon,
+                        suffixIcon: _trailing(state),
+                        enabled: enabled,
+                      ).copyWith(
+                        error: AppInputStyle.decorationErrorOrNull(
+                          context,
+                          state.errorText,
+                          type: type,
+                        ),
+                      ),
                   isEmpty: selectedIds.isEmpty,
                   child: selectedIds.isEmpty ? null : _value(context, state),
                 ),
@@ -331,8 +327,8 @@ class AppMultiSelectInput<T> extends StatelessWidget {
     final shown = overflow > 0 ? selected.take(maxVisibleChips) : selected;
 
     return Wrap(
-      spacing: AppConstants.space4,
-      runSpacing: AppConstants.space4,
+      spacing: AppDesign.space4,
+      runSpacing: AppDesign.space4,
       children: [
         for (final item in shown)
           InputChip(
@@ -345,15 +341,13 @@ class AppMultiSelectInput<T> extends StatelessWidget {
             ),
             side: accent == null ? null : BorderSide.none,
             visualDensity: VisualDensity.compact,
-            deleteIcon: const Icon(Icons.close, size: AppConstants.iconSmall),
+            deleteIcon: const Icon(Icons.close, size: AppDesign.iconSmall),
             deleteIconColor: accent,
-            onDeleted: enabled && !readOnly
-                ? () => _remove(item, state)
-                : null,
+            onDeleted: enabled && !readOnly ? () => _remove(item, state) : null,
           ),
         if (overflow > 0)
           Padding(
-            padding: const EdgeInsets.only(top: AppConstants.space4),
+            padding: const EdgeInsets.only(top: AppDesign.space4),
             child: Text(
               '+$overflow',
               style: context.textTheme.bodySmall?.copyWith(
@@ -448,10 +442,10 @@ class AppDateRangeInput extends StatefulWidget {
 
   /// Null follows [AppInputConfig.defaults].
   final AppInputLabelMode? labelMode;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputType? type;
-  final AppInputShape? shape;
-  final AppInputSize? size;
+  final AppShape? shape;
+  final AppSize? size;
 
   final TextAlign textAlign;
 
@@ -591,26 +585,27 @@ class _AppDateRangeInputState extends State<AppDateRangeInput> {
                     }
                   : null,
               child: InputDecorator(
-                decoration: AppInputStyle.decoration(
-                  context,
-                  variant: widget.variant,
-                  type: widget.type,
-                  shape: widget.shape,
-                  size: widget.size,
-                  label: widget.label,
-                  labelMode: widget.labelMode,
-                  required: widget.required,
-                  hint: widget.hint,
-                  prefixIcon: widget.prefixIcon,
-                  suffixIcon: _trailing(),
-                  enabled: widget.enabled,
-                ).copyWith(
-                  error: AppInputStyle.decorationErrorOrNull(
-                    context,
-                    state.errorText,
-                    type: widget.type,
-                  ),
-                ),
+                decoration:
+                    AppInputStyle.decoration(
+                      context,
+                      variant: widget.variant,
+                      type: widget.type,
+                      shape: widget.shape,
+                      size: widget.size,
+                      label: widget.label,
+                      labelMode: widget.labelMode,
+                      required: widget.required,
+                      hint: widget.hint,
+                      prefixIcon: widget.prefixIcon,
+                      suffixIcon: _trailing(),
+                      enabled: widget.enabled,
+                    ).copyWith(
+                      error: AppInputStyle.decorationErrorOrNull(
+                        context,
+                        state.errorText,
+                        type: widget.type,
+                      ),
+                    ),
                 isEmpty: _range == null,
                 child: _range == null
                     ? null
@@ -648,7 +643,7 @@ import 'package:flutter/services.dart';
 
 import './app_input_style.dart';
 import './input_title.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// One attachment held by an [AppFilePickerField].
@@ -669,9 +664,15 @@ class AppPickedFile {
   }
 
   /// Whether this can be drawn as a thumbnail.
-  bool get isImage =>
-      const {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic'}
-          .contains(extension);
+  bool get isImage => const {
+    'jpg',
+    'jpeg',
+    'png',
+    'gif',
+    'webp',
+    'bmp',
+    'heic',
+  }.contains(extension);
 
   /// Size as a person reads it — "480 KB", "1.2 MB".
   String? get readableSize {
@@ -750,10 +751,10 @@ class AppFilePickerField extends StatelessWidget {
 
   /// Null follows [AppInputConfig.defaults].
   final AppInputLabelMode? labelMode;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputType? type;
-  final AppInputShape? shape;
-  final AppInputSize? size;
+  final AppShape? shape;
+  final AppSize? size;
 
   /// The rule applied when no [validator] is given: a required field holds at
   /// least one file, and no more than [max] are held.
@@ -838,7 +839,7 @@ class AppFilePickerField extends StatelessWidget {
                 _addArea(context, state, error != null),
               if (error != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: AppConstants.space4),
+                  padding: const EdgeInsets.only(top: AppDesign.space4),
                   child: Text(error, style: AppInputStyle.errorStyle(context)),
                 ),
             ],
@@ -863,22 +864,31 @@ class AppFilePickerField extends StatelessWidget {
     final baseFill =
         theme.inputDecorationTheme.fillColor ?? theme.colorScheme.surface;
 
+    final resolvedType = type ?? config.type;
+    final isUnderline = resolvedType == AppInputType.underline;
+    final radius = AppInputStyle.radiusOf(type: type, shape: shape);
+    final edgeSide = BorderSide(
+      color: borderColor,
+      width: config.idleBorderWidth,
+    );
+
     return Semantics(
       button: true,
       label: hint,
       child: InkWell(
         onTap: () => _add(state),
-        borderRadius: AppConstants.borderRadius12,
+        borderRadius: radius,
         child: Container(
           width: double.infinity,
-          padding: AppConstants.padding16,
+          padding: AppDesign.padding16,
           decoration: BoxDecoration(
-            borderRadius: AppConstants.borderRadius12,
-            border: Border.all(
-              color: borderColor,
-              width: config.idleBorderWidth,
-            ),
-            color: accent == null
+            borderRadius: isUnderline ? null : radius,
+            border: isUnderline
+                ? Border(bottom: edgeSide)
+                : Border.fromBorderSide(edgeSide),
+            color: resolvedType != AppInputType.filled
+                ? null
+                : accent == null
                 ? baseFill
                 : Color.alphaBlend(
                     accent.withValues(alpha: config.fillOpacity),
@@ -887,7 +897,7 @@ class AppFilePickerField extends StatelessWidget {
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            spacing: AppConstants.space8,
+            spacing: AppDesign.space8,
             children: [
               Icon(
                 Icons.attach_file,
@@ -916,7 +926,7 @@ class _FileRow extends StatelessWidget {
 
   final AppPickedFile file;
   final VoidCallback? onRemove;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
 
   @override
   Widget build(BuildContext context) {
@@ -924,14 +934,14 @@ class _FileRow extends StatelessWidget {
     final size = file.readableSize;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppConstants.space8),
+      padding: const EdgeInsets.only(bottom: AppDesign.space8),
       child: Row(
-        spacing: AppConstants.space12,
+        spacing: AppDesign.space12,
         children: [
           ClipRRect(
-            borderRadius: AppConstants.borderRadius8,
+            borderRadius: AppDesign.borderRadius8,
             child: SizedBox.square(
-              dimension: AppConstants.touchTarget,
+              dimension: AppDesign.touchTarget,
               child: _thumbnail(context, accent),
             ),
           ),
@@ -980,7 +990,7 @@ class _FileRow extends StatelessWidget {
 
   Widget _icon(BuildContext context, Color accent) => ColoredBox(
     color: accent.withValues(alpha: AppInputStyle.config.fillOpacity * 2),
-    child: Icon(file.icon, color: accent, size: AppConstants.iconMedium),
+    child: Icon(file.icon, color: accent, size: AppDesign.iconMedium),
   );
 }
 ''';
@@ -992,7 +1002,7 @@ import 'package:flutter/services.dart';
 
 import './app_input_style.dart';
 import './input_title.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// A star rating, both ways round: tappable when [onChanged] is given, a
@@ -1046,7 +1056,7 @@ class AppRating extends StatelessWidget {
 
   final AutovalidateMode? autovalidateMode;
 
-  /// Null takes the icon size from [AppInputSize.large]'s metrics, which is the
+  /// Null takes the icon size from [AppSize.large]'s metrics, which is the
   /// scale a rating is read at.
   final double? starSize;
 
@@ -1059,7 +1069,7 @@ class AppRating extends StatelessWidget {
   final IconData? emptyIcon;
 
   /// Null follows [AppInputConfig.defaults].
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputLabelMode? labelMode;
 
   /// Freezes the score without taking the rating out of the form — see
@@ -1075,7 +1085,7 @@ class AppRating extends StatelessWidget {
   bool get _interactive => _enabled && !readOnly;
 
   double get _starSize =>
-      starSize ?? AppInputStyle.configOf(AppInputSize.large).iconSize;
+      starSize ?? AppInputStyle.configOf(AppSize.large).iconSize;
 
   double _scoreFor(int index, double dx) {
     if (!allowHalf) return index + 1;
@@ -1112,7 +1122,7 @@ class AppRating extends StatelessWidget {
         children: [
           for (var i = 0; i < count; i++) _star(context, i),
           if (showValueLabel) ...[
-            const SizedBox(width: AppConstants.space8),
+            const SizedBox(width: AppDesign.space8),
             Text(
               value.toStringAsFixed(allowHalf ? 1 : 0),
               style: context.textTheme.titleSmall?.copyWith(
@@ -1158,10 +1168,11 @@ class AppRating extends StatelessWidget {
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (details) => _report(_scoreFor(index, details.localPosition.dx)),
+      onTapDown: (details) =>
+          _report(_scoreFor(index, details.localPosition.dx)),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          vertical: (AppConstants.touchTarget - _starSize).clamp(0, 24) / 2,
+          vertical: (AppDesign.touchTarget - _starSize).clamp(0, 24) / 2,
         ),
         child: star,
       ),

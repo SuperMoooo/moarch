@@ -8,19 +8,19 @@ import 'package:moarch/src/utils/widget_catalog.dart';
 import 'package:moarch/src/templates/riverpod/app_templates.dart' as riverpod;
 import 'package:test/test.dart';
 
-/// Every `AppConstants.<token>` a source refers to.
+/// Every `AppDesign.<token>` a source refers to.
 Set<String> _referenced(String source) =>
-    RegExp(r'AppConstants\.(\w+)').allMatches(source).map((m) => m[1]!).toSet();
+    RegExp(r'AppDesign\.(\w+)').allMatches(source).map((m) => m[1]!).toSet();
 
-/// Every token `AppConstants` declares.
+/// Every token `AppDesign` declares.
 Set<String> _declared(String source) => RegExp(
   r'static (?:const|final)[^=]*?(\w+)\s*=',
 ).allMatches(source).map((m) => m[1]!).toSet();
 
 void main() {
-  group('AppConstants', () {
+  group('AppDesign', () {
     test('holds one palette by default', () {
-      final output = CoreTemplates.appConstants();
+      final output = CoreTemplates.appDesign();
 
       expect(output, contains('static const Color primary'));
       expect(output, contains('static const Color success'));
@@ -28,8 +28,8 @@ void main() {
     });
 
     test('adds the dark half when asked, without moving the light one', () {
-      final light = CoreTemplates.appConstants();
-      final dark = CoreTemplates.appConstants(withDark: true);
+      final light = CoreTemplates.appDesign();
+      final dark = CoreTemplates.appDesign(withDark: true);
 
       expect(dark, contains('static const Color primaryDark'));
       expect(dark, contains('static const Color surfaceContainerLowestDark'));
@@ -42,7 +42,7 @@ void main() {
     });
 
     test('one corner setting drives every radius, pills included', () {
-      final output = CoreTemplates.appConstants();
+      final output = CoreTemplates.appDesign();
 
       expect(output, contains('enum AppCorners {'));
       expect(
@@ -66,16 +66,12 @@ void main() {
     test('every shape enum can be square, and icon buttons follow the app', () {
       final kit = [
         for (final spec in WidgetCatalog.all)
-          WidgetCatalog.sourceFor(
-            spec,
-            const WidgetVariants(hasMotionTokens: true, hasCornerTokens: true),
-          ),
+          WidgetCatalog.sourceFor(spec, const WidgetVariants()),
       ].join('\n');
 
       for (final shape in [
-        'AppButtonShape',
-        'AppInputShape',
-        'AppTextButtonShape',
+        'AppShape',
+        'AppImageShape',
         'AppIconButtonShape',
         'AppLeadingIconShape',
       ]) {
@@ -85,18 +81,7 @@ void main() {
           reason: '$shape has no square',
         );
       }
-      expect(kit, contains('AppConstants.squareCorners'));
-    });
-
-    test('a project without the corner setting never reads it', () {
-      final kit = [
-        for (final spec in WidgetCatalog.all)
-          WidgetCatalog.sourceFor(
-            spec,
-            const WidgetVariants(hasMotionTokens: true),
-          ),
-      ].join('\n');
-      expect(kit, isNot(contains('AppConstants.squareCorners')));
+      expect(kit, contains('AppDesign.squareCorners'));
     });
 
     test('declares no token the generated code never reads', () {
@@ -106,9 +91,6 @@ void main() {
         hasBiometric: true,
         hasFirestore: true,
         hasDio: true,
-        hasStatusColors: true,
-        hasMotionTokens: true,
-        hasCornerTokens: true,
       );
 
       final used = <String>{
@@ -122,7 +104,7 @@ void main() {
 
       // radius4 and corners are read inside the class, unprefixed, and the
       // private corner scale only by the radii.
-      final unused = _declared(CoreTemplates.appConstants()).difference(used)
+      final unused = _declared(CoreTemplates.appDesign()).difference(used)
         ..remove('radius4')
         ..remove('corners')
         ..remove('_cornerScale');
@@ -135,8 +117,8 @@ void main() {
     // other: a reference to a token the project does not declare is a project
     // that does not compile.
     for (final dark in [false, true]) {
-      test('every AppConstants reference resolves with withDark: $dark', () {
-        final declared = _declared(CoreTemplates.appConstants(withDark: dark));
+      test('every AppDesign reference resolves with withDark: $dark', () {
+        final declared = _declared(CoreTemplates.appDesign(withDark: dark));
         final variants = WidgetVariants(
           hasBiometric: true,
           hasFirestore: true,
@@ -155,7 +137,7 @@ void main() {
           expect(
             _referenced(source).difference(declared),
             isEmpty,
-            reason: '$name reads a token AppConstants does not declare',
+            reason: '$name reads a token AppDesign does not declare',
           );
         });
       });
@@ -263,11 +245,11 @@ void main() {
       final variants = WidgetVariants.detect('${temp.path}/lib');
       expect(variants.hasDarkTheme, isTrue);
 
-      final toast = WidgetCatalog.sourceFor(
-        WidgetCatalog.byName('toast')!,
+      final preview = WidgetCatalog.sourceFor(
+        WidgetCatalog.byName('design-system')!,
         variants,
       );
-      expect(toast, contains('AppConstants.successDark'));
+      expect(preview, contains('darkTheme: AppTheme.dark,'));
     });
   });
 }

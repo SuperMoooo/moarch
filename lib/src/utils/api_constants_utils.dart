@@ -17,8 +17,7 @@ enum EndpointPatchResult {
   /// feature whose endpoint is there.
   alreadyThere,
 
-  /// The file has no [ApiConstantsUtils.anchor] (a project from before the
-  /// anchor, or one that removed it), so it was not touched.
+  /// The file has no [ApiConstantsUtils.anchor], so it was not touched.
   missingAnchor;
 
   /// Whether the datasource can name the endpoint as `ApiConstants.<name>`.

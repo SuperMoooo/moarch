@@ -48,8 +48,9 @@ steps below exist.
 
 7. **Existing projects** — `update` never adds a file. If existing projects
    should get it, add a `ProjectInspector` diagnostic with a fix (see
-   `_skills` / `_theme` in `utils/project_inspector.dart`), gated on the
-   manifest version so newer projects that opted out are not nagged.
+   `_newSkills` / `_newGuides` in `utils/project_inspector.dart`), gated on
+   the manifest having no record of the file, so a project that deleted it is
+   not nagged.
 
 ## Changing an existing template
 
@@ -57,7 +58,7 @@ steps below exist.
   (`templates/misc/readme_templates.dart`), `AGENTS.md` and the skills
   (`templates/misc/agents_templates.dart`, `skills_templates.dart`). A changed
   path, command or pattern has to change in all of them.
-- A file that moves gets `movedFrom` on its spec, so `update` relocates it.
+- A file that moves waits for the next major, which starts afresh.
 
 ## Tests and docs
 

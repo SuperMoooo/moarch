@@ -13,6 +13,7 @@ import '../templates/core/security_templates.dart';
 import '../templates/core/services_templates.dart';
 import '../templates/core/sync_templates.dart';
 import '../templates/misc/agents_templates.dart';
+import '../templates/misc/assets_templates.dart';
 import '../templates/misc/deep_links_templates.dart';
 import '../templates/misc/android_templates.dart';
 import '../templates/misc/dev_templates.dart';
@@ -98,7 +99,7 @@ class ScaffoldContext {
   bool get hasBloc => stateManagement.isBloc;
 
   /// `bloc_concurrency` is installed, so a bloc may use `droppable()`. Read
-  /// off the pubspec: a bloc project from before 9.0.0 does not have it.
+  /// off the pubspec, since a project can drop it.
   bool get hasBlocConcurrency => hasPackage('bloc_concurrency');
 
   /// Firestore or Firebase Auth is installed — either brings in
@@ -119,19 +120,18 @@ class ScaffoldContext {
   /// The Dio client reports its calls to Sentry (`sentry_dio` is installed).
   bool get hasSentryDio => hasDio && hasPackage('sentry_dio');
 
-  /// Every Dio call carries an `X-Request-ID` (11.6.0 on). Read off disk,
-  /// so the client and AppException of an older project refresh into
-  /// files that still compile until `moarch doctor --fix` adds it.
+  /// Every Dio call carries an `X-Request-ID`, unless the
+  /// project deleted the interceptor.
   bool get hasRequestId => hasFile('lib/core/network/request_id.dart');
 
-  /// `AnalyticsService` was generated (10.3.0 on, with Firebase Analytics).
+  /// `AnalyticsService` was generated (with Firebase Analytics).
   bool get hasAnalytics => hasFile('lib/core/services/analytics_service.dart');
 
   /// The GoRouter setup was generated.
   bool get hasRouter => hasFile('lib/config/router/app_router.dart');
 
   /// The project took the dark palette: `AppTheme` has a `dark` getter, and
-  /// with it the `*Dark` half of `AppConstants`.
+  /// with it the `*Dark` half of `AppDesign`.
   ///
   /// Read off `app_theme.dart` rather than remembered from the checklist, so a
   /// project that added dark later — or removed it — refreshes as what it is.
@@ -197,30 +197,13 @@ class ScaffoldContext {
   bool get hasMaintenanceGate =>
       hasFile('lib/shared/widgets/maintenance_gate.dart');
 
-  /// `FeatureFlagsService` was generated (10.3.0 on). It reads the Firestore
+  /// `FeatureFlagsService` was generated. It reads the Firestore
   /// document when the project has Firestore, the endpoint otherwise.
   bool get hasFeatureFlags => hasFile('lib/core/services/feature_flags.dart');
 
   /// The update gate was generated — mounted in `MaterialApp.builder` beside
   /// the maintenance gate, for the same reason that has to be checked.
   bool get hasUpdateGate => hasFile('lib/shared/widgets/update_gate.dart');
-
-  /// `AppStatusColors` was generated, so `AppTheme` registers it and the
-  /// status widgets read it — see [WidgetVariants.hasStatusColorsIn].
-  bool get hasStatusColors => _cache(
-    'hasStatusColors',
-    () => WidgetVariants.hasStatusColorsIn(resolve('lib')),
-  );
-
-  /// `app_constants.dart` declares the color roles `AppTheme` reads since
-  /// 9.9.0 (`onPrimary`, `onSurfaceMuted`…) — or does not exist yet, as
-  /// during `init`. Without them a refreshed theme falls back to the tokens
-  /// the old one used: see [CoreTemplates.colorRoleLiterals].
-  bool get hasColorRoles {
-    final file = File(resolve('lib/core/constants/app_constants.dart'));
-    return !file.existsSync() ||
-        CoreTemplates.declaresColorRoles(file.readAsStringSync());
-  }
 
   /// MoAdapt was generated. `main.dart` mounts it above the whole app, so
   /// refreshing main without checking would silently drop the proportional
@@ -234,7 +217,7 @@ class ScaffoldContext {
 
   /// Some records live only in the local database, so an upgrade must not
   /// rebuild it: an offline app (the cache, and neither Dio nor Firestore),
-  /// or a feature with a local datasource and no remote one (10.4.0 on).
+  /// or a feature with a local datasource and no remote one.
   /// `AppDatabase` is rendered with `keepRecords` then.
   bool get keepsLocalRecords {
     if (!hasLocalCache) return false;
@@ -253,7 +236,7 @@ class ScaffoldContext {
     });
   }
 
-  /// The local database is encrypted (10.3.0 on): its key's file is there.
+  /// The local database is encrypted: its key's file is there.
   bool get hasEncryptedDatabase =>
       hasFile('lib/core/database/database_key.dart');
 
@@ -271,7 +254,7 @@ class ScaffoldContext {
   /// Sign in with Apple, on either backend.
   bool get hasAppleSignIn => hasFirebaseAuthFeature || hasRestAppleSignIn;
 
-  /// The REST `UserModel` declares `emailVerified` (10.2.0). It is the team's
+  /// The REST `UserModel` declares `emailVerified`. It is the team's
   /// file, so the state only reads the field once it is there.
   bool get hasRestEmailVerification {
     final file = File(resolve('lib/features/auth/data/models/user_model.dart'));
@@ -280,7 +263,7 @@ class ScaffoldContext {
   }
 
   /// The forgot-password and verify-email screens exist and `AppRoutes`
-  /// declares their paths (10.2.0) — what the router needs to route to them.
+  /// declares their paths — what the router needs to route to them.
   bool get hasAuthAccountScreens {
     final routes = File(resolve('lib/config/router/app_routes.dart'));
     return hasFile(
@@ -342,7 +325,6 @@ class ScaffoldContext {
     withLlm: hasLlm,
     withDarkTheme: hasDarkTheme,
     withThemeMode: hasThemeMode,
-    withStatusColors: hasStatusColors,
     withMoAdapt: hasMoAdapt,
     withWorkflows: hasWorkflows,
     withLocalCache: hasLocalCache,
@@ -410,23 +392,23 @@ class ScaffoldContext {
   /// `main.dart` starts it.
   bool get hasSync => hasFile('lib/core/sync/sync_service.dart');
 
-  /// The toast for refused writes and the pending-count banner (10.3.0 on,
+  /// The toast for refused writes and the pending-count banner (
   /// with sync). `main.dart` mounts the listener only when it is there.
   bool get hasSyncStatus => hasFile('lib/shared/widgets/sync_status.dart');
 
   /// The offline screen over the app, with the reconnect hook in main.dart.
   bool get hasOfflineGate => hasFile('lib/shared/widgets/offline_gate.dart');
 
-  /// The saved light / dark / system switch (9.2.0 on, with the dark theme).
+  /// The saved light / dark / system switch (with the dark theme).
   bool get hasThemeMode => hasFile('lib/core/services/theme_mode_service.dart');
 
   /// `PreferencesService`, which the theme-mode switch saves through.
   bool get hasPreferences =>
       hasFile('lib/core/services/preferences_service.dart');
 
-  /// `AppBlocObserver` was generated (bloc, 9.0.2 on). `main.dart` installs
-  /// it, so refreshing main checks rather than importing a file an older
-  /// project does not have.
+  /// `AppBlocObserver` was generated (bloc). `main.dart` installs
+  /// it, so refreshing main checks rather than importing a file the
+  /// project may not have.
   bool get hasBlocObserver => hasFile('lib/core/utils/app_bloc_observer.dart');
 
   /// Firestore is installed.
@@ -435,15 +417,7 @@ class ScaffoldContext {
   /// Firebase Auth is installed.
   bool get hasFirebaseAuth => hasPackage('firebase_auth');
 
-  /// The locator's registrations are split one file per layer, rather than
-  /// all in `injector.dart`.
-  ///
-  /// Read off disk like every other option: projects scaffolded before the
-  /// split still have the single file, and `update` has to refresh each as
-  /// the shape it actually is.
-  bool get hasSplitDi => hasFile('lib/config/di/data_module.dart');
-
-  /// `feature_module.dart` was generated — 9.0.0 on. `injector.dart` calls it
+  /// `feature_module.dart` was generated. `injector.dart` calls it
   /// only when it is there.
   bool get hasFeatureModule => hasFile('lib/config/di/feature_module.dart');
 
@@ -462,11 +436,9 @@ class ScaffoldContext {
   ///
   /// Read off the model, the one file whose name differs between the two
   /// variants — a project can have `firebase_auth` in its pubspec and still
-  /// have taken the REST auth feature. A project scaffolded between 8.0.0 and
-  /// 10.0.0 keeps the model under `domain/`, which is looked at too.
+  /// have taken the REST auth feature.
   bool get hasFirebaseAuthFeature =>
-      hasFile('lib/features/auth/data/models/auth_user_model.dart') ||
-      hasFile('lib/features/auth/domain/models/auth_user_model.dart');
+      hasFile('lib/features/auth/data/models/auth_user_model.dart');
 
   /// The auth feature was generated against the REST client — the variant
   /// that owns a refresh token, and so the only one whose `/auth/*` paths and
@@ -557,14 +529,14 @@ class ScaffoldContext {
         : id;
   }
 
-  /// The deep-link setup was generated (9.2.0 on).
+  /// The deep-link setup was generated.
   bool get hasDeepLinks => hasFile('docs/DEEP_LINKS.md');
 
-  /// The agent skills were generated (9.1.0 on) — what `AGENTS.md`'s skills
+  /// The agent skills were generated — what `AGENTS.md`'s skills
   /// section lists, and leaves out on a project that does not have them yet.
   bool get hasAgentSkills => hasFile(SkillsTemplates.all.first.agentsPath);
 
-  /// `.mcp.json` starts the Dart MCP server (9.10.0 on) — what lets the
+  /// `.mcp.json` starts the Dart MCP server — what lets the
   /// agent guide tell an agent to run the app itself. Read for the server
   /// rather than the file, since a team may keep other servers there.
   bool get hasDartMcp {
@@ -572,7 +544,7 @@ class ScaffoldContext {
     return File(resolve('.mcp.json')).readAsStringSync().contains('mcp-server');
   }
 
-  /// The project builds an API client from its API spec (11.7.0 on):
+  /// The project builds an API client from its API spec:
   /// `moarch api generate` wrote `swagger_parser.yaml`, and the client lives
   /// in `lib/core/api/`.
   bool get hasApiClient => hasFile(ApiClientTemplates.configPath);
@@ -589,7 +561,6 @@ class ScaffoldSpec {
     required this.category,
     required this.description,
     this.blocPath,
-    this.movedFrom,
   });
 
   /// CLI slug, e.g. `validation` → `moarch update validation`.
@@ -611,14 +582,6 @@ class ScaffoldSpec {
   /// `presentation/states/`. Everything else is either at the same path in
   /// both or has a spec of its own.
   final String? blocPath;
-
-  /// Where moarch used to write this file, project-relative with forward
-  /// slashes, for an entry that has since moved.
-  ///
-  /// `update` reads it to recognise a project still holding the file at the old
-  /// path, so the refresh relocates it instead of writing a second copy and
-  /// leaving the first behind.
-  final String? movedFrom;
 
   /// This file's path in [context]'s project.
   String pathIn(ScaffoldContext context) =>
@@ -830,12 +793,20 @@ abstract final class ScaffoldCatalog {
     ),
     ScaffoldSpec(
       name: 'constants',
-      title: 'AppConstants',
-      path: 'lib/core/constants/app_constants.dart',
+      title: 'AppDesign',
+      path: 'lib/core/constants/app_design.dart',
       category: 'Core',
-      template: (c) => CoreTemplates.appConstants(withDark: c.hasDarkTheme),
+      template: (c) => CoreTemplates.appDesign(withDark: c.hasDarkTheme),
       description:
-          'Colors, spacing, radii and typography — the values the whole UI kit reads.',
+          'The design tokens — colors, spacing, radii, opacities, type and motion — the whole UI kit reads.',
+    ),
+    ScaffoldSpec(
+      name: 'app-assets',
+      title: 'AppAssets',
+      path: 'lib/core/constants/app_assets.dart',
+      category: 'Core',
+      template: (_) => AssetsTemplates.appAssets(),
+      description: 'The paths of the files bundled from `assets/`.',
     ),
     ScaffoldSpec(
       name: 'api-constants',
@@ -1069,7 +1040,7 @@ abstract final class ScaffoldCatalog {
         withLocalNotifications: c.hasNotifications,
       ),
       description:
-          'FCM tokens, foreground/background handlers and topic subscriptions.',
+          'FCM registration, foreground/background handlers and topic subscriptions.',
     ),
     ScaffoldSpec(
       name: 'debouncer',
@@ -1193,17 +1164,9 @@ abstract final class ScaffoldCatalog {
       title: 'AppTheme',
       path: 'lib/config/theme/app_theme.dart',
       category: 'Config',
-      template: (c) {
-        final theme = ConfigTemplates.appTheme(
-          withDark: c.hasDarkTheme,
-          withStatusColors: c.hasStatusColors,
-        );
-        return c.hasColorRoles
-            ? theme
-            : CoreTemplates.inlineMissingColorRoles(theme);
-      },
+      template: (c) => ConfigTemplates.appTheme(withDark: c.hasDarkTheme),
       description:
-          'The ThemeData built from AppConstants — light, plus dark '
+          'The ThemeData built from AppDesign — light, plus dark '
           'when the project took it.',
     ),
     ScaffoldSpec(
@@ -1216,6 +1179,16 @@ abstract final class ScaffoldCatalog {
       description:
           'Success / warning / info as a ThemeExtension, so they '
           'follow the theme — read with context.statusColors.',
+    ),
+    ScaffoldSpec(
+      name: 'shadows',
+      title: 'AppShadows',
+      path: 'lib/config/theme/app_shadows.dart',
+      category: 'Config',
+      template: (c) => ConfigTemplates.appShadows(withDark: c.hasDarkTheme),
+      description:
+          'The card and overlay shadows as a ThemeExtension, stronger on a '
+          'dark theme — read with context.shadows.',
     ),
     ScaffoldSpec(
       name: 'router',
@@ -1253,37 +1226,13 @@ abstract final class ScaffoldCatalog {
     // ── The locator ─────────────────────────────────────────────────────────
     // Five files rather than one: `injector.dart` holds `getIt` and calls one
     // registrar per layer, and the registrations themselves live beside the
-    // layer they belong to, so no single file grows with the app. A project
-    // scaffolded before that split still has everything in `injector.dart`,
-    // which is why the spec below asks the project which shape it is.
+    // layer they belong to, so no single file grows with the app.
     ScaffoldSpec(
       name: 'injector',
       title: 'Injector',
       path: 'lib/config/di/injector.dart',
       category: 'Config',
-      template: (c) => c.hasSplitDi
-          ? c.stack.injector(withFeatureModule: c.hasFeatureModule)
-          : c.stack.singleFileInjector(
-              withDio: c.hasDio,
-              withFirestore: c.hasFirestore,
-              withFirebaseAuth: c.hasFirebaseAuth,
-              withAuthFeature: c.hasAuthFeature,
-              withFirebaseAuthFeature: c.hasFirebaseAuthFeature,
-              withMedia: c.hasFile('lib/core/services/media_service.dart'),
-              withUrlLauncher: c.hasFile(
-                'lib/core/services/url_launcher_service.dart',
-              ),
-              withNotifications: c.hasNotifications,
-              withFirebaseNotifications: c.hasFirebaseNotifications,
-              withDebouncer: c.hasFile(
-                'lib/core/services/debouncer_service.dart',
-              ),
-              withBiometric: c.hasBiometric,
-              withLocalization: c.hasLocalization,
-              withConnectivity: c.hasFile(
-                'lib/core/services/connectivity_service.dart',
-              ),
-            ),
+      template: (c) => c.stack.injector(withFeatureModule: c.hasFeatureModule),
       description:
           'The get_it service locator: getIt, and setupInjector() calling one registrar per layer.',
     ),
@@ -1381,7 +1330,6 @@ abstract final class ScaffoldCatalog {
       name: 'auth-model',
       title: 'AuthTokensModel',
       path: 'lib/features/auth/data/models/auth_tokens_model.dart',
-      movedFrom: 'lib/features/auth/domain/models/auth_tokens_model.dart',
       category: 'Auth feature',
       template: (c) => c.stack.authModel(),
       description: 'The access/refresh token pair, as the API sends it.',
@@ -1390,7 +1338,6 @@ abstract final class ScaffoldCatalog {
       name: 'auth-me-model',
       title: 'UserModel',
       path: 'lib/features/auth/data/models/user_model.dart',
-      movedFrom: 'lib/features/auth/domain/models/user_model.dart',
       category: 'Auth feature',
       template: (c) => c.stack.authUserModel(),
       description: 'The signed-in user, as GET /auth/me returns it (REST).',
@@ -1399,7 +1346,6 @@ abstract final class ScaffoldCatalog {
       name: 'auth-user-model',
       title: 'AuthUserModel',
       path: 'lib/features/auth/data/models/auth_user_model.dart',
-      movedFrom: 'lib/features/auth/domain/models/auth_user_model.dart',
       category: 'Auth feature',
       template: (c) => c.stack.firebaseAuthModel(withFirestore: c.hasFirestore),
       description:
@@ -1430,10 +1376,6 @@ abstract final class ScaffoldCatalog {
       name: 'auth-repository',
       title: 'AuthRepository',
       path: 'lib/features/auth/data/repositories/auth_repository.dart',
-      // Before 10.0.0 this was the implementation of an interface in
-      // `domain/repositories/`, which a refresh leaves behind.
-      movedFrom:
-          'lib/features/auth/data/repositories/auth_repository_impl.dart',
       category: 'Auth feature',
       template: (c) => c.hasFirebaseAuthFeature
           ? c.stack.firebaseAuthRepository(
@@ -1601,7 +1543,6 @@ abstract final class ScaffoldCatalog {
         withOfflineGate: c.hasOfflineGate,
         withLocalCache: c.hasLocalCache,
         withSync: c.hasSync,
-        withStatusColors: c.hasStatusColors,
         withLocalization: c.hasLocalization,
         withEasyLocalization: c.hasEasyLocalization,
         withFeatureModule: c.hasFeatureModule,
@@ -1968,14 +1909,7 @@ abstract final class ScaffoldCatalog {
   /// not to generate is not missing, it is declined.
   static List<ScaffoldSpec> generated(String projectRoot) {
     final context = ScaffoldContext.detect(projectRoot);
-    return all
-        .where(
-          (spec) =>
-              File(context.resolve(spec.pathIn(context))).existsSync() ||
-              (spec.movedFrom != null &&
-                  File(context.resolve(spec.movedFrom!)).existsSync()),
-        )
-        .toList();
+    return all.where((spec) => context.hasFile(spec.pathIn(context))).toList();
   }
 }
 
@@ -1988,7 +1922,6 @@ SkillOptions _skillOptions(ScaffoldContext c) => SkillOptions(
   withLocalization: c.hasLocalization,
   withEasyLocalization: c.hasEasyLocalization,
   withDarkTheme: c.hasDarkTheme,
-  withStatusColors: c.hasStatusColors,
   withWorkflows: c.hasWorkflows,
   blocConcurrency: c.hasBlocConcurrency,
   withLocalCache: c.hasLocalCache,

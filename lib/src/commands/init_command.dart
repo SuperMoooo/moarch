@@ -19,6 +19,8 @@ import 'package:moarch/src/templates/misc/workflow_templates.dart';
 import 'package:moarch/src/utils/checklist.dart';
 import 'package:path/path.dart' as p;
 
+import '../templates/misc/assets_templates.dart';
+import '../templates/assets/bundled_fonts.dart';
 import '../templates/config/config_templates.dart';
 import '../templates/core/analytics_templates.dart';
 import '../templates/core/cache_templates.dart';
@@ -843,7 +845,7 @@ class InitCommand extends Command<int> {
               _kDarkTheme,
               defaultOn: false,
               description:
-                  'A dark half for AppConstants and AppTheme, and the user\'s '
+                  'A dark half for AppDesign and AppTheme, and the user\'s '
                   'light / dark / system choice saved across launches '
                   '(PreferencesService). Off leaves one brand theme and no '
                   'switch; add both later with `moarch create theme --dark`.',
@@ -1334,7 +1336,6 @@ class InitCommand extends Command<int> {
         withLlm: stack.contains(_kLocalAi),
         withDarkTheme: stack.contains(_kDarkTheme),
         withThemeMode: stack.contains(_kDarkTheme),
-        withStatusColors: true,
         withMoAdapt: stack.contains(_kMoAdapt),
         withWorkflows: stack.contains(_kWorkflows),
         withLocalCache: stack.contains(_kOfflineFirst),
@@ -1389,7 +1390,6 @@ class InitCommand extends Command<int> {
             withOfflineGate: stack.contains(_kOfflineGate),
             withLocalCache: stack.contains(_kOfflineFirst),
             withSync: stack.contains(_kSync),
-            withStatusColors: true,
             withLocalization: stack.contains(_kLocalizations),
             withEasyLocalization: stack.contains(_kEasyLocalization),
             withFeatureModule: true,
@@ -1416,7 +1416,6 @@ class InitCommand extends Command<int> {
           withLocalization: stack.contains(_kLocalizations),
           withEasyLocalization: stack.contains(_kEasyLocalization),
           withDarkTheme: stack.contains(_kDarkTheme),
-          withStatusColors: true,
           withWorkflows: stack.contains(_kWorkflows),
           blocConcurrency: stateManagement.isBloc,
           withLocalCache: stack.contains(_kOfflineFirst),
@@ -1750,7 +1749,51 @@ class InitCommand extends Command<int> {
           );
         }
       }
-      if (!dryRun) {
+      for (final folder in [
+        ...AssetsTemplates.bundledFolders,
+        AssetsTemplates.launcherFolder,
+      ]) {
+        // Git keeps no empty folder, and a bundled one that is missing breaks
+        // the build.
+        await FileUtils.writeFile(
+          p.joinAll([p.absolute(targetPath), ...folder.split('/'), '.gitkeep']),
+          '',
+        );
+      }
+      await FileUtils.writeFile(
+        p.join(p.absolute(targetPath), 'assets', 'README.md'),
+        AssetsTemplates.readme(
+          withTranslations: stack.contains(_kEasyLocalization),
+        ),
+      );
+      for (final font in BundledFont.all) {
+        await FileUtils.writeBytes(
+          p.joinAll([p.absolute(targetPath), ...font.assetPath.split('/')]),
+          font.bytes,
+        );
+        await FileUtils.writeFile(
+          p.joinAll([p.absolute(targetPath), ...font.licensePath.split('/')]),
+          font.license,
+        );
+      }
+      if (dryRun) {
+        _logger.info(
+          '  Would declare ${BundledFont.all.map((f) => f.family).join(' and ')} '
+          'under flutter: fonts and '
+          '${AssetsTemplates.bundledFolders.join(', ')} under flutter: assets '
+          'in pubspec.yaml',
+        );
+      } else {
+        await PubspecUtils.ensureAssets(
+          p.absolute(targetPath),
+          assets: AssetsTemplates.bundledFolders,
+        );
+        await PubspecUtils.ensureFonts(
+          p.absolute(targetPath),
+          assetsByFamily: {
+            for (final font in BundledFont.all) font.family: font.assetPath,
+          },
+        );
         await PubspecUtils.ensureFlutterFlags(
           p.absolute(targetPath),
           flags: ['uses-material-design: true'],
@@ -1985,9 +2028,7 @@ class InitCommand extends Command<int> {
     // Said here rather than left to the docs: the palette is the first file
     // most people open, and it is the one place the choice is invisible.
     if (!stack.contains(_kDarkTheme)) {
-      _logger.info(
-        '  One brand palette in core/constants/app_constants.dart —',
-      );
+      _logger.info('  One brand palette in core/constants/app_design.dart —');
       _logger.info(
         '  add the dark half later with `moarch create theme --dark`.',
       );
@@ -2115,7 +2156,9 @@ class InitCommand extends Command<int> {
       if (wantsLocales) 'CFBundleLocalizations (en, pt)',
       if (wantsMedia) 'camera/photo library/microphone usage descriptions',
       if (wantsUrlLauncher) 'LSApplicationQueriesSchemes',
-      if (wantsFcm) 'UIBackgroundModes (remote-notification)',
+      if (wantsFcm)
+        'UIBackgroundModes (remote-notification) and '
+            'FirebaseMessagingInstallationIdEnabled',
       if (wantsBiometrics) 'NSFaceIDUsageDescription',
       if (wantsSync)
         'UIBackgroundModes (fetch) and BGTaskSchedulerPermittedIdentifiers',
@@ -2620,8 +2663,12 @@ class InitCommand extends Command<int> {
       );
     }
     await FileUtils.writeFile(
-      p.join(c, 'constants', 'app_constants.dart'),
-      CoreTemplates.appConstants(withDark: stack.contains(_kDarkTheme)),
+      p.join(c, 'constants', 'app_design.dart'),
+      CoreTemplates.appDesign(withDark: stack.contains(_kDarkTheme)),
+    );
+    await FileUtils.writeFile(
+      p.join(c, 'constants', 'app_assets.dart'),
+      AssetsTemplates.appAssets(),
     );
     await FileUtils.writeFile(
       p.join(c, 'constants', 'api_constants.dart'),
@@ -2767,7 +2814,7 @@ class InitCommand extends Command<int> {
     );
   }
 
-  /// [withPushNotifications] registers the device's FCM token with the backend
+  /// [withPushNotifications] registers the device's FCM registration with the backend
   /// on login, on register and on session restore.
   Future<void> _buildAuthFeature(
     String libPath,
@@ -2883,7 +2930,7 @@ class InitCommand extends Command<int> {
   ///
   /// [withFirestore] additionally keeps a `users/{uid}` profile document in
   /// step with the account, and [withPushNotifications] registers the device's
-  /// FCM token against the user on sign-in and on session restore.
+  /// FCM registration against the user on sign-in and on session restore.
   Future<void> _buildFirebaseAuthFeature(
     String libPath,
     StackTemplates templates, {
@@ -2964,10 +3011,11 @@ class InitCommand extends Command<int> {
     );
     await FileUtils.writeFile(
       p.join(c, 'theme', 'app_theme.dart'),
-      ConfigTemplates.appTheme(
-        withDark: stack.contains(_kDarkTheme),
-        withStatusColors: true,
-      ),
+      ConfigTemplates.appTheme(withDark: stack.contains(_kDarkTheme)),
+    );
+    await FileUtils.writeFile(
+      p.join(c, 'theme', 'app_shadows.dart'),
+      ConfigTemplates.appShadows(withDark: stack.contains(_kDarkTheme)),
     );
     await FileUtils.writeFile(
       p.join(c, 'theme', 'app_status_colors.dart'),
@@ -3083,10 +3131,7 @@ class InitCommand extends Command<int> {
       hasDio: stack.contains(_kDio),
       hasDarkTheme: stack.contains(_kDarkTheme),
       // Written by _buildConfig, which runs first.
-      hasStatusColors: true,
-      // AppConstants is written by _buildCore, with the curves.
-      hasMotionTokens: true,
-      hasCornerTokens: true,
+      // AppDesign is written by _buildCore, with the curves.
       // And ApiConstants, with every path this checklist calls.
       apiEndpoints: CoreTemplates.declaredEndpoints(_apiConstants(stack)),
       stateManagement: stateManagement,

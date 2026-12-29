@@ -268,7 +268,8 @@ void main() {
       expect(
         output,
         contains(
-          'onTapDown: (details) => _report(_scoreFor(index, details.localPosition.dx)),',
+          'onTapDown: (details) =>\n'
+          '          _report(_scoreFor(index, details.localPosition.dx)),',
         ),
       );
     });
@@ -296,7 +297,7 @@ void main() {
     test('meets the tap target without growing the star', () {
       expect(
         output,
-        contains('(AppConstants.touchTarget - _starSize).clamp(0, 24) / 2,'),
+        contains('(AppDesign.touchTarget - _starSize).clamp(0, 24) / 2,'),
       );
     });
 

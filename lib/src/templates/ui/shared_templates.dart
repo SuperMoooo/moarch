@@ -14,8 +14,12 @@ class SharedTemplates {
   static String appAvatar() => r'''
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
-import '../../../core/constants/app_constants.dart';
+
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
+import '../app_variants.dart';
+
+export '../app_variants.dart';
 
 enum AppAvatarSize {
   profile(160),
@@ -34,13 +38,15 @@ class AppAvatar extends StatelessWidget {
     this.avatar,
     this.name,
     this.size = AppAvatarSize.card,
-    this.roundedSquare = false,
+    this.shape = AppShape.pill,
   });
 
   final String? avatar;
   final String? name;
   final AppAvatarSize size;
-  final bool roundedSquare;
+
+  /// [AppShape.pill] is the round avatar.
+  final AppShape shape;
 
   String _initial() {
     final trimmed = name?.trim() ?? '';
@@ -50,9 +56,9 @@ class AppAvatar extends StatelessWidget {
 
   Color _backgroundColor() {
     final trimmed = name?.trim() ?? '';
-    if (trimmed.isEmpty) return AppConstants.avatarPalette.last;
-    final index = trimmed.codeUnitAt(0) % AppConstants.avatarPalette.length;
-    return AppConstants.avatarPalette[index];
+    if (trimmed.isEmpty) return AppDesign.avatarPalette.last;
+    final index = trimmed.codeUnitAt(0) % AppDesign.avatarPalette.length;
+    return AppDesign.avatarPalette[index];
   }
 
   @override
@@ -70,9 +76,9 @@ class AppAvatar extends StatelessWidget {
           : _fallback(),
     );
 
-    final Widget clipped = roundedSquare
-        ? ClipRRect(borderRadius: AppConstants.borderRadius12, child: image)
-        : ClipOval(child: image);
+    final Widget clipped = shape == AppShape.pill
+        ? ClipOval(child: image)
+        : ClipRRect(borderRadius: shape.radius(), child: image);
 
     // Without this a screen reader announces only the fallback letter.
     return Semantics(
@@ -83,9 +89,9 @@ class AppAvatar extends StatelessWidget {
   }
 
   Widget _placeholder(BuildContext context) => Container(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-      );
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+    child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+  );
 
   Widget _fallback() {
     final background = _backgroundColor();
@@ -112,7 +118,8 @@ class AppAvatar extends StatelessWidget {
   static String appImage() => r'''
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
-import '../../../core/constants/app_constants.dart';
+
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 enum AppImageSize {
@@ -126,11 +133,7 @@ enum AppImageSize {
   final double size;
 }
 
-enum AppImageShape {
-  rectangle,
-  roundedRectangle,
-  circle,
-}
+enum AppImageShape { square, rounded, circle }
 
 class AppImage extends StatelessWidget {
   const AppImage({
@@ -140,9 +143,9 @@ class AppImage extends StatelessWidget {
     this.width,
     this.height,
     this.size = AppImageSize.medium,
-    this.shape = AppImageShape.roundedRectangle,
+    this.shape = AppImageShape.rounded,
     this.fit = BoxFit.cover,
-    this.placeholderAsset = 'assets/images/placeholder_image.jpg',
+    this.placeholderAsset,
     this.semanticLabel,
   });
 
@@ -153,7 +156,9 @@ class AppImage extends StatelessWidget {
   final AppImageSize size;
   final AppImageShape shape;
   final BoxFit fit;
-  final String placeholderAsset;
+
+  /// Shown when the picture cannot be; null draws an icon in theme colors.
+  final String? placeholderAsset;
 
   /// What a screen reader announces in place of the picture.
   final String? semanticLabel;
@@ -178,11 +183,11 @@ class AppImage extends StatelessWidget {
 
     final Widget clipped = switch (shape) {
       AppImageShape.circle => ClipOval(child: image),
-      AppImageShape.roundedRectangle => ClipRRect(
-          borderRadius: AppConstants.borderRadius12,
-          child: image,
-        ),
-      AppImageShape.rectangle => image,
+      AppImageShape.rounded => ClipRRect(
+        borderRadius: AppDesign.borderRadius12,
+        child: image,
+      ),
+      AppImageShape.square => image,
     };
 
     if (semanticLabel == null) return ExcludeSemantics(child: clipped);
@@ -195,9 +200,9 @@ class AppImage extends StatelessWidget {
   }
 
   Widget _placeholder(BuildContext context) => Container(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-      );
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+    child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+  );
 
   Widget _localOrFallback() {
     final path = assetPath;
@@ -211,19 +216,88 @@ class AppImage extends StatelessWidget {
     return _fallback();
   }
 
-  Widget _fallback() => Image.asset(
-        placeholderAsset,
-        fit: fit,
-        errorBuilder: (context, error, stackTrace) => Builder(
-          builder: (context) => ColoredBox(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            child: Icon(
-              Icons.image_not_supported_outlined,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      );
+  Widget _fallback() {
+    final asset = placeholderAsset;
+    if (asset == null) return const _MissingImage();
+    return Image.asset(
+      asset,
+      fit: fit,
+      errorBuilder: (context, error, stackTrace) => const _MissingImage(),
+    );
+  }
+}
+
+class _MissingImage extends StatelessWidget {
+  const _MissingImage();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+    child: Icon(
+      Icons.image_not_supported_outlined,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+}
+''';
+
+  /// Returns the generated appVariants template: the enums every widget's
+  /// `variant`, `shape` and `size` share, and the colors a variant stands for.
+  static String appVariants() => r'''
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/constants/app_design.dart';
+
+/// Color role of a widget.
+enum AppVariant { primary, secondary, tertiary, danger }
+
+/// Corner shape of a widget.
+enum AppShape { square, rounded, pill }
+
+/// Scale of a widget.
+enum AppSize { small, medium, large }
+
+extension AppShapeRadius on AppShape {
+  /// The corners this shape draws; [rounded] is the radius that is not a pill.
+  BorderRadius radius({BorderRadius? rounded}) => switch (this) {
+    AppShape.square => BorderRadius.zero,
+    AppShape.rounded => rounded ?? AppDesign.borderRadius12,
+    AppShape.pill => AppDesign.borderRadiusFull,
+  };
+}
+
+/// The theme colors behind an [AppVariant].
+abstract final class AppAccent {
+  /// The variant's color, or null to leave the slot to the theme.
+  static Color? orNull(BuildContext context, AppVariant? variant) {
+    if (variant == null) return null;
+    final colorScheme = Theme.of(context).colorScheme;
+    return switch (variant) {
+      AppVariant.primary => colorScheme.primary,
+      AppVariant.secondary => colorScheme.onSurface,
+      AppVariant.tertiary => colorScheme.onSurfaceVariant,
+      AppVariant.danger => colorScheme.error,
+    };
+  }
+
+  /// The variant's color, else [ColorScheme.primary].
+  static Color of(BuildContext context, AppVariant? variant) =>
+      orNull(context, variant) ?? Theme.of(context).colorScheme.primary;
+
+  /// The color that reads on top of [orNull], or null without a variant.
+  static Color? onOrNull(BuildContext context, AppVariant? variant) {
+    if (variant == null) return null;
+    final colorScheme = Theme.of(context).colorScheme;
+    return switch (variant) {
+      AppVariant.primary => colorScheme.onPrimary,
+      AppVariant.secondary || AppVariant.tertiary => colorScheme.surface,
+      AppVariant.danger => colorScheme.onError,
+    };
+  }
+
+  /// The color that reads on top of [of].
+  static Color onOf(BuildContext context, AppVariant? variant) =>
+      onOrNull(context, variant) ?? Theme.of(context).colorScheme.onPrimary;
 }
 ''';
 
@@ -289,19 +363,14 @@ class AppImage extends StatelessWidget {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';$biometricImports
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
+import '../app_variants.dart';
 
-/// Role of [AppButton]; every color it paints derives from it.
-enum AppButtonVariant { primary, secondary, tertiary, danger }
+export '../app_variants.dart';
 
 /// Fill treatment of [AppButton].
 enum AppButtonType { filled, outlined, ghost }
-
-/// Corner shape of [AppButton].
-enum AppButtonShape { square, rounded, pill }
-
-enum AppButtonSize { large, medium, small }
 
 typedef _ButtonSizeConfig = ({
   double height,
@@ -319,15 +388,15 @@ $classDeclaration
     this.isLoading = false,
     this.isDisabled = false,
     this.type = AppButtonType.filled,
-    this.shape = AppButtonShape.rounded,
+    this.shape = AppShape.rounded,
     this.prefixIcon,
     this.suffixIcon,
     this.width,
-    this.size = AppButtonSize.medium,
+    this.size = AppSize.medium,
     this.hint,$requireAuthParam
   });
 
-  final AppButtonVariant variant;
+  final AppVariant variant;
   final String label;
 
   /// Tap handler; null disables the button.
@@ -341,49 +410,49 @@ $classDeclaration
   final bool isDisabled;
 
   final AppButtonType type;
-  final AppButtonShape shape;
+  final AppShape shape;
   final IconData? prefixIcon;
   final IconData? suffixIcon;
   final double? width;
-  final AppButtonSize size;
+  final AppSize size;
 
   /// A line centered above the button, e.g. what the action costs.
   final String? hint;$requireAuthField
 
   _ButtonSizeConfig _getSizeConfig(TextTheme textTheme) => switch (size) {
-    AppButtonSize.small => (
-      height: AppConstants.touchTarget,
+    AppSize.small => (
+      height: AppDesign.touchTarget,
       textStyle: textTheme.labelLarge,
-      iconSize: AppConstants.iconSmall,
-      padding: AppConstants.padding12,
+      iconSize: AppDesign.iconSmall,
+      padding: AppDesign.padding12,
     ),
-    AppButtonSize.medium => (
-      height: AppConstants.touchTarget + AppConstants.space4,
+    AppSize.medium => (
+      height: AppDesign.touchTarget + AppDesign.space4,
       textStyle: textTheme.titleMedium,
-      iconSize: AppConstants.iconSmall + AppConstants.space4,
-      padding: AppConstants.padding16,
+      iconSize: AppDesign.iconSmall + AppDesign.space4,
+      padding: AppDesign.padding16,
     ),
-    AppButtonSize.large => (
-      height: AppConstants.touchTarget + AppConstants.space8,
+    AppSize.large => (
+      height: AppDesign.touchTarget + AppDesign.space8,
       textStyle: textTheme.titleMedium,
-      iconSize: AppConstants.iconMedium,
-      padding: AppConstants.padding16,
+      iconSize: AppDesign.iconMedium,
+      padding: AppDesign.padding16,
     ),
   };
 
   bool get _isAccented =>
-      variant == AppButtonVariant.primary || variant == AppButtonVariant.danger;
+      variant == AppVariant.primary || variant == AppVariant.danger;
 
   (Color, Color) _colorsOf(ThemeData theme) => switch (variant) {
-    AppButtonVariant.primary => (
+    AppVariant.primary => (
       theme.colorScheme.primary,
       theme.colorScheme.onPrimary,
     ),
-    AppButtonVariant.secondary || AppButtonVariant.tertiary => (
+    AppVariant.secondary || AppVariant.tertiary => (
       theme.colorScheme.onSurface,
       theme.colorScheme.surface,
     ),
-    AppButtonVariant.danger => (
+    AppVariant.danger => (
       theme.colorScheme.error,
       theme.colorScheme.onError,
     ),
@@ -396,7 +465,7 @@ $classDeclaration
     final (accent, onAccent) = _colorsOf(theme);
 
     final effectiveType =
-        variant == AppButtonVariant.tertiary && type == AppButtonType.filled
+        variant == AppVariant.tertiary && type == AppButtonType.filled
         ? AppButtonType.outlined
         : type;
 
@@ -415,7 +484,7 @@ $classDeclaration
     final (disabledBackground, disabledForeground) = switch (effectiveType) {
       AppButtonType.filled when !_isAccented => (
         backgroundColor.withValues(alpha: 0.5),
-        foregroundColor.withValues(alpha: 0.38),
+        foregroundColor.withValues(alpha: AppDesign.disabledOpacity),
       ),
       AppButtonType.filled => (
         accent.withValues(alpha: 0.35),
@@ -446,11 +515,7 @@ $classDeclaration
               ? foregroundColor
               : disabledForeground,
           shape: RoundedRectangleBorder(
-            borderRadius: switch (shape) {
-              AppButtonShape.square => BorderRadius.zero,
-              AppButtonShape.rounded => AppConstants.borderRadius12,
-              AppButtonShape.pill => AppConstants.borderRadiusFull,
-            },
+            borderRadius: shape.radius(),
             side: effectiveType == AppButtonType.outlined
                 ? BorderSide(color: borderColor, width: 1.5)
                 : BorderSide.none,
@@ -475,7 +540,7 @@ $classDeclaration
                       size: sizeConfig.iconSize,
                       color: foregroundColor,
                     ),
-                    const SizedBox(width: AppConstants.space4),
+                    const SizedBox(width: AppDesign.space4),
                   ],
                   Flexible(
                     child: Text(
@@ -489,7 +554,7 @@ $classDeclaration
                     ),
                   ),
                   if (suffixIcon != null) ...[
-                    const SizedBox(width: AppConstants.space4),
+                    const SizedBox(width: AppDesign.space4),
                     Icon(
                       suffixIcon,
                       size: sizeConfig.iconSize,
@@ -509,7 +574,7 @@ $classDeclaration
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Padding(
-            padding: const EdgeInsets.only(bottom: AppConstants.space4),
+            padding: const EdgeInsets.only(bottom: AppDesign.space4),
             child: Text(
               hint!,
               textAlign: TextAlign.center,
@@ -531,19 +596,17 @@ $classDeclaration
   static String appLeadingIcon() => r'''
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
+import '../app_variants.dart';
 
-/// Color role of [AppLeadingIcon].
-enum AppLeadingIconVariant { primary, secondary, tertiary, danger }
+export '../app_variants.dart';
 
 /// Fill treatment of [AppLeadingIcon].
 enum AppLeadingIconType { filled, tonal, outlined, plain }
 
 /// Corner shape of the container.
 enum AppLeadingIconShape { square, rounded, circle }
-
-enum AppLeadingIconSize { small, medium, large }
 
 typedef _LeadingIconSizeConfig = ({double container, double icon});
 
@@ -553,50 +616,46 @@ class AppLeadingIcon extends StatelessWidget {
   const AppLeadingIcon({
     super.key,
     required this.icon,
-    this.variant = AppLeadingIconVariant.primary,
+    this.variant = AppVariant.primary,
     this.type = AppLeadingIconType.tonal,
     this.shape = AppLeadingIconShape.rounded,
-    this.size = AppLeadingIconSize.medium,
+    this.size = AppSize.medium,
   });
 
   final IconData icon;
-  final AppLeadingIconVariant variant;
+  final AppVariant variant;
   final AppLeadingIconType type;
   final AppLeadingIconShape shape;
-  final AppLeadingIconSize size;
+  final AppSize size;
 
-  static const double _tonalFillOpacity = 0.12;
   static const double _outlinedBorderWidth = 1.5;
 
   _LeadingIconSizeConfig _sizeConfig() => switch (size) {
-    AppLeadingIconSize.small => (container: 32.0, icon: AppConstants.iconSmall),
-    AppLeadingIconSize.medium => (
-      container: AppConstants.touchTarget,
-      icon: AppConstants.iconMedium,
+    AppSize.small => (container: 32.0, icon: AppDesign.iconSmall),
+    AppSize.medium => (
+      container: AppDesign.touchTarget,
+      icon: AppDesign.iconMedium,
     ),
-    AppLeadingIconSize.large => (
-      container: AppConstants.touchTarget + 16,
-      icon: AppConstants.iconLarge,
+    AppSize.large => (
+      container: AppDesign.touchTarget + 16,
+      icon: AppDesign.iconLarge,
     ),
   };
 
   (Color, Color) _colorsOf(ThemeData theme) => switch (variant) {
-    AppLeadingIconVariant.primary => (
+    AppVariant.primary => (
       theme.colorScheme.primary,
       theme.colorScheme.onPrimary,
     ),
-    AppLeadingIconVariant.secondary => (
+    AppVariant.secondary => (
       theme.colorScheme.secondary,
       theme.colorScheme.onSecondary,
     ),
-    AppLeadingIconVariant.tertiary => (
+    AppVariant.tertiary => (
       theme.colorScheme.tertiary,
       theme.colorScheme.onTertiary,
     ),
-    AppLeadingIconVariant.danger => (
-      theme.colorScheme.error,
-      theme.colorScheme.onError,
-    ),
+    AppVariant.danger => (theme.colorScheme.error, theme.colorScheme.onError),
   };
 
   @override
@@ -613,7 +672,7 @@ class AppLeadingIcon extends StatelessWidget {
       AppLeadingIconType.filled => (accent, onAccent),
       AppLeadingIconType.tonal => (
         Color.alphaBlend(
-          accent.withValues(alpha: _tonalFillOpacity),
+          accent.withValues(alpha: AppDesign.tonalOpacity),
           theme.colorScheme.surface,
         ),
         accent,
@@ -635,7 +694,7 @@ class AppLeadingIcon extends StatelessWidget {
             ? null
             : shape == AppLeadingIconShape.square
             ? BorderRadius.zero
-            : AppConstants.borderRadius12,
+            : AppDesign.borderRadius12,
         border: type == AppLeadingIconType.outlined
             ? Border.all(color: accent, width: _outlinedBorderWidth)
             : null,
@@ -650,25 +709,18 @@ class AppLeadingIcon extends StatelessWidget {
   static String appInputConfig() => r'''
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
+import '../app_variants.dart';
 
-/// Color role of an input; every color it paints derives from it.
-enum AppInputVariant { primary, secondary, tertiary, danger }
+export '../app_variants.dart';
 
 /// Fill treatment of an input.
 enum AppInputType { filled, outlined, underline }
 
-/// Corner shape of an input.
-enum AppInputShape { square, rounded, pill }
-
-/// Text scale of an input — drives the value text, the hint, the icons and the
-/// vertical padding together so the field grows as one.
-enum AppInputSize { small, medium, large }
-
 /// Where a field's label goes.
 enum AppInputLabelMode { above, floating, placeholder, none }
 
-/// Font, icon and padding metrics for one [AppInputSize].
+/// Font, icon and padding metrics for one [AppSize].
 typedef InputSizeConfig = ({
   double fontSize,
   double iconSize,
@@ -681,36 +733,36 @@ class AppInputConfig {
     this.labelMode = AppInputLabelMode.above,
     this.variant,
     this.type = AppInputType.filled,
-    this.shape = AppInputShape.rounded,
-    this.size = AppInputSize.medium,
+    this.shape = AppShape.rounded,
+    this.size = AppSize.medium,
     this.showRequiredMarker = true,
     this.requiredMarker = ' *',
     this.requiredMessage = 'This field is required',
-    this.labelGap = AppConstants.space8,
+    this.labelGap = AppDesign.space8,
     this.floatingLabelBehavior = FloatingLabelBehavior.auto,
     this.showCounter = false,
     this.autovalidateMode,
     this.searchableThreshold = 30,
     this.idleBorderWidth = 1,
     this.focusedBorderWidth = 1.5,
-    this.idleBorderOpacity = 0.4,
+    this.idleBorderOpacity = AppDesign.borderOpacity,
     this.fillOpacity = 0.06,
-    this.disabledOpacity = 0.38,
+    this.disabledOpacity = AppDesign.disabledOpacity,
     this.hintOpacity = 0.35,
     this.smallMetrics = const (
-      fontSize: AppConstants.fontSize14,
-      iconSize: AppConstants.iconSmall,
-      verticalPadding: AppConstants.space8,
+      fontSize: AppDesign.fontSize14,
+      iconSize: AppDesign.iconSmall,
+      verticalPadding: AppDesign.space8,
     ),
     this.mediumMetrics = const (
-      fontSize: AppConstants.fontSize16,
-      iconSize: AppConstants.iconMedium,
-      verticalPadding: (AppConstants.touchTarget - AppConstants.fontSize16) / 2,
+      fontSize: AppDesign.fontSize16,
+      iconSize: AppDesign.iconMedium,
+      verticalPadding: (AppDesign.touchTarget - AppDesign.fontSize16) / 2,
     ),
     this.largeMetrics = const (
-      fontSize: AppConstants.fontSize28,
-      iconSize: AppConstants.iconLarge,
-      verticalPadding: AppConstants.space16,
+      fontSize: AppDesign.fontSize28,
+      iconSize: AppDesign.iconLarge,
+      verticalPadding: AppDesign.space16,
     ),
   });
 
@@ -736,11 +788,11 @@ class AppInputConfig {
   final FloatingLabelBehavior floatingLabelBehavior;
 
   /// The color role inputs take when the call site names none.
-  final AppInputVariant? variant;
+  final AppVariant? variant;
 
   final AppInputType type;
-  final AppInputShape shape;
-  final AppInputSize size;
+  final AppShape shape;
+  final AppSize size;
 
   /// Whether a field with a `maxLength` shows its counter.
   final bool showCounter;
@@ -769,19 +821,19 @@ class AppInputConfig {
   final InputSizeConfig mediumMetrics;
   final InputSizeConfig largeMetrics;
 
-  /// The metrics behind one [AppInputSize].
-  InputSizeConfig metricsOf(AppInputSize size) => switch (size) {
-    AppInputSize.small => smallMetrics,
-    AppInputSize.medium => mediumMetrics,
-    AppInputSize.large => largeMetrics,
+  /// The metrics behind one [AppSize].
+  InputSizeConfig metricsOf(AppSize size) => switch (size) {
+    AppSize.small => smallMetrics,
+    AppSize.medium => mediumMetrics,
+    AppSize.large => largeMetrics,
   };
 
   AppInputConfig copyWith({
     AppInputLabelMode? labelMode,
-    AppInputVariant? variant,
+    AppVariant? variant,
     AppInputType? type,
-    AppInputShape? shape,
-    AppInputSize? size,
+    AppShape? shape,
+    AppSize? size,
     bool? showRequiredMarker,
     String? requiredMarker,
     String? requiredMessage,
@@ -834,12 +886,12 @@ class AppInputConfig {
 import 'package:material_ui/material_ui.dart';
 
 import './app_input_config.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 export './app_input_config.dart';
 
-/// Resolves [AppInputVariant] + [AppInputType] into an [InputDecoration].
+/// Resolves [AppVariant] + [AppInputType] into an [InputDecoration].
 class AppInputStyle {
   const AppInputStyle._();
 
@@ -847,68 +899,48 @@ class AppInputStyle {
   static AppInputConfig get config => AppInputConfig.defaults;
 
   /// The field's variant, else [AppInputConfig.variant].
-  static AppInputVariant? variantOf(AppInputVariant? variant) =>
+  static AppVariant? variantOf(AppVariant? variant) =>
       variant ?? config.variant;
 
   /// The variant's color, or null to leave the slot to the theme.
-  static Color? accentOrNull(BuildContext context, AppInputVariant? variant) {
-    final resolved = variantOf(variant);
-    if (resolved == null) return null;
-    final colorScheme = context.theme.colorScheme;
-    return switch (resolved) {
-      AppInputVariant.primary => colorScheme.primary,
-      AppInputVariant.secondary => colorScheme.onSurface,
-      AppInputVariant.tertiary => colorScheme.onSurfaceVariant,
-      AppInputVariant.danger => colorScheme.error,
-    };
-  }
+  static Color? accentOrNull(BuildContext context, AppVariant? variant) =>
+      AppAccent.orNull(context, variantOf(variant));
 
   /// The variant's color, else [ColorScheme.primary].
-  static Color accentOf(BuildContext context, AppInputVariant? variant) =>
-      accentOrNull(context, variant) ?? context.theme.colorScheme.primary;
+  static Color accentOf(BuildContext context, AppVariant? variant) =>
+      AppAccent.of(context, variantOf(variant));
 
   /// The color that reads on top of [accentOf] (a checked box's glyph, a
   /// selected segment's label).
-  static Color onAccentOf(BuildContext context, AppInputVariant? variant) =>
-      onAccentOrNull(context, variant) ?? context.theme.colorScheme.onPrimary;
+  static Color onAccentOf(BuildContext context, AppVariant? variant) =>
+      AppAccent.onOf(context, variantOf(variant));
 
   /// [onAccentOf], or null when no variant is in play.
-  static Color? onAccentOrNull(BuildContext context, AppInputVariant? variant) {
-    final resolved = variantOf(variant);
-    if (resolved == null) return null;
-    final colorScheme = context.theme.colorScheme;
-    return switch (resolved) {
-      AppInputVariant.primary => colorScheme.onPrimary,
-      AppInputVariant.secondary => colorScheme.surface,
-      AppInputVariant.tertiary => colorScheme.surface,
-      AppInputVariant.danger => colorScheme.onError,
-    };
-  }
+  static Color? onAccentOrNull(BuildContext context, AppVariant? variant) =>
+      AppAccent.onOrNull(context, variantOf(variant));
 
   /// A field's trailing icon color: the variant's, else the theme's suffix
   /// color.
-  static Color? suffixIconColorOf(
-    BuildContext context,
-    AppInputVariant? variant,
-  ) =>
+  static Color? suffixIconColorOf(BuildContext context, AppVariant? variant) =>
       accentOrNull(context, variant) ??
       context.theme.inputDecorationTheme.suffixIconColor;
 
   /// Font, icon and padding metrics for a size.
-  static InputSizeConfig configOf(AppInputSize? size) =>
+  static InputSizeConfig configOf(AppSize? size) =>
       config.metricsOf(size ?? config.size);
 
   /// Style for the text the user types.
-  static TextStyle? textStyle(BuildContext context, {AppInputSize? size}) =>
-      context.theme.textTheme.bodyMedium?.copyWith(
-        fontSize: configOf(size).fontSize,
-      );
+  static TextStyle? textStyle(BuildContext context, {AppSize? size}) => context
+      .theme
+      .textTheme
+      .bodyMedium
+      ?.copyWith(fontSize: configOf(size).fontSize);
 
   /// Style for a field's value.
   static TextStyle? valueStyle(
     BuildContext context, {
-    AppInputSize? size,
-    AppInputVariant? variant,
+    AppSize? size,
+    AppVariant? variant,
     bool enabled = true,
   }) {
     final accent = accentOrNull(context, variant);
@@ -971,21 +1003,17 @@ class AppInputStyle {
   static double _subtextIndentOf(AppInputType type) =>
       type == AppInputType.underline
       ? 0
-      : AppConstants.space12 + _outlineGapPadding;
+      : AppDesign.space12 + _outlineGapPadding;
 
   static const double _outlineGapPadding = 4;
 
   static bool _isFilled(AppInputType type) => type == AppInputType.filled;
 
-  static BorderRadius _radiusOf(AppInputType type, AppInputShape shape) =>
-      switch (type) {
-        AppInputType.underline => BorderRadius.zero,
-        _ => switch (shape) {
-          AppInputShape.square => BorderRadius.zero,
-          AppInputShape.rounded => AppConstants.borderRadius12,
-          AppInputShape.pill => AppConstants.borderRadiusFull,
-        },
-      };
+  /// The corners of a field, for one that draws its own box.
+  static BorderRadius radiusOf({AppInputType? type, AppShape? shape}) =>
+      (type ?? config.type) == AppInputType.underline
+      ? BorderRadius.zero
+      : (shape ?? config.shape).radius();
 
   static Color _themedBorderColor(InputBorder? border, Color fallback) {
     final side = border?.borderSide;
@@ -995,7 +1023,7 @@ class AppInputStyle {
 
   static InputBorder _border(
     AppInputType type,
-    AppInputShape shape,
+    AppShape shape,
     Color color,
     double width, {
     bool labelInside = false,
@@ -1004,7 +1032,7 @@ class AppInputStyle {
     if (type == AppInputType.underline) {
       return UnderlineInputBorder(borderSide: side);
     }
-    final radius = _radiusOf(type, shape);
+    final radius = radiusOf(type: type, shape: shape);
     return labelInside
         ? _LabelInsideBorder(borderRadius: radius, borderSide: side)
         : OutlineInputBorder(borderRadius: radius, borderSide: side);
@@ -1013,10 +1041,10 @@ class AppInputStyle {
   /// Builds the decoration for an input.
   static InputDecoration decoration(
     BuildContext context, {
-    AppInputVariant? variant,
+    AppVariant? variant,
     AppInputType? type,
-    AppInputShape? shape,
-    AppInputSize? size,
+    AppShape? shape,
+    AppSize? size,
     String? label,
     AppInputLabelMode? labelMode,
     bool required = false,
@@ -1150,7 +1178,7 @@ class AppInputStyle {
         vertical: sizeConfig.verticalPadding,
         horizontal: resolvedType == AppInputType.underline
             ? 0
-            : AppConstants.space12,
+            : AppDesign.space12,
       ),
     );
   }
@@ -1222,7 +1250,7 @@ class ReadOnlyGate extends StatelessWidget {
 import 'package:material_ui/material_ui.dart';
 
 import './app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// The label of an [AppInputLabelMode.above] field, with its required marker.
@@ -1240,8 +1268,8 @@ class InputTitle extends StatelessWidget {
   final bool required;
 
   /// Null follows [AppInputConfig.defaults].
-  final AppInputVariant? variant;
-  final AppInputSize? size;
+  final AppVariant? variant;
+  final AppSize? size;
 
   /// Kept in step with the field's own alignment so the label sits over the
   /// text it describes.
@@ -1295,8 +1323,8 @@ class InputFieldLayout extends StatelessWidget {
 
   /// Null follows [AppInputConfig.defaults].
   final AppInputLabelMode? labelMode;
-  final AppInputVariant? variant;
-  final AppInputSize? size;
+  final AppVariant? variant;
+  final AppSize? size;
   final TextAlign textAlign;
 
   @override
@@ -1365,7 +1393,7 @@ class SelectionFormField<T> extends StatelessWidget {
             builder(state),
             if (error != null)
               Padding(
-                padding: const EdgeInsets.only(top: AppConstants.space4),
+                padding: const EdgeInsets.only(top: AppDesign.space4),
                 child: Text(error, style: AppInputStyle.errorStyle(context)),
               ),
           ],
@@ -1881,10 +1909,10 @@ class AppInput extends StatefulWidget {
   final AppInputLabelMode? labelMode;
 
   /// Null follows [AppInputConfig.defaults].
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputType? type;
-  final AppInputShape? shape;
-  final AppInputSize? size;
+  final AppShape? shape;
+  final AppSize? size;
 
   /// The default rule when no [validator] is given: required, then the format's
   /// check.
@@ -2050,7 +2078,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// The iOS convention for a wheel picker: a Cancel / Done bar above the wheel,
@@ -2091,7 +2119,7 @@ class CupertinoPickerSheet extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppConstants.radius24),
+          top: Radius.circular(AppDesign.radius24),
         ),
       ),
       child: SafeArea(
@@ -2227,10 +2255,10 @@ class AppDateInput extends StatefulWidget {
 
   /// Null follows [AppInputConfig.defaults].
   final AppInputLabelMode? labelMode;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputType? type;
-  final AppInputShape? shape;
-  final AppInputSize? size;
+  final AppShape? shape;
+  final AppSize? size;
 
   /// Alignment of the displayed date and the hint.
   final TextAlign textAlign;
@@ -2257,10 +2285,12 @@ class _AppDateInputState extends State<AppDateInput> {
 
   DateTime _lastSelectedDate = DateTime.now();
 
-  static final DateTime _firstDate =
-      DateTime.now().subtract(const Duration(days: 365 * 100));
-  static final DateTime _lastDate =
-      DateTime.now().add(const Duration(days: 365 * 100));
+  static final DateTime _firstDate = DateTime.now().subtract(
+    const Duration(days: 365 * 100),
+  );
+  static final DateTime _lastDate = DateTime.now().add(
+    const Duration(days: 365 * 100),
+  );
 
   @override
   void initState() {
@@ -2384,7 +2414,8 @@ class _AppDateInputState extends State<AppDateInput> {
           hint: widget.hint,
           enabled: widget.enabled,
           prefixIcon: widget.prefixIcon,
-          suffixIcon: widget.suffixIcon ?? const Icon(Icons.calendar_today_outlined),
+          suffixIcon:
+              widget.suffixIcon ?? const Icon(Icons.calendar_today_outlined),
         ),
       ),
     );
@@ -2466,10 +2497,10 @@ class AppTimeInput extends StatefulWidget {
 
   /// Null follows [AppInputConfig.defaults].
   final AppInputLabelMode? labelMode;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputType? type;
-  final AppInputShape? shape;
-  final AppInputSize? size;
+  final AppShape? shape;
+  final AppSize? size;
 
   /// Alignment of the displayed time and the hint.
   final TextAlign textAlign;
@@ -2631,7 +2662,7 @@ import 'package:flutter/services.dart';
 
 import './app_input_style.dart';
 import './app_search_field.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// A bottom sheet that picks one row out of a long list, with a search field
@@ -2703,7 +2734,7 @@ class SearchPickerSheet<T> extends StatefulWidget {
   final String emptyLabel;
 
   /// Null follows [AppInputConfig.defaults].
-  final AppInputVariant? variant;
+  final AppVariant? variant;
 
   /// Opens the sheet and resolves to the picked item, or null if dismissed.
   static Future<T?> show<T>(
@@ -2718,7 +2749,7 @@ class SearchPickerSheet<T> extends StatefulWidget {
     String Function(T item)? trailingLabelOf,
     List<T> Function(List<T> items, String query)? filter,
     String emptyLabel = 'Nothing matches that search',
-    AppInputVariant? variant,
+    AppVariant? variant,
   }) {
     return showModalBottomSheet<T>(
       context: context,
@@ -2756,7 +2787,7 @@ class SearchPickerSheet<T> extends StatefulWidget {
     String Function(T item)? trailingLabelOf,
     List<T> Function(List<T> items, String query)? filter,
     String emptyLabel = 'Nothing matches that search',
-    AppInputVariant? variant,
+    AppVariant? variant,
   }) {
     return showModalBottomSheet<List<T>>(
       context: context,
@@ -2855,7 +2886,7 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
         color: theme.colorScheme.surface,
         clipBehavior: Clip.antiAlias,
         borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppConstants.radius24),
+          top: Radius.circular(AppDesign.radius24),
         ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -2867,7 +2898,7 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Padding(
-                  padding: AppConstants.padding16,
+                  padding: AppDesign.padding16,
                   child: Column(
                     children: [
                       Text(
@@ -2876,7 +2907,7 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const SizedBox(height: AppConstants.space12),
+                      const SizedBox(height: AppDesign.space12),
                       AppSearchField(
                         hint: widget.searchHint,
                         autofocus: true,
@@ -2890,7 +2921,7 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
                 Flexible(
                   child: rows.isEmpty
                       ? Padding(
-                          padding: AppConstants.padding24,
+                          padding: AppDesign.padding24,
                           child: Text(
                             widget.emptyLabel,
                             style: theme.textTheme.bodyMedium?.copyWith(
@@ -2985,23 +3016,20 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
     );
 
     if (label == null) return checkbox;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [label, checkbox],
-    );
+    return Row(mainAxisSize: MainAxisSize.min, children: [label, checkbox]);
   }
 
   Widget _confirmBar(ThemeData theme, Color accent) {
     final max = widget.maxSelected;
     return Container(
-      padding: AppConstants.padding16,
+      padding: AppDesign.padding16,
       decoration: BoxDecoration(
         border: Border(
           top: BorderSide(color: theme.colorScheme.outlineVariant),
         ),
       ),
       child: Row(
-        spacing: AppConstants.space12,
+        spacing: AppDesign.space12,
         children: [
           Expanded(
             child: Text(
@@ -3036,10 +3064,11 @@ const double _maxHeightFactor = 0.85;
   static String appDropdown() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import './app_input_style.dart';
 import './input_title.dart';
 import './search_picker_sheet.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 
 // Usage with a model:
 //  AppDropdownInput<CategoryModel>(
@@ -3150,10 +3179,10 @@ class AppDropdownInput<T> extends StatelessWidget {
 
   /// Null follows [AppInputConfig.defaults].
   final AppInputLabelMode? labelMode;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputType? type;
-  final AppInputShape? shape;
-  final AppInputSize? size;
+  final AppShape? shape;
+  final AppSize? size;
 
   /// Alignment of the selected value and the hint.
   final TextAlign textAlign;
@@ -3187,22 +3216,27 @@ class AppDropdownInput<T> extends StatelessWidget {
     BuildContext context, {
     Widget? suffix,
     String? errorText,
-  }) => AppInputStyle.decoration(
-    context,
-    variant: variant,
-    type: type,
-    shape: shape,
-    size: size,
-    label: label,
-    labelMode: labelMode,
-    required: required,
-    hint: hint,
-    prefixIcon: prefixIcon,
-    suffixIcon: suffix,
-    enabled: enabled,
-  ).copyWith(
-    error: AppInputStyle.decorationErrorOrNull(context, errorText, type: type),
-  );
+  }) =>
+      AppInputStyle.decoration(
+        context,
+        variant: variant,
+        type: type,
+        shape: shape,
+        size: size,
+        label: label,
+        labelMode: labelMode,
+        required: required,
+        hint: hint,
+        prefixIcon: prefixIcon,
+        suffixIcon: suffix,
+        enabled: enabled,
+      ).copyWith(
+        error: AppInputStyle.decorationErrorOrNull(
+          context,
+          errorText,
+          type: type,
+        ),
+      );
 
   Widget? _trailing(T? selected) {
     if (suffixIcon != null) return suffixIcon;
@@ -3312,7 +3346,7 @@ class AppDropdownInput<T> extends StatelessWidget {
           enabled: enabled,
           child: InkWell(
             onTap: enabled ? () => _openSheet(context, state) : null,
-            borderRadius: AppConstants.borderRadius12,
+            borderRadius: AppDesign.borderRadius12,
             child: InputDecorator(
               decoration: _decoration(
                 context,
@@ -3397,9 +3431,10 @@ class AppDropdownInput<T> extends StatelessWidget {
   static String appCheckbox() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import './app_input_style.dart';
 
-/// A [Checkbox] sized from [AppInputSize] so it reads as part of the same input
+/// A [Checkbox] sized from [AppSize] so it reads as part of the same input
 /// family.
 class AppCheckbox extends StatelessWidget {
   const AppCheckbox({
@@ -3422,12 +3457,12 @@ class AppCheckbox extends StatelessWidget {
   /// Leave it out — or pass null — to render the box disabled.
   final ValueChanged<bool?>? onChanged;
 
-  final AppInputVariant? variant;
-  final AppInputSize? size;
+  final AppVariant? variant;
+  final AppSize? size;
 
-  /// [AppInputShape.pill] renders as a circular checkbox; any other shape
-  /// leaves the corners to `checkboxTheme`.
-  final AppInputShape? shape;
+  /// [AppShape.pill] is a circular checkbox and [AppShape.rounded] leaves the
+  /// corners to `checkboxTheme`.
+  final AppShape? shape;
   final bool tristate;
 
   /// Shows the value at full strength but refuses to change it — see
@@ -3439,10 +3474,10 @@ class AppCheckbox extends StatelessWidget {
   static const double _borderWidth = 1.5;
   static const double _idleBorderOpacity = 0.6;
 
-  double _scaleOf(AppInputSize size) => switch (size) {
-    AppInputSize.small => 0.85,
-    AppInputSize.medium => 1,
-    AppInputSize.large => 1.15,
+  double _scaleOf(AppSize size) => switch (size) {
+    AppSize.small => 0.85,
+    AppSize.medium => 1,
+    AppSize.large => 1.15,
   };
 
   @override
@@ -3471,9 +3506,11 @@ class AppCheckbox extends StatelessWidget {
                   color: accent.withValues(alpha: _idleBorderOpacity),
                   width: _borderWidth,
                 ),
-          shape: (shape ?? config.shape) == AppInputShape.pill
-              ? const CircleBorder()
-              : null,
+          shape: switch (shape ?? config.shape) {
+            AppShape.square => const RoundedRectangleBorder(),
+            AppShape.rounded => null,
+            AppShape.pill => const CircleBorder(),
+          },
           materialTapTargetSize: dense
               ? MaterialTapTargetSize.shrinkWrap
               : MaterialTapTargetSize.padded,
@@ -3489,10 +3526,11 @@ class AppCheckbox extends StatelessWidget {
   static String appCheckboxLabel() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import './app_checkbox.dart';
 import './app_input_style.dart';
 import './input_title.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// [AppCheckbox] paired with a tappable label (and optional subtitle), the
@@ -3533,9 +3571,9 @@ class AppCheckboxLabel extends StatelessWidget {
   /// When the row validates itself.
   final AutovalidateMode? autovalidateMode;
 
-  final AppInputVariant? variant;
-  final AppInputSize? size;
-  final AppInputShape? shape;
+  final AppVariant? variant;
+  final AppSize? size;
+  final AppShape? shape;
 
   /// Shows the row at full strength but refuses to toggle it — see
   /// [ReadOnlyGate].
@@ -3574,12 +3612,10 @@ class AppCheckboxLabel extends StatelessWidget {
           readOnly: readOnly,
           child: MergeSemantics(
             child: InkWell(
-              borderRadius: AppConstants.borderRadius8,
+              borderRadius: AppDesign.borderRadius8,
               onTap: live ? () => toggle(!value) : null,
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: AppConstants.space4,
-                ),
+                padding: const EdgeInsets.symmetric(vertical: AppDesign.space4),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -3591,7 +3627,7 @@ class AppCheckboxLabel extends StatelessWidget {
                       shape: shape,
                       dense: true,
                     ),
-                    const SizedBox(width: AppConstants.space8),
+                    const SizedBox(width: AppDesign.space8),
                     Expanded(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -3630,6 +3666,7 @@ class AppCheckboxLabel extends StatelessWidget {
   static String appSwitch() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import './app_input_style.dart';
 
 /// An on/off toggle for settings rows.
@@ -3647,7 +3684,7 @@ class AppSwitch extends StatelessWidget {
   /// Leave it out — or pass null — to render the switch disabled.
   final ValueChanged<bool>? onChanged;
 
-  final AppInputVariant? variant;
+  final AppVariant? variant;
 
   /// Shows the state at full strength but refuses to change it — see
   /// [ReadOnlyGate].
@@ -3680,8 +3717,9 @@ class AppSwitch extends StatelessWidget {
   static String appSegmented() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import './app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 
 /// An exclusive single-choice segmented control (2-4 options), for
 /// Day/Week/Month-style switches.
@@ -3694,6 +3732,8 @@ class AppSegmented<T> extends StatelessWidget {
     this.onChanged,
     this.iconOf,
     this.variant,
+    this.shape = AppShape.rounded,
+    this.size,
     this.readOnly = false,
   });
 
@@ -3708,7 +3748,11 @@ class AppSegmented<T> extends StatelessWidget {
   /// Leave it out — or pass null — to render the whole control disabled.
   final ValueChanged<T>? onChanged;
 
-  final AppInputVariant? variant;
+  final AppVariant? variant;
+  final AppShape shape;
+
+  /// Null leaves the text to `segmentedButtonTheme`.
+  final AppSize? size;
 
   /// Shows the choice at full strength but refuses to change it — see
   /// [ReadOnlyGate].
@@ -3749,25 +3793,39 @@ class AppSegmented<T> extends StatelessWidget {
                   : Icon(iconOf!.call(segment)),
             ),
         ],
-        style: accent == null
-            ? null
-            : ButtonStyle(
-                side: const WidgetStatePropertyAll(BorderSide.none),
-                backgroundColor: WidgetStateProperty.resolveWith(
+        style: ButtonStyle(
+          textStyle: size == null
+              ? null
+              : WidgetStatePropertyAll(
+                  Theme.of(context).textTheme.labelLarge?.copyWith(
+                    fontSize: AppInputStyle.configOf(size).fontSize,
+                  ),
+                ),
+          iconSize: size == null
+              ? null
+              : WidgetStatePropertyAll(AppInputStyle.configOf(size).iconSize),
+          side: accent == null
+              ? null
+              : const WidgetStatePropertyAll(BorderSide.none),
+          backgroundColor: accent == null
+              ? null
+              : WidgetStateProperty.resolveWith(
                   (states) => states.contains(WidgetState.selected)
                       ? accent
                       : Colors.transparent,
                 ),
-                foregroundColor: WidgetStateProperty.resolveWith(
+          foregroundColor: accent == null
+              ? null
+              : WidgetStateProperty.resolveWith(
                   (states) =>
                       states.contains(WidgetState.selected) ? onAccent : accent,
                 ),
-                shape: WidgetStatePropertyAll(
-                  RoundedRectangleBorder(
-                    borderRadius: AppConstants.borderRadius8,
-                  ),
-                ),
-              ),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: shape.radius(rounded: AppDesign.borderRadius8),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -3778,9 +3836,13 @@ class AppSegmented<T> extends StatelessWidget {
   static String appChoiceChip() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import './app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
+
+/// Fill treatment of an unselected [AppChoiceChip].
+enum AppChipType { filled, outlined }
 
 /// A single selectable chip.
 class AppChoiceChip extends StatelessWidget {
@@ -3791,6 +3853,9 @@ class AppChoiceChip extends StatelessWidget {
     this.onSelected,
     this.icon,
     this.variant,
+    this.type = AppChipType.filled,
+    this.shape = AppShape.pill,
+    this.size,
     this.readOnly = false,
   });
 
@@ -3801,7 +3866,12 @@ class AppChoiceChip extends StatelessWidget {
   final ValueChanged<bool>? onSelected;
 
   final IconData? icon;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
+  final AppChipType type;
+  final AppShape shape;
+
+  /// Null leaves the text to `chipTheme`.
+  final AppSize? size;
 
   /// Shows the chip at full strength but refuses to toggle it — see
   /// [ReadOnlyGate].
@@ -3815,6 +3885,11 @@ class AppChoiceChip extends StatelessWidget {
     final accent = AppInputStyle.accentOrNull(context, variant);
     final onAccent = AppInputStyle.onAccentOrNull(context, variant);
 
+    final fontSize = size == null
+        ? null
+        : AppInputStyle.configOf(size).fontSize;
+    final isOutlined = type == AppChipType.outlined;
+
     return ReadOnlyGate(
       readOnly: readOnly,
       child: ChoiceChip(
@@ -3825,16 +3900,25 @@ class AppChoiceChip extends StatelessWidget {
             ? null
             : Icon(
                 icon,
-                size: AppConstants.iconSmall,
+                size: AppDesign.iconSmall,
                 color: selected ? onAccent : accent,
               ),
         labelStyle: accent == null
-            ? null
+            ? theme.chipTheme.labelStyle?.copyWith(fontSize: fontSize)
             : theme.textTheme.labelLarge?.copyWith(
                 color: selected ? onAccent : theme.colorScheme.onSurface,
+                fontSize: fontSize,
               ),
         selectedColor: accent,
-        side: accent == null ? null : BorderSide.none,
+        backgroundColor: isOutlined ? Colors.transparent : null,
+        side: isOutlined
+            ? BorderSide(color: accent ?? theme.colorScheme.outline)
+            : accent == null
+            ? null
+            : BorderSide.none,
+        shape: RoundedRectangleBorder(
+          borderRadius: shape.radius(rounded: AppDesign.borderRadius8),
+        ),
         // Null is what disables a ChoiceChip; there is no `enabled` flag.
         onSelected: _live
             ? (v) {
@@ -3852,9 +3936,10 @@ class AppChoiceChip extends StatelessWidget {
   static String appRadioGroup() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import './app_input_style.dart';
 import './input_title.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// A vertical single-select list of labeled radio options.
@@ -3871,6 +3956,7 @@ class AppRadioGroup<T> extends StatelessWidget {
     this.validator,
     this.autovalidateMode,
     this.variant,
+    this.size,
     this.readOnly = false,
   });
 
@@ -3897,7 +3983,8 @@ class AppRadioGroup<T> extends StatelessWidget {
   /// When the group validates itself.
   final AutovalidateMode? autovalidateMode;
 
-  final AppInputVariant? variant;
+  final AppVariant? variant;
+  final AppSize? size;
 
   /// Shows the choice at full strength but refuses to change it — see
   /// [ReadOnlyGate], and needs no [onChanged] of its own.
@@ -3947,11 +4034,11 @@ class AppRadioGroup<T> extends StatelessWidget {
                 for (final value in values)
                   MergeSemantics(
                     child: InkWell(
-                      borderRadius: AppConstants.borderRadius8,
+                      borderRadius: AppDesign.borderRadius8,
                       onTap: live ? () => select(value) : null,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          vertical: AppConstants.space4,
+                          vertical: AppDesign.space4,
                         ),
                         child: Row(
                           children: [
@@ -3963,12 +4050,13 @@ class AppRadioGroup<T> extends StatelessWidget {
                                     MaterialTapTargetSize.shrinkWrap,
                               ),
                             ),
-                            const SizedBox(width: AppConstants.space8),
+                            const SizedBox(width: AppDesign.space8),
                             Expanded(
                               child: _RadioLabel(
                                 label: labelOf(value),
                                 subtitle: subtitleOf?.call(value),
                                 enabled: live,
+                                size: size,
                               ),
                             ),
                           ],
@@ -3990,11 +4078,13 @@ class _RadioLabel extends StatelessWidget {
     required this.label,
     required this.subtitle,
     required this.enabled,
+    required this.size,
   });
 
   final String label;
   final String? subtitle;
   final bool enabled;
+  final AppSize? size;
 
   @override
   Widget build(BuildContext context) {
@@ -4012,6 +4102,7 @@ class _RadioLabel extends StatelessWidget {
           label,
           style: textTheme.bodyLarge?.copyWith(
             color: enabled ? null : disabled,
+            fontSize: AppInputStyle.configOf(size).fontSize,
           ),
         ),
         if (subtitle != null)
@@ -4031,6 +4122,8 @@ class _RadioLabel extends StatelessWidget {
   static String appSlider() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
+import '../../../core/constants/app_design.dart';
 import './app_input_style.dart';
 
 /// A [Slider] with an optional value label shown while dragging (set
@@ -4057,7 +4150,7 @@ class AppSlider extends StatelessWidget {
   final double max;
   final int? divisions;
   final String? label;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
 
   /// Shows the value at full strength but refuses to drag — see [ReadOnlyGate].
   final bool readOnly;
@@ -4077,7 +4170,7 @@ class AppSlider extends StatelessWidget {
             activeTrackColor: accent,
             inactiveTrackColor: accent?.withValues(alpha: 0.15),
             thumbColor: accent,
-            overlayColor: accent?.withValues(alpha: 0.12),
+            overlayColor: accent?.withValues(alpha: AppDesign.tonalOpacity),
             valueIndicatorColor: accent,
           ),
           child: Slider(
@@ -4110,8 +4203,11 @@ class AppSlider extends StatelessWidget {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
+import '../app_variants.dart';
+
+export '../app_variants.dart';
 
 /// A settings/menu row: an optional leading widget (e.g. AppLeadingIcon), a
 /// title with optional subtitle, and an optional trailing widget (a value Text,
@@ -4126,6 +4222,8 @@ class AppListTile extends StatelessWidget {
     this.onTap,
     this.showChevron = false,
     this.danger = false,
+    this.variant,
+    this.shape = AppShape.rounded,
   });
 
   final String title;
@@ -4142,25 +4240,32 @@ class AppListTile extends StatelessWidget {
   /// account" / "Log out".
   final bool danger;
 
+  /// Tints the title.
+  final AppVariant? variant;
+
+  /// Corners of the tap highlight.
+  final AppShape shape;
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     // Not a ListTile, so it reads `listTileTheme` itself.
     final tileTheme = theme.listTileTheme;
     final titleColor =
-        danger ? theme.colorScheme.error : theme.colorScheme.onSurface;
+        AppAccent.orNull(context, danger ? AppVariant.danger : variant) ??
+        theme.colorScheme.onSurface;
 
     Widget? resolvedTrailing = trailing;
     if (resolvedTrailing == null && showChevron) {
       resolvedTrailing = Icon(
         Icons.chevron_right,
         color: tileTheme.iconColor ?? theme.colorScheme.onSurfaceVariant,
-        size: AppConstants.iconMedium,
+        size: AppDesign.iconMedium,
       );
     }
 
     final row = InkWell(
-      borderRadius: AppConstants.borderRadius12,
+      borderRadius: shape.radius(),
       onTap: onTap == null
           ? null
           : () {
@@ -4171,14 +4276,14 @@ class AppListTile extends StatelessWidget {
         padding:
             tileTheme.contentPadding ??
             const EdgeInsets.symmetric(
-              horizontal: AppConstants.space12,
-              vertical: AppConstants.space12,
+              horizontal: AppDesign.space12,
+              vertical: AppDesign.space12,
             ),
         child: Row(
           children: [
             if (leading != null) ...[
               leading!,
-              const SizedBox(width: AppConstants.space12),
+              const SizedBox(width: AppDesign.space12),
             ],
             Expanded(
               child: Column(
@@ -4207,7 +4312,7 @@ class AppListTile extends StatelessWidget {
               ),
             ),
             if (resolvedTrailing != null) ...[
-              const SizedBox(width: AppConstants.space12),
+              const SizedBox(width: AppDesign.space12),
               resolvedTrailing,
             ],
           ],
@@ -4227,8 +4332,12 @@ class AppListTile extends StatelessWidget {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../config/theme/app_shadows.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
+import '../app_variants.dart';
+
+export '../app_variants.dart';
 
 /// Fill treatment of [AppCard].
 enum AppCardType { elevated, filled, outlined }
@@ -4239,7 +4348,9 @@ class AppCard extends StatelessWidget {
     super.key,
     required this.child,
     this.type = AppCardType.filled,
-    this.padding = AppConstants.padding16,
+    this.variant,
+    this.shape,
+    this.padding = AppDesign.padding16,
     this.margin,
     this.borderColor,
     this.onTap,
@@ -4248,6 +4359,12 @@ class AppCard extends StatelessWidget {
 
   final Widget child;
   final AppCardType type;
+
+  /// Tints the surface, or colors the border of an [AppCardType.outlined] card.
+  final AppVariant? variant;
+
+  /// Null leaves the corners to `cardTheme`.
+  final AppShape? shape;
 
   /// Inset between the card's edge and its content.
   final EdgeInsetsGeometry padding;
@@ -4269,41 +4386,46 @@ class AppCard extends StatelessWidget {
     final theme = context.theme;
     final cardTheme = theme.cardTheme;
 
-    final surface = cardTheme.color ?? theme.colorScheme.surfaceContainerLow;
-    final shadow = cardTheme.shadowColor ?? Colors.black;
+    final accent = AppAccent.orNull(context, variant);
 
-    final shape = cardTheme.shape;
-    final radius = shape is RoundedRectangleBorder
-        ? shape.borderRadius.resolve(Directionality.of(context))
-        : AppConstants.borderRadius16;
+    final baseSurface =
+        cardTheme.color ?? theme.colorScheme.surfaceContainerLow;
+    final surface = accent == null
+        ? baseSurface
+        : Color.alphaBlend(
+            accent.withValues(alpha: AppDesign.tonalOpacity),
+            baseSurface,
+          );
+
+    final themeShape = cardTheme.shape;
+    final themeRadius = themeShape is RoundedRectangleBorder
+        ? themeShape.borderRadius.resolve(Directionality.of(context))
+        : AppDesign.borderRadius16;
+    final radius = shape?.radius(rounded: themeRadius) ?? themeRadius;
 
     final border = borderColor == null && type != AppCardType.outlined
         ? null
-        : Border.all(color: borderColor ?? theme.colorScheme.outlineVariant);
+        : Border.all(
+            color: borderColor ?? accent ?? theme.colorScheme.outlineVariant,
+          );
 
     final decoration = switch (type) {
       AppCardType.elevated => BoxDecoration(
-          color: surface,
-          borderRadius: radius,
-          border: border,
-          boxShadow: [
-            BoxShadow(
-              color: shadow.withValues(alpha: 0.08),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        color: surface,
+        borderRadius: radius,
+        border: border,
+        boxShadow: context.shadows.card,
+      ),
       AppCardType.filled => BoxDecoration(
-          color: surface,
-          borderRadius: radius,
-          border: border,
-        ),
+        color: surface,
+        borderRadius: radius,
+        border: border,
+      ),
       AppCardType.outlined => BoxDecoration(
-          color: Colors.transparent,
-          borderRadius: radius,
-          border: border,
-        ),
+        color: Colors.transparent,
+        borderRadius: radius,
+        border: border,
+      ),
     };
 
     final content = Container(
@@ -4336,6 +4458,7 @@ class AppCard extends StatelessWidget {
   /// Returns the generated appCardTile template.
   static String appCardTile() => r'''
 import 'package:material_ui/material_ui.dart';
+
 import '../cards/app_card.dart';
 import 'app_list_tile.dart';
 
@@ -4351,7 +4474,10 @@ class AppCardTile extends StatelessWidget {
     this.onTap,
     this.showChevron = false,
     this.danger = false,
+    this.variant,
     this.cardType = AppCardType.filled,
+    this.cardVariant,
+    this.shape,
     this.margin,
     this.borderColor,
   });
@@ -4369,8 +4495,17 @@ class AppCardTile extends StatelessWidget {
   /// Tints the title in the error color, for destructive rows.
   final bool danger;
 
+  /// Tints the title.
+  final AppVariant? variant;
+
   /// Surface treatment of the enclosing card.
   final AppCardType cardType;
+
+  /// Color role of the enclosing card.
+  final AppVariant? cardVariant;
+
+  /// Corners of the enclosing card.
+  final AppShape? shape;
 
   /// Inset around the outside of the card — space between this row and the one
   /// next to it, when a stack of these is standing in for a list.
@@ -4383,6 +4518,8 @@ class AppCardTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       type: cardType,
+      variant: cardVariant,
+      shape: shape,
       padding: EdgeInsets.zero,
       margin: margin,
       borderColor: borderColor,
@@ -4394,6 +4531,7 @@ class AppCardTile extends StatelessWidget {
         trailing: trailing,
         showChevron: showChevron,
         danger: danger,
+        variant: variant,
       ),
     );
   }
@@ -4404,6 +4542,8 @@ class AppCardTile extends StatelessWidget {
   static String appBadge() => r'''
 import 'package:material_ui/material_ui.dart';
 
+import '../app_variants.dart';
+
 /// Wraps [child] with a notification [Badge] — a small count or dot in the
 /// top-end corner.
 class AppBadge extends StatelessWidget {
@@ -4412,6 +4552,7 @@ class AppBadge extends StatelessWidget {
     required this.child,
     this.count,
     this.showDot = false,
+    this.variant,
     this.color,
   });
 
@@ -4421,6 +4562,9 @@ class AppBadge extends StatelessWidget {
 
   /// Null leaves the badge to `badgeTheme`, which is where an app changes what
   /// all of its badges look like.
+  final AppVariant? variant;
+
+  /// Overrides [variant]'s color.
   final Color? color;
 
   @override
@@ -4428,12 +4572,15 @@ class AppBadge extends StatelessWidget {
     if (count == null && !showDot) return child;
     if (count != null && count! <= 0) return child;
 
+    final background = color ?? AppAccent.orNull(context, variant);
+
     if (count == null) {
-      return Badge(backgroundColor: color, smallSize: 8, child: child);
+      return Badge(backgroundColor: background, smallSize: 8, child: child);
     }
 
     return Badge(
-      backgroundColor: color,
+      backgroundColor: background,
+      textColor: color == null ? AppAccent.onOrNull(context, variant) : null,
       label: Text(count! > 99 ? '99+' : '$count'),
       child: child,
     );
@@ -4441,41 +4588,22 @@ class AppBadge extends StatelessWidget {
 }
 ''';
 
-  /// Rewrites a widget's success / warning / info lookups from the fixed
-  /// `AppConstants` values to the theme's `AppStatusColors`, when the project
-  /// has it — which is what makes them follow a dark theme.
-  ///
-  /// Expects a `theme` (`ThemeData`) in scope wherever the colors are read.
-  static String _withStatusColors(String source, bool withStatusColors) {
-    if (!withStatusColors) return source;
-    const constants = "import '../../../core/constants/app_constants.dart';\n";
-    var out = source.replaceFirst(
-      constants,
-      "import '../../../config/theme/app_status_colors.dart';\n$constants",
-    );
-    for (final name in const ['success', 'warning', 'info']) {
-      out = out.replaceAll(
-        'AppConstants.$name,',
-        'AppStatusColors.of(theme).$name,',
-      );
-    }
-    return out;
-  }
-
   /// Returns the generated appTag template.
-  ///
-  /// [withStatusColors] reads the status colors off the theme's
-  /// `AppStatusColors` — see [_withStatusColors].
-  static String appTag({bool withStatusColors = false}) =>
-      _withStatusColors(_appTag, withStatusColors);
-
-  static const _appTag = r'''
+  static String appTag() => r'''
 import 'package:material_ui/material_ui.dart';
-import '../../../core/constants/app_constants.dart';
+
+import '../../../config/theme/app_status_colors.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
+import '../app_variants.dart';
+
+export '../app_variants.dart';
 
 /// Status role of an [AppTag].
 enum AppTagStatus { neutral, success, warning, error, info }
+
+/// Fill treatment of an [AppTag] or an AppBanner.
+enum AppTagType { tonal, filled, outlined }
 
 /// A small status pill — "Active", "Pending", "Failed".
 class AppTag extends StatelessWidget {
@@ -4483,11 +4611,17 @@ class AppTag extends StatelessWidget {
     super.key,
     required this.label,
     this.status = AppTagStatus.neutral,
+    this.type = AppTagType.tonal,
+    this.shape = AppShape.pill,
+    this.size = AppSize.medium,
     this.icon,
   });
 
   final String label;
   final AppTagStatus status;
+  final AppTagType type;
+  final AppShape shape;
+  final AppSize size;
   final IconData? icon;
 
   @override
@@ -4495,32 +4629,46 @@ class AppTag extends StatelessWidget {
     final theme = context.theme;
     final color = switch (status) {
       AppTagStatus.neutral => theme.colorScheme.onSurfaceVariant,
-      AppTagStatus.success => AppConstants.success,
-      AppTagStatus.warning => AppConstants.warning,
+      AppTagStatus.success => AppStatusColors.of(theme).success,
+      AppTagStatus.warning => AppStatusColors.of(theme).warning,
       AppTagStatus.error => theme.colorScheme.error,
-      AppTagStatus.info => AppConstants.info,
+      AppTagStatus.info => AppStatusColors.of(theme).info,
     };
 
+    final foreground = type == AppTagType.filled
+        ? (color.computeLuminance() > 0.179 ? Colors.black : Colors.white)
+        : color;
+    final textStyle = size == AppSize.large
+        ? theme.textTheme.labelLarge
+        : theme.textTheme.labelMedium;
+
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppConstants.space8,
-        vertical: AppConstants.space4,
+      padding: EdgeInsets.symmetric(
+        horizontal: size == AppSize.large
+            ? AppDesign.space12
+            : AppDesign.space8,
+        vertical: size == AppSize.small ? 0 : AppDesign.space4,
       ),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: AppConstants.borderRadiusFull,
+        color: switch (type) {
+          AppTagType.tonal => color.withValues(alpha: AppDesign.tonalOpacity),
+          AppTagType.filled => color,
+          AppTagType.outlined => Colors.transparent,
+        },
+        borderRadius: shape.radius(rounded: AppDesign.borderRadius4),
+        border: type == AppTagType.outlined ? Border.all(color: color) : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 14, color: color),
-            const SizedBox(width: AppConstants.space4),
+            Icon(icon, size: 14, color: foreground),
+            const SizedBox(width: AppDesign.space4),
           ],
           Text(
             label,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: color,
+            style: textStyle?.copyWith(
+              color: foreground,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -4535,7 +4683,8 @@ class AppTag extends StatelessWidget {
   static String appSkeletonList() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-import '../../../core/constants/app_constants.dart';
+
+import '../../../core/constants/app_design.dart';
 
 /// A shimmering placeholder list for content that is loading, built on
 /// skeletonizer.
@@ -4544,7 +4693,7 @@ class AppSkeletonList extends StatelessWidget {
     super.key,
     this.itemCount = 6,
     this.hasLeading = true,
-    this.padding = AppConstants.paddingPage,
+    this.padding = AppDesign.paddingPage,
   });
 
   final int itemCount;
@@ -4559,7 +4708,7 @@ class AppSkeletonList extends StatelessWidget {
         padding: padding,
         itemCount: itemCount,
         separatorBuilder: (context, index) =>
-            const SizedBox(height: AppConstants.space12),
+            const SizedBox(height: AppDesign.space12),
         itemBuilder: (context, index) => ListTile(
           contentPadding: EdgeInsets.zero,
           // Not a CircleAvatar: Skeletonizer keeps an avatar's own fill.
@@ -4575,55 +4724,17 @@ class AppSkeletonList extends StatelessWidget {
 ''';
 
   /// Returns the generated appToast template.
-  ///
-  /// [withDark] picks the status color per brightness; with a single brand
-  /// theme there is only ever one, so the lookup drops the flag rather than
-  /// reading `*Dark` constants the project does not have.
-  ///
-  /// [withStatusColors] reads the colors off the theme's `AppStatusColors`
-  /// instead, which already answers per brightness — so it overrides
-  /// [withDark], and the error color comes from `colorScheme.error`.
-  static String appToast({
-    bool withDark = false,
-    bool withStatusColors = false,
-  }) {
-    final resolveSignature = withStatusColors
-        ? 'static (Color, IconData) _resolve(\n'
-              '    AppToastType type,\n'
-              '    AppStatusColors status,\n'
-              '    Color error,\n'
-              '  ) =>'
-        : withDark
-        ? 'static (Color, IconData) _resolve(AppToastType type, bool isDark) =>'
-        : 'static (Color, IconData) _resolve(AppToastType type) =>';
-
-    final resolveCall = withStatusColors
-        ? 'AppToast._resolve(\n'
-              '      type,\n'
-              '      context.statusColors,\n'
-              '      colorScheme.error,\n'
-              '    )'
-        : withDark
-        ? 'AppToast._resolve(type, isDark)'
-        : 'AppToast._resolve(type)';
-
-    String status(String name) => withStatusColors
-        ? (name == 'error' ? 'error' : 'status.$name')
-        : withDark
-        ? 'isDark ? AppConstants.${name}Dark : AppConstants.$name'
-        : 'AppConstants.$name';
-
-    final statusImport = withStatusColors
-        ? "\nimport '../../../config/theme/app_status_colors.dart';"
-        : '';
-
+  static String appToast() {
     return DartSource.format('''
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';$statusImport
+import '../../../config/theme/app_shadows.dart';
+import '../../../config/theme/app_status_colors.dart';
+import '../../../core/constants/app_design.dart';
+import '../app_variants.dart';
 
 /// Feedback status for [AppToast].
 enum AppToastType { success, error, warning, info }
@@ -4636,12 +4747,10 @@ class AppToast {
 
   static const double _borderOpacity = 0.30;
 
-  static const double _chipFill = 0.12;
-
   static const double _maxWidth = 480;
 
-  static const Duration _enterDuration = AppConstants.duration300;
-  static const Duration _exitDuration = AppConstants.duration200;
+  static const Duration _enterDuration = AppDesign.duration300;
+  static const Duration _exitDuration = AppDesign.duration200;
 
   static const double _rise = 0.35;
 
@@ -4661,6 +4770,7 @@ class AppToast {
     String? actionLabel,
     VoidCallback? onAction,
     bool showClose = false,
+    AppShape shape = AppShape.rounded,
   }) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
@@ -4675,6 +4785,7 @@ class AppToast {
       actionLabel: actionLabel,
       onAction: onAction,
       showClose: showClose,
+      shape: shape,
     );
 
     final live = _live;
@@ -4728,22 +4839,26 @@ class AppToast {
     AppToastType.info => HapticFeedback.selectionClick(),
   };
 
-  $resolveSignature
+  static (Color, IconData) _resolve(
+    AppToastType type,
+    AppStatusColors status,
+    Color error,
+  ) =>
       switch (type) {
         AppToastType.success => (
-            ${status('success')},
+            status.success,
             Icons.check_circle_outline,
           ),
         AppToastType.error => (
-            ${status('error')},
+            error,
             Icons.error_outline,
           ),
         AppToastType.warning => (
-            ${status('warning')},
+            status.warning,
             Icons.warning_amber_rounded,
           ),
         AppToastType.info => (
-            ${status('info')},
+            status.info,
             Icons.info_outline,
           ),
       };
@@ -4758,6 +4873,7 @@ class _ToastSpec {
     required this.actionLabel,
     required this.onAction,
     required this.showClose,
+    required this.shape,
   });
 
   final String message;
@@ -4767,6 +4883,7 @@ class _ToastSpec {
   final String? actionLabel;
   final VoidCallback? onAction;
   final bool showClose;
+  final AppShape shape;
 }
 
 class _ToastOverlay extends StatefulWidget {
@@ -4797,8 +4914,8 @@ class _ToastOverlayState extends State<_ToastOverlay>
       ..addStatusListener(_handleStatus);
     _curve = CurvedAnimation(
       parent: _controller,
-      curve: AppConstants.curveEnter,
-      reverseCurve: AppConstants.curveExit,
+      curve: AppDesign.curveEnter,
+      reverseCurve: AppDesign.curveExit,
     );
     widget.spec.addListener(_handleSpecChanged);
     AppToast._hideCurrent = _hide;
@@ -4870,10 +4987,10 @@ class _ToastOverlayState extends State<_ToastOverlay>
       bottom: 0,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          AppConstants.space12,
+          AppDesign.space12,
           0,
-          AppConstants.space12,
-          bottomInset + AppConstants.space12,
+          AppDesign.space12,
+          bottomInset + AppDesign.space12,
         ),
         child: Center(
           child: ConstrainedBox(
@@ -4910,6 +5027,7 @@ class _ToastOverlayState extends State<_ToastOverlay>
                           actionLabel: spec.actionLabel,
                           onAction: spec.onAction,
                           showClose: spec.showClose,
+                          shape: spec.shape,
                         ),
                       ),
                     ),
@@ -4932,6 +5050,7 @@ class _ToastCard extends StatelessWidget {
     required this.actionLabel,
     required this.onAction,
     required this.showClose,
+    required this.shape,
   });
 
   final String message;
@@ -4940,18 +5059,23 @@ class _ToastCard extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
   final bool showClose;
+  final AppShape shape;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final (accent, icon) = $resolveCall;
+    final (accent, icon) = AppToast._resolve(
+      type,
+      context.statusColors,
+      colorScheme.error,
+    );
     final heading = title;
     final hasAction = actionLabel != null && onAction != null;
 
     return Container(
-      padding: const EdgeInsets.all(AppConstants.space12),
+      padding: const EdgeInsets.all(AppDesign.space12),
       decoration: BoxDecoration(
         color: Color.alphaBlend(
           accent.withValues(alpha: AppToast._surfaceTint),
@@ -4959,34 +5083,28 @@ class _ToastCard extends StatelessWidget {
               ? colorScheme.surfaceContainerHighest
               : colorScheme.surfaceContainerLowest,
         ),
-        borderRadius: AppConstants.borderRadius16,
+        borderRadius: shape.radius(rounded: AppDesign.borderRadius16),
         border: Border.all(
           color: accent.withValues(alpha: AppToast._borderOpacity),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: colorScheme.shadow.withValues(alpha: isDark ? 0.45 : 0.12),
-            blurRadius: AppConstants.space24,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        boxShadow: context.shadows.overlay,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(AppConstants.space8),
+            padding: const EdgeInsets.all(AppDesign.space8),
             decoration: BoxDecoration(
-              color: accent.withValues(alpha: AppToast._chipFill),
-              borderRadius: AppConstants.borderRadius8,
+              color: accent.withValues(alpha: AppDesign.tonalOpacity),
+              borderRadius: AppDesign.borderRadius8,
             ),
-            child: Icon(icon, color: accent, size: AppConstants.iconSmall),
+            child: Icon(icon, color: accent, size: AppDesign.iconSmall),
           ),
-          const SizedBox(width: AppConstants.space12),
+          const SizedBox(width: AppDesign.space12),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                vertical: AppConstants.space4,
+                vertical: AppDesign.space4,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -5015,7 +5133,7 @@ class _ToastCard extends StatelessWidget {
             ),
           ),
           if (hasAction) ...[
-            const SizedBox(width: AppConstants.space8),
+            const SizedBox(width: AppDesign.space8),
             TextButton(
               onPressed: () {
                 HapticFeedback.selectionClick();
@@ -5026,10 +5144,10 @@ class _ToastCard extends StatelessWidget {
                 foregroundColor: accent,
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: AppConstants.space12,
+                  horizontal: AppDesign.space12,
                 ),
                 shape: RoundedRectangleBorder(
-                  borderRadius: AppConstants.borderRadius8,
+                  borderRadius: AppDesign.borderRadius8,
                 ),
               ),
               child: Text(
@@ -5044,7 +5162,7 @@ class _ToastCard extends StatelessWidget {
           if (showClose)
             IconButton(
               onPressed: AppToast.dismiss,
-              icon: const Icon(Icons.close, size: AppConstants.iconSmall),
+              icon: const Icon(Icons.close, size: AppDesign.iconSmall),
               color: colorScheme.onSurfaceVariant,
               visualDensity: VisualDensity.compact,
               tooltip: 'Dismiss',
@@ -5062,8 +5180,11 @@ class _ToastCard extends StatelessWidget {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
+import '../app_variants.dart';
+
+export '../app_variants.dart';
 
 /// Fill treatment of the sheet's close button.
 enum AppSheetCloseType { filled, tonal, outlined, ghost }
@@ -5075,8 +5196,9 @@ class AppBottomSheetScaffold extends StatelessWidget {
     super.key,
     required this.child,
     this.title,
+    this.shape = AppShape.rounded,
     this.showHandle = true,
-    this.padding = AppConstants.paddingPage,
+    this.padding = AppDesign.paddingPage,
     this.titleAlign = TextAlign.center,
     this.handleWidth = 40,
     this.handleHeight = 4,
@@ -5085,11 +5207,15 @@ class AppBottomSheetScaffold extends StatelessWidget {
     this.onClose,
     this.closeIcon = Icons.close,
     this.closeType = AppSheetCloseType.tonal,
+    this.closeShape,
     this.closeColor,
   });
 
   final Widget child;
   final String? title;
+
+  /// The sheet's top corners; a pill reads as rounded.
+  final AppShape shape;
   final bool showHandle;
   final EdgeInsetsGeometry padding;
 
@@ -5113,12 +5239,14 @@ class AppBottomSheetScaffold extends StatelessWidget {
   /// How the close button wears [closeColor].
   final AppSheetCloseType closeType;
 
+  /// Null is a circle, or a square in a square app.
+  final AppShape? closeShape;
+
   /// Defaults to `onSurfaceVariant` — a close button is chrome, not an action,
   /// so it stays neutral unless you say otherwise.
   final Color? closeColor;
 
   static const double _closeDimension = 32;
-  static const double _closeTonalOpacity = 0.12;
   static const double _closeBorderWidth = 1.5;
   static const double _handleOpacity = 0.4;
 
@@ -5128,7 +5256,7 @@ class AppBottomSheetScaffold extends StatelessWidget {
       AppSheetCloseType.filled => (accent, theme.colorScheme.surface),
       AppSheetCloseType.tonal => (
         Color.alphaBlend(
-          accent.withValues(alpha: _closeTonalOpacity),
+          accent.withValues(alpha: AppDesign.tonalOpacity),
           theme.colorScheme.surface,
         ),
         accent,
@@ -5142,7 +5270,10 @@ class AppBottomSheetScaffold extends StatelessWidget {
       child: Material(
         color: background,
         clipBehavior: Clip.antiAlias,
-        shape: CircleBorder(
+        shape: RoundedRectangleBorder(
+          borderRadius: (closeShape ?? AppShape.pill).radius(
+            rounded: AppDesign.borderRadius8,
+          ),
           side: closeType == AppSheetCloseType.outlined
               ? BorderSide(color: accent, width: _closeBorderWidth)
               : BorderSide.none,
@@ -5160,7 +5291,7 @@ class AppBottomSheetScaffold extends StatelessWidget {
             dimension: _closeDimension,
             child: Icon(
               closeIcon,
-              size: AppConstants.iconSmall,
+              size: AppDesign.iconSmall,
               color: foreground,
             ),
           ),
@@ -5175,9 +5306,11 @@ class AppBottomSheetScaffold extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppConstants.radius24),
-        ),
+        borderRadius: shape == AppShape.square
+            ? null
+            : const BorderRadius.vertical(
+                top: Radius.circular(AppDesign.radius24),
+              ),
       ),
       child: SafeArea(
         top: false,
@@ -5188,7 +5321,7 @@ class AppBottomSheetScaffold extends StatelessWidget {
             if (showHandle)
               Center(
                 child: Container(
-                  margin: const EdgeInsets.only(top: AppConstants.space12),
+                  margin: const EdgeInsets.only(top: AppDesign.space12),
                   width: handleWidth,
                   height: handleHeight,
                   decoration: BoxDecoration(
@@ -5197,7 +5330,7 @@ class AppBottomSheetScaffold extends StatelessWidget {
                         theme.colorScheme.onSurfaceVariant.withValues(
                           alpha: _handleOpacity,
                         ),
-                    borderRadius: AppConstants.borderRadiusFull,
+                    borderRadius: AppDesign.borderRadiusFull,
                   ),
                 ),
               ),
@@ -5228,7 +5361,7 @@ class AppBottomSheetScaffold extends StatelessWidget {
                         if (showClose) _buildClose(context, theme),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                   ],
                   child,
                 ],
@@ -5249,7 +5382,7 @@ import 'package:flutter/services.dart';
 
 import './app_input_style.dart';
 import './input_title.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 
 /// Which characters an [AppOtpInput] accepts.
 enum AppOtpCharset {
@@ -5283,7 +5416,7 @@ class AppOtpController extends ChangeNotifier {
 }
 
 /// A one-time-code / OTP field: one character per cell, styled from
-/// [AppInputVariant] + [AppInputType] so it matches the rest of the input
+/// [AppVariant] + [AppInputType] so it matches the rest of the input
 /// family and sits under an [InputTitle] like the other inputs.
 class AppOtpInput extends StatelessWidget {
   const AppOtpInput({
@@ -5301,6 +5434,8 @@ class AppOtpInput extends StatelessWidget {
     this.labelMode,
     this.variant,
     this.type,
+    this.shape,
+    this.size,
     this.readOnly = false,
   }) : assert(length > 0, 'length must be at least 1');
 
@@ -5321,8 +5456,10 @@ class AppOtpInput extends StatelessWidget {
 
   /// Null follows [AppInputConfig.defaults].
   final AppInputLabelMode? labelMode;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputType? type;
+  final AppShape? shape;
+  final AppSize? size;
 
   /// Shows the code at full strength but refuses to edit it — see
   /// [ReadOnlyGate].
@@ -5340,6 +5477,7 @@ class AppOtpInput extends StatelessWidget {
       required: required,
       labelMode: _labelMode,
       variant: variant,
+      size: size,
       field: ReadOnlyGate(
         readOnly: readOnly,
         child: _OtpField(
@@ -5351,6 +5489,8 @@ class AppOtpInput extends StatelessWidget {
           readOnly: readOnly,
           variant: variant,
           type: type,
+          shape: shape,
+          size: size,
           onChanged: onChanged,
           onCompleted: onCompleted,
           validator: validator,
@@ -5370,6 +5510,8 @@ class _OtpField extends FormField<String> {
     required this.readOnly,
     required this.variant,
     required this.type,
+    required this.shape,
+    required this.size,
     this.onChanged,
     this.onCompleted,
     super.validator,
@@ -5384,8 +5526,10 @@ class _OtpField extends FormField<String> {
   final bool autoFocus;
   final bool obscureText;
   final bool readOnly;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputType? type;
+  final AppShape? shape;
+  final AppSize? size;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onCompleted;
 
@@ -5582,6 +5726,8 @@ class _OtpFieldState extends FormFieldState<String> {
       context,
       variant: _field.variant,
       type: _field.type,
+      shape: _field.shape,
+      size: _field.size,
       enabled: _field.enabled,
     ).copyWith(counterText: '', contentPadding: EdgeInsets.zero);
     final decoration = hasError
@@ -5593,17 +5739,18 @@ class _OtpFieldState extends FormFieldState<String> {
 
     return Column(
       mainAxisSize: MainAxisSize.min,
-      spacing: AppConstants.space8,
+      spacing: AppDesign.space8,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
-          spacing: AppConstants.space12,
+          spacing: AppDesign.space12,
           children: [
             for (var index = 0; index < _field.length; index++)
               _OtpCell(
                 controller: _cells[index],
                 focusNode: _nodes[index],
                 decoration: decoration,
+                size: _field.size ?? AppInputStyle.config.size,
                 charset: _field.charset,
                 enabled: _field.enabled,
                 readOnly: _field.readOnly,
@@ -5630,6 +5777,7 @@ class _OtpCell extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.decoration,
+    required this.size,
     required this.charset,
     required this.enabled,
     required this.readOnly,
@@ -5642,6 +5790,7 @@ class _OtpCell extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final InputDecoration decoration;
+  final AppSize size;
   final AppOtpCharset charset;
   final bool enabled;
   final bool readOnly;
@@ -5652,9 +5801,22 @@ class _OtpCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final (width, textStyle) = switch (size) {
+      AppSize.small => (
+        AppDesign.space32 + AppDesign.space8,
+        textTheme.titleMedium,
+      ),
+      AppSize.medium => (AppDesign.space48, textTheme.titleLarge),
+      AppSize.large => (
+        AppDesign.space48 + AppDesign.space8,
+        textTheme.headlineSmall,
+      ),
+    };
+
     return SizedBox(
-      width: AppConstants.space48,
-      height: AppConstants.space48 + AppConstants.space8,
+      width: width,
+      height: width + AppDesign.space8,
       child: TextField(
         controller: controller,
         focusNode: focusNode,
@@ -5663,7 +5825,7 @@ class _OtpCell extends StatelessWidget {
         autofocus: autoFocus,
         textAlign: TextAlign.center,
         textAlignVertical: TextAlignVertical.center,
-        style: Theme.of(context).textTheme.titleLarge,
+        style: textStyle,
         keyboardType: charset == AppOtpCharset.numeric
             ? TextInputType.number
             : TextInputType.text,
@@ -5767,7 +5929,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 
 const _kWaitingMessages = [
   'We are processing your request...',
@@ -5858,17 +6020,17 @@ class _AppLoadingActionOverlayState extends State<AppLoadingActionOverlay> {
           ),
           Center(
             child: Card(
-              margin: AppConstants.padding24,
+              margin: AppDesign.padding24,
               child: Padding(
-                padding: AppConstants.padding24,
+                padding: AppDesign.padding24,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  spacing: AppConstants.space16,
+                  spacing: AppDesign.space16,
                   children: [
                     const CircularProgressIndicator(),
                     if (_currentMessage != null)
                       AnimatedSwitcher(
-                        duration: AppConstants.duration300,
+                        duration: AppDesign.duration300,
                         child: Text(
                           _currentMessage!,
                           key: ValueKey(_currentMessage),
@@ -5886,14 +6048,13 @@ class _AppLoadingActionOverlayState extends State<AppLoadingActionOverlay> {
     );
   }
 }
-
 ''';
 
   /// Returns the generated emptyView template.
   static String emptyView() => r'''
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/constants/app_constants.dart';
+import '../../core/constants/app_design.dart';
 
 class EmptyView extends StatelessWidget {
   const EmptyView({
@@ -5923,16 +6084,16 @@ class EmptyView extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final content = Padding(
-          padding: AppConstants.padding24,
+          padding: AppDesign.padding24,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 icon,
-                size: AppConstants.iconLarge * 2,
+                size: AppDesign.iconLarge * 2,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
-              const SizedBox(height: AppConstants.space16),
+              const SizedBox(height: AppDesign.space16),
               Text(
                 title,
                 style: theme.textTheme.titleMedium?.copyWith(
@@ -5940,7 +6101,7 @@ class EmptyView extends StatelessWidget {
                 ),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: AppConstants.space8),
+              const SizedBox(height: AppDesign.space8),
               Text(
                 message,
                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -5949,7 +6110,7 @@ class EmptyView extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
               if (actionLabel != null && onAction != null) ...[
-                const SizedBox(height: AppConstants.space24),
+                const SizedBox(height: AppDesign.space24),
                 FilledButton(onPressed: onAction, child: Text(actionLabel!)),
               ],
             ],
@@ -5982,7 +6143,7 @@ class EmptyView extends StatelessWidget {
   static String errorView() => r'''
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/constants/app_constants.dart';
+import '../../core/constants/app_design.dart';
 
 /// Inline error state — a centered icon, title, message and optional retry.
 class ErrorView extends StatelessWidget {
@@ -6005,16 +6166,16 @@ class ErrorView extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final content = Padding(
-          padding: AppConstants.padding24,
+          padding: AppDesign.padding24,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 icon,
-                size: AppConstants.iconLarge * 2,
+                size: AppDesign.iconLarge * 2,
                 color: theme.colorScheme.error,
               ),
-              const SizedBox(height: AppConstants.space16),
+              const SizedBox(height: AppDesign.space16),
               Text(
                 title,
                 style: theme.textTheme.titleMedium?.copyWith(
@@ -6022,7 +6183,7 @@ class ErrorView extends StatelessWidget {
                 ),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: AppConstants.space8),
+              const SizedBox(height: AppDesign.space8),
               Text(
                 message ?? 'An unknown error occurred',
                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -6031,7 +6192,7 @@ class ErrorView extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
               if (onRetry != null) ...[
-                const SizedBox(height: AppConstants.space24),
+                const SizedBox(height: AppDesign.space24),
                 FilledButton.icon(
                   onPressed: onRetry,
                   icon: const Icon(Icons.refresh),
@@ -6057,19 +6218,17 @@ class ErrorView extends StatelessWidget {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
+import '../app_variants.dart';
 
-/// Color role of [AppIconButton].
-enum AppIconButtonVariant { primary, secondary, tertiary, danger }
+export '../app_variants.dart';
 
 /// Fill treatment of [AppIconButton] — how the variant color is applied.
 enum AppIconButtonType { filled, tonal, outlined, ghost }
 
 /// Corner shape of the tap target.
 enum AppIconButtonShape { square, rounded, circle }
-
-enum AppIconButtonSize { small, medium, large }
 
 typedef _IconButtonSizeConfig = ({double container, double icon});
 
@@ -6079,10 +6238,10 @@ class AppIconButton extends StatelessWidget {
     super.key,
     required this.icon,
     this.onPressed,
-    this.variant = AppIconButtonVariant.primary,
+    this.variant = AppVariant.primary,
     this.type = AppIconButtonType.ghost,
     this.shape,
-    this.size = AppIconButtonSize.medium,
+    this.size = AppSize.medium,
     this.tooltip,
     this.semanticLabel,
     this.isLoading = false,
@@ -6093,16 +6252,16 @@ class AppIconButton extends StatelessWidget {
 
   /// Tap handler; null disables the button.
   final VoidCallback? onPressed;
-  final AppIconButtonVariant variant;
+  final AppVariant variant;
   final AppIconButtonType type;
 
   /// Null: a circle, or a square in a square app.
   final AppIconButtonShape? shape;
-  final AppIconButtonSize size;
+  final AppSize size;
 
   AppIconButtonShape get _shape =>
       shape ??
-      (AppConstants.squareCorners
+      (AppDesign.squareCorners
           ? AppIconButtonShape.square
           : AppIconButtonShape.circle);
 
@@ -6119,36 +6278,32 @@ class AppIconButton extends StatelessWidget {
   /// Overrides [variant]'s accent color.
   final Color? color;
 
-  static const double _tonalFillOpacity = 0.12;
   static const double _outlinedBorderWidth = 1.5;
-  static const double _disabledOpacity = 0.38;
 
   /// The painted dimension for [size] — the colored circle or rounded square
-  /// the eye sees, which at [AppIconButtonSize.small] is deliberately smaller
+  /// the eye sees, which at [AppSize.small] is deliberately smaller
   /// than what a finger can hit.
-  static double dimensionOf(AppIconButtonSize size) => switch (size) {
-        AppIconButtonSize.small => 32.0,
-        AppIconButtonSize.medium => AppConstants.touchTarget,
-        AppIconButtonSize.large => AppConstants.touchTarget + 16,
-      };
+  static double dimensionOf(AppSize size) => switch (size) {
+    AppSize.small => 32.0,
+    AppSize.medium => AppDesign.touchTarget,
+    AppSize.large => AppDesign.touchTarget + 16,
+  };
 
   /// The space the button actually occupies: [dimensionOf], or Material's
   /// minimum touch target when the painted shape is smaller than that.
-  static double tapTargetOf(AppIconButtonSize size) {
+  static double tapTargetOf(AppSize size) {
     final painted = dimensionOf(size);
-    return painted < AppConstants.touchTarget
-        ? AppConstants.touchTarget
-        : painted;
+    return painted < AppDesign.touchTarget ? AppDesign.touchTarget : painted;
   }
 
   _IconButtonSizeConfig _sizeConfig() => (
-        container: dimensionOf(size),
-        icon: switch (size) {
-          AppIconButtonSize.small => AppConstants.iconSmall,
-          AppIconButtonSize.medium => AppConstants.iconMedium,
-          AppIconButtonSize.large => AppConstants.iconLarge,
-        },
-      );
+    container: dimensionOf(size),
+    icon: switch (size) {
+      AppSize.small => AppDesign.iconSmall,
+      AppSize.medium => AppDesign.iconMedium,
+      AppSize.large => AppDesign.iconLarge,
+    },
+  );
 
   (Color, Color) _colorsOf(ThemeData theme) {
     final override = color;
@@ -6159,22 +6314,19 @@ class AppIconButton extends StatelessWidget {
       );
     }
     return switch (variant) {
-      AppIconButtonVariant.primary => (
-          theme.colorScheme.primary,
-          theme.colorScheme.onPrimary,
-        ),
-      AppIconButtonVariant.secondary => (
-          theme.colorScheme.onSurface,
-          theme.colorScheme.surface,
-        ),
-      AppIconButtonVariant.tertiary => (
-          theme.colorScheme.onSurfaceVariant,
-          theme.colorScheme.surface,
-        ),
-      AppIconButtonVariant.danger => (
-          theme.colorScheme.error,
-          theme.colorScheme.onError,
-        ),
+      AppVariant.primary => (
+        theme.colorScheme.primary,
+        theme.colorScheme.onPrimary,
+      ),
+      AppVariant.secondary => (
+        theme.colorScheme.onSurface,
+        theme.colorScheme.surface,
+      ),
+      AppVariant.tertiary => (
+        theme.colorScheme.onSurfaceVariant,
+        theme.colorScheme.surface,
+      ),
+      AppVariant.danger => (theme.colorScheme.error, theme.colorScheme.onError),
     };
   }
 
@@ -6188,26 +6340,24 @@ class AppIconButton extends StatelessWidget {
     final (backgroundColor, foregroundColor) = switch (type) {
       AppIconButtonType.filled => (accent, onAccent),
       AppIconButtonType.tonal => (
-          Color.alphaBlend(
-            accent.withValues(alpha: _tonalFillOpacity),
-            theme.colorScheme.surface,
-          ),
-          accent,
+        Color.alphaBlend(
+          accent.withValues(alpha: AppDesign.tonalOpacity),
+          theme.colorScheme.surface,
         ),
-      AppIconButtonType.outlined || AppIconButtonType.ghost => (
-          Colors.transparent,
-          accent,
-        ),
+        accent,
+      ),
+      AppIconButtonType.outlined ||
+      AppIconButtonType.ghost => (Colors.transparent, accent),
     };
 
     final resolvedForeground = enabled
         ? foregroundColor
-        : foregroundColor.withValues(alpha: _disabledOpacity);
+        : foregroundColor.withValues(alpha: AppDesign.disabledOpacity);
     final resolvedBackground = enabled
         ? backgroundColor
         // Scaled, not set: setting an alpha on Colors.transparent paints black.
         : backgroundColor.withValues(
-            alpha: backgroundColor.a * _disabledOpacity,
+            alpha: backgroundColor.a * AppDesign.disabledOpacity,
           );
 
     final border = type == AppIconButtonType.outlined
@@ -6230,7 +6380,7 @@ class AppIconButton extends StatelessWidget {
         AppIconButtonShape.circle => CircleBorder(side: border),
         AppIconButtonShape.square => RoundedRectangleBorder(side: border),
         AppIconButtonShape.rounded => RoundedRectangleBorder(
-          borderRadius: AppConstants.borderRadius12,
+          borderRadius: AppDesign.borderRadius12,
           side: border,
         ),
       },
@@ -6292,10 +6442,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import './app_button.dart';
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
-/// The screen's one primary action, wearing [AppButtonVariant] so it matches
+/// The screen's one primary action, wearing [AppVariant] so it matches
 /// the buttons inside the screen it floats over.
 class AppFab extends StatelessWidget {
   const AppFab({
@@ -6303,8 +6453,9 @@ class AppFab extends StatelessWidget {
     required this.icon,
     this.onPressed,
     this.label,
-    this.variant = AppButtonVariant.primary,
+    this.variant = AppVariant.primary,
     this.type = AppButtonType.filled,
+    this.shape = AppShape.rounded,
     this.isLoading = false,
     this.mini = false,
     this.tooltip,
@@ -6319,12 +6470,13 @@ class AppFab extends StatelessWidget {
   /// Turns the circle into an extended pill.
   final String? label;
 
-  final AppButtonVariant variant;
+  final AppVariant variant;
 
   /// [AppButtonType.filled] is the FAB Material describes;
   /// [AppButtonType.outlined] and [AppButtonType.ghost] give the quieter
   /// version a screen with its own strong content sometimes wants.
   final AppButtonType type;
+  final AppShape shape;
 
   final bool isLoading;
 
@@ -6342,24 +6494,16 @@ class AppFab extends StatelessWidget {
   (Color, Color) _colorsOf(BuildContext context) {
     final colorScheme = context.colorScheme;
     final (accent, onAccent) = switch (variant) {
-      AppButtonVariant.primary => (colorScheme.primary, colorScheme.onPrimary),
-      AppButtonVariant.secondary => (
-        colorScheme.secondary,
-        colorScheme.onSecondary,
-      ),
-      AppButtonVariant.tertiary => (
-        colorScheme.tertiary,
-        colorScheme.onTertiary,
-      ),
-      AppButtonVariant.danger => (colorScheme.error, colorScheme.onError),
+      AppVariant.primary => (colorScheme.primary, colorScheme.onPrimary),
+      AppVariant.secondary => (colorScheme.secondary, colorScheme.onSecondary),
+      AppVariant.tertiary => (colorScheme.tertiary, colorScheme.onTertiary),
+      AppVariant.danger => (colorScheme.error, colorScheme.onError),
     };
 
     return switch (type) {
       AppButtonType.filled => (accent, onAccent),
-      AppButtonType.outlined || AppButtonType.ghost => (
-        colorScheme.surfaceContainerLowest,
-        accent,
-      ),
+      AppButtonType.outlined ||
+      AppButtonType.ghost => (colorScheme.surfaceContainerLowest, accent),
     };
   }
 
@@ -6375,11 +6519,8 @@ class AppFab extends StatelessWidget {
 
     final child = isLoading
         ? SizedBox.square(
-            dimension: AppConstants.iconMedium,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: foreground,
-            ),
+            dimension: AppDesign.iconMedium,
+            child: CircularProgressIndicator(strokeWidth: 2, color: foreground),
           )
         : Icon(icon, color: foreground);
 
@@ -6388,8 +6529,8 @@ class AppFab extends StatelessWidget {
       onPressed!();
     }
 
-    final shape = RoundedRectangleBorder(
-      borderRadius: AppConstants.borderRadius16,
+    final border = RoundedRectangleBorder(
+      borderRadius: shape.radius(rounded: AppDesign.borderRadius16),
       side: type == AppButtonType.outlined
           ? BorderSide(color: foreground, width: 1.5)
           : BorderSide.none,
@@ -6402,9 +6543,9 @@ class AppFab extends StatelessWidget {
         backgroundColor: resolvedBackground,
         foregroundColor: foreground,
         elevation: elevation,
-      disabledElevation: elevation,
+        disabledElevation: elevation,
         mini: mini,
-        shape: shape,
+        shape: border,
         tooltip: tooltip,
         heroTag: heroTag,
         child: child,
@@ -6417,7 +6558,7 @@ class AppFab extends StatelessWidget {
       foregroundColor: foreground,
       elevation: elevation,
       disabledElevation: elevation,
-      shape: shape,
+      shape: border,
       tooltip: tooltip ?? resolvedLabel,
       heroTag: heroTag,
       icon: child,
@@ -6437,7 +6578,7 @@ class AppFab extends StatelessWidget {
   static String appAppBar() => r'''
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 import '../buttons/app_icon_button.dart';
 
@@ -6456,10 +6597,10 @@ class AppAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.bottom,
     this.backgroundColor,
     this.backIcon = Icons.arrow_back,
-    this.backVariant = AppIconButtonVariant.primary,
+    this.backVariant = AppVariant.primary,
     this.backType = AppIconButtonType.tonal,
     this.backShape,
-    this.backSize = AppIconButtonSize.medium,
+    this.backSize = AppSize.medium,
   });
 
   final String? title;
@@ -6490,19 +6631,19 @@ class AppAppBar extends StatelessWidget implements PreferredSizeWidget {
   final IconData backIcon;
 
   /// Color role of the back button.
-  final AppIconButtonVariant backVariant;
+  final AppVariant backVariant;
 
   /// How the back button wears its color.
   final AppIconButtonType backType;
   final AppIconButtonShape? backShape;
-  final AppIconButtonSize backSize;
+  final AppSize backSize;
 
   @override
   Size get preferredSize => Size.fromHeight(
-        kToolbarHeight +
-            (subtitle == null ? 0 : AppConstants.space12) +
-            (bottom?.preferredSize.height ?? 0),
-      );
+    kToolbarHeight +
+        (subtitle == null ? 0 : AppDesign.space12) +
+        (bottom?.preferredSize.height ?? 0),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -6519,9 +6660,10 @@ class AppAppBar extends StatelessWidget implements PreferredSizeWidget {
       automaticallyImplyLeading: false,
       // The default 56pt leading slot clips the larger button sizes.
       leadingWidth: showsOwnBack
-          ? AppIconButton.tapTargetOf(backSize) + AppConstants.space16
+          ? AppIconButton.tapTargetOf(backSize) + AppDesign.space16
           : null,
-      leading: leading ??
+      leading:
+          leading ??
           (showsOwnBack
               ? Center(
                   child: AppIconButton(
@@ -6531,8 +6673,8 @@ class AppAppBar extends StatelessWidget implements PreferredSizeWidget {
                     type: backType,
                     shape: backShape,
                     size: backSize,
-                    tooltip:
-                        MaterialLocalizations.of(context).backButtonTooltip,
+                    tooltip: MaterialLocalizations.of(context)
+                        .backButtonTooltip,
                   ),
                 )
               : null),
@@ -6569,17 +6711,12 @@ class AppAppBar extends StatelessWidget implements PreferredSizeWidget {
 ''';
 
   /// Returns the generated appBanner template.
-  ///
-  /// [withStatusColors] reads the status colors off the theme's
-  /// `AppStatusColors` — see [_withStatusColors].
-  static String appBanner({bool withStatusColors = false}) =>
-      _withStatusColors(_appBanner, withStatusColors);
-
-  static const _appBanner = r'''
+  static String appBanner() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../config/theme/app_status_colors.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 import '../buttons/app_icon_button.dart';
 import '../indicators/app_tag.dart';
@@ -6591,6 +6728,8 @@ class AppBanner extends StatelessWidget {
     required this.message,
     this.title,
     this.status = AppTagStatus.info,
+    this.type = AppTagType.tonal,
+    this.shape = AppShape.rounded,
     this.icon,
     this.actionLabel,
     this.onAction,
@@ -6605,6 +6744,8 @@ class AppBanner extends StatelessWidget {
   /// Optional bold first line.
   final String? title;
   final AppTagStatus status;
+  final AppTagType type;
+  final AppShape shape;
 
   /// Overrides the status's default icon.
   final IconData? icon;
@@ -6626,38 +6767,55 @@ class AppBanner extends StatelessWidget {
   static const double _borderOpacity = 0.35;
 
   Color _colorOf(ThemeData theme) => switch (status) {
-        AppTagStatus.neutral => theme.colorScheme.onSurfaceVariant,
-        AppTagStatus.success => AppConstants.success,
-        AppTagStatus.warning => AppConstants.warning,
-        AppTagStatus.error => theme.colorScheme.error,
-        AppTagStatus.info => AppConstants.info,
-      };
+    AppTagStatus.neutral => theme.colorScheme.onSurfaceVariant,
+    AppTagStatus.success => AppStatusColors.of(theme).success,
+    AppTagStatus.warning => AppStatusColors.of(theme).warning,
+    AppTagStatus.error => theme.colorScheme.error,
+    AppTagStatus.info => AppStatusColors.of(theme).info,
+  };
 
   IconData _iconOf() => switch (status) {
-        AppTagStatus.neutral => Icons.info_outline,
-        AppTagStatus.success => Icons.check_circle_outline,
-        AppTagStatus.warning => Icons.warning_amber_outlined,
-        AppTagStatus.error => Icons.error_outline,
-        AppTagStatus.info => Icons.info_outline,
-      };
+    AppTagStatus.neutral => Icons.info_outline,
+    AppTagStatus.success => Icons.check_circle_outline,
+    AppTagStatus.warning => Icons.warning_amber_outlined,
+    AppTagStatus.error => Icons.error_outline,
+    AppTagStatus.info => Icons.info_outline,
+  };
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
     final color = _colorOf(theme);
+    final isFilled = type == AppTagType.filled;
+    final onFill = color.computeLuminance() > 0.179
+        ? Colors.black
+        : Colors.white;
+    final foreground = isFilled ? onFill : color;
 
     return Container(
-      padding: AppConstants.padding12,
+      padding: AppDesign.padding12,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: _fillOpacity),
-        borderRadius: AppConstants.borderRadius12,
-        border: Border.all(color: color.withValues(alpha: _borderOpacity)),
+        color: switch (type) {
+          AppTagType.tonal => color.withValues(alpha: _fillOpacity),
+          AppTagType.filled => color,
+          AppTagType.outlined => Colors.transparent,
+        },
+        borderRadius: shape.radius(),
+        border: Border.all(
+          color: type == AppTagType.tonal
+              ? color.withValues(alpha: _borderOpacity)
+              : color,
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon ?? _iconOf(), color: color, size: AppConstants.iconMedium),
-          const SizedBox(width: AppConstants.space12),
+          Icon(
+            icon ?? _iconOf(),
+            color: foreground,
+            size: AppDesign.iconMedium,
+          ),
+          const SizedBox(width: AppDesign.space12),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -6666,27 +6824,29 @@ class AppBanner extends StatelessWidget {
                 if (title != null) ...[
                   Text(
                     title!,
-                    style: theme.textTheme.titleSmall?.copyWith(color: color),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: foreground,
+                    ),
                   ),
                   const SizedBox(height: 2),
                 ],
                 Text(
                   message,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurface,
+                    color: isFilled ? onFill : theme.colorScheme.onSurface,
                   ),
                 ),
                 if (actionLabel != null && onAction != null) ...[
-                  const SizedBox(height: AppConstants.space4),
+                  const SizedBox(height: AppDesign.space4),
                   TextButton(
                     onPressed: () {
                       HapticFeedback.selectionClick();
                       onAction!();
                     },
                     style: TextButton.styleFrom(
-                      foregroundColor: color,
+                      foregroundColor: foreground,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: AppConstants.space8,
+                        horizontal: AppDesign.space8,
                       ),
                       visualDensity: VisualDensity.compact,
                     ),
@@ -6697,14 +6857,14 @@ class AppBanner extends StatelessWidget {
             ),
           ),
           if (onDismiss != null) ...[
-            const SizedBox(width: AppConstants.space4),
+            const SizedBox(width: AppDesign.space4),
             AppIconButton(
               icon: dismissIcon,
               onPressed: onDismiss,
-              color: color,
+              color: foreground,
               type: dismissType,
               shape: dismissShape,
-              size: AppIconButtonSize.small,
+              size: AppSize.small,
               tooltip: 'Dismiss',
             ),
           ],
@@ -6719,21 +6879,21 @@ class AppBanner extends StatelessWidget {
   static String appProgressBar() => r'''
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
-import '../inputs/app_input_style.dart';
+import '../app_variants.dart';
 
-/// Thickness of [AppProgressBar].
-enum AppProgressBarSize { small, medium, large }
+export '../app_variants.dart';
 
-/// A linear progress bar colored from [AppInputVariant].
+/// A linear progress bar colored from [AppVariant].
 class AppProgressBar extends StatelessWidget {
   const AppProgressBar({
     super.key,
     this.value,
     this.label,
     this.variant,
-    this.size = AppProgressBarSize.medium,
+    this.size = AppSize.medium,
+    this.shape = AppShape.pill,
     this.showPercent = false,
   });
 
@@ -6742,8 +6902,9 @@ class AppProgressBar extends StatelessWidget {
 
   /// Caption above the bar, e.g. "Uploading photo".
   final String? label;
-  final AppInputVariant? variant;
-  final AppProgressBarSize size;
+  final AppVariant? variant;
+  final AppSize size;
+  final AppShape shape;
 
   /// Shows the rounded percentage at the end of the caption row.
   final bool showPercent;
@@ -6751,20 +6912,20 @@ class AppProgressBar extends StatelessWidget {
   static const double _trackOpacity = 0.15;
 
   double get _thickness => switch (size) {
-        AppProgressBarSize.small => 4,
-        AppProgressBarSize.medium => 8,
-        AppProgressBarSize.large => 12,
-      };
+    AppSize.small => 4,
+    AppSize.medium => 8,
+    AppSize.large => 12,
+  };
 
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final accent = AppInputStyle.accentOrNull(context, variant);
+    final accent = AppAccent.orNull(context, variant);
     final progress = value?.clamp(0.0, 1.0).toDouble();
     final percent = progress == null ? null : (progress * 100).round();
 
     final bar = ClipRRect(
-      borderRadius: AppConstants.borderRadiusFull,
+      borderRadius: shape.radius(rounded: AppDesign.borderRadius4),
       child: LinearProgressIndicator(
         value: progress,
         minHeight: _thickness,
@@ -6803,7 +6964,7 @@ class AppProgressBar extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: AppConstants.space4),
+        const SizedBox(height: AppDesign.space4),
         bar,
       ],
     );
@@ -6855,7 +7016,7 @@ $_appSearchFieldBody''';
     this.enabled = true,
     this.searchIcon = Icons.search,
     this.clearIcon = Icons.close,
-    this.clearVariant = AppIconButtonVariant.primary,
+    this.clearVariant = AppVariant.primary,
     this.clearType = AppIconButtonType.ghost,
     this.clearShape,
   });
@@ -6866,10 +7027,10 @@ $_appSearchFieldBody''';
   final String hint;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
   final AppInputType? type;
-  final AppInputShape? shape;
-  final AppInputSize? size;
+  final AppShape? shape;
+  final AppSize? size;
   final bool autofocus;
   final bool enabled;
 
@@ -6877,7 +7038,7 @@ $_appSearchFieldBody''';
   final IconData searchIcon;
 
   final IconData clearIcon;
-  final AppIconButtonVariant clearVariant;
+  final AppVariant clearVariant;
 
   /// How the clear button wears its color.
   final AppIconButtonType clearType;
@@ -6945,7 +7106,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
                 variant: widget.clearVariant,
                 type: widget.clearType,
                 shape: widget.clearShape,
-                size: AppIconButtonSize.small,
+                size: AppSize.small,
                 tooltip: 'Clear',
               )
             : null,
@@ -6960,7 +7121,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 import './app_input_style.dart';
 
@@ -6974,6 +7135,8 @@ class AppStepper extends StatelessWidget {
     this.max = 99,
     this.step = 1,
     this.variant,
+    this.type,
+    this.shape = AppShape.pill,
     this.size,
     this.readOnly = false,
   });
@@ -6988,8 +7151,12 @@ class AppStepper extends StatelessWidget {
 
   /// How much one tap moves the value.
   final int step;
-  final AppInputVariant? variant;
-  final AppInputSize? size;
+  final AppVariant? variant;
+
+  /// Null draws both the fill and the border.
+  final AppInputType? type;
+  final AppShape shape;
+  final AppSize? size;
 
   /// Shows the count at full strength but refuses to change it — see
   /// [ReadOnlyGate].
@@ -6999,7 +7166,6 @@ class AppStepper extends StatelessWidget {
 
   static const double _fillOpacity = 0.06;
   static const double _borderOpacity = 0.25;
-  static const double _disabledOpacity = 0.35;
 
   @override
   Widget build(BuildContext context) {
@@ -7016,6 +7182,10 @@ class AppStepper extends StatelessWidget {
         ? baseFill
         : Color.alphaBlend(accent.withValues(alpha: _fillOpacity), baseFill);
 
+    final edge = BorderSide(
+      color: foreground.withValues(alpha: _borderOpacity),
+    );
+
     void emit(int next) {
       HapticFeedback.selectionClick();
       onChanged?.call(next.clamp(min, max));
@@ -7025,11 +7195,13 @@ class AppStepper extends StatelessWidget {
       readOnly: readOnly,
       child: Container(
         decoration: BoxDecoration(
-          color: fill,
-          borderRadius: AppConstants.borderRadiusFull,
-          border: Border.all(
-            color: foreground.withValues(alpha: _borderOpacity),
-          ),
+          color: type == null || type == AppInputType.filled ? fill : null,
+          borderRadius: type == AppInputType.underline ? null : shape.radius(),
+          border: switch (type) {
+            AppInputType.filled => null,
+            AppInputType.underline => Border(bottom: edge),
+            AppInputType.outlined || null => Border.fromBorderSide(edge),
+          },
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -7039,11 +7211,11 @@ class AppStepper extends StatelessWidget {
               tooltip: 'Decrease',
               color: foreground,
               iconSize: sizeConfig.iconSize,
-              disabledOpacity: _disabledOpacity,
+              disabledOpacity: AppDesign.disabledOpacity,
               onTap: live && value > min ? () => emit(value - step) : null,
             ),
             ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: AppConstants.space32),
+              constraints: const BoxConstraints(minWidth: AppDesign.space32),
               child: Text(
                 '$value',
                 textAlign: TextAlign.center,
@@ -7052,7 +7224,7 @@ class AppStepper extends StatelessWidget {
                   color: live
                       ? theme.colorScheme.onSurface
                       : theme.colorScheme.onSurface.withValues(
-                          alpha: _disabledOpacity,
+                          alpha: AppDesign.disabledOpacity,
                         ),
                 ),
               ),
@@ -7062,7 +7234,7 @@ class AppStepper extends StatelessWidget {
               tooltip: 'Increase',
               color: foreground,
               iconSize: sizeConfig.iconSize,
-              disabledOpacity: _disabledOpacity,
+              disabledOpacity: AppDesign.disabledOpacity,
               onTap: live && value < max ? () => emit(value + step) : null,
             ),
           ],
@@ -7105,8 +7277,8 @@ class _StepButton extends StatelessWidget {
           onTap: onTap,
           child: ConstrainedBox(
             constraints: const BoxConstraints(
-              minWidth: AppConstants.touchTarget,
-              minHeight: AppConstants.touchTarget,
+              minWidth: AppDesign.touchTarget,
+              minHeight: AppDesign.touchTarget,
             ),
             child: Icon(
               icon,
@@ -7128,7 +7300,7 @@ class _StepButton extends StatelessWidget {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
 
 /// A heading above a group of rows or cards: a title, an optional supporting
@@ -7140,7 +7312,7 @@ class AppSectionHeader extends StatelessWidget {
     this.subtitle,
     this.actionLabel,
     this.onAction,
-    this.padding = const EdgeInsets.symmetric(vertical: AppConstants.space8),
+    this.padding = const EdgeInsets.symmetric(vertical: AppDesign.space8),
   });
 
   final String title;
@@ -7207,8 +7379,13 @@ class AppSectionHeader extends StatelessWidget {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../config/theme/app_shadows.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
+import '../cards/app_card.dart';
+
+export '../app_variants.dart';
+export '../cards/app_card.dart' show AppCardType;
 
 /// A collapsible section, themed to match [AppListTile] and [AppCard].
 class AppExpansionTile extends StatelessWidget {
@@ -7220,7 +7397,10 @@ class AppExpansionTile extends StatelessWidget {
     this.leading,
     this.initiallyExpanded = false,
     this.onExpansionChanged,
-    this.childrenPadding = AppConstants.padding12,
+    this.childrenPadding = AppDesign.padding12,
+    this.type,
+    this.variant,
+    this.shape = AppShape.rounded,
   });
 
   final String title;
@@ -7233,18 +7413,38 @@ class AppExpansionTile extends StatelessWidget {
   final ValueChanged<bool>? onExpansionChanged;
   final EdgeInsetsGeometry childrenPadding;
 
+  /// Null draws no surface of its own.
+  final AppCardType? type;
+
+  /// Colors the title, the arrow and an [AppCardType.outlined] border.
+  final AppVariant? variant;
+  final AppShape shape;
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final shape = RoundedRectangleBorder(
-      borderRadius: AppConstants.borderRadius12,
+    final accent = AppAccent.orNull(context, variant);
+    final radius = shape.radius();
+    final border = RoundedRectangleBorder(
+      borderRadius: radius,
+      side: type == AppCardType.outlined
+          ? BorderSide(color: accent ?? theme.colorScheme.outlineVariant)
+          : BorderSide.none,
     );
+    final background = switch (type) {
+      AppCardType.elevated || AppCardType.filled =>
+        theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow,
+      AppCardType.outlined || null => Colors.transparent,
+    };
 
-    return Theme(
+    final tile = Theme(
       // ExpansionTile reads dividerColor only from the ambient theme.
       data: theme.copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
-        title: Text(title, style: theme.textTheme.bodyLarge),
+        title: Text(
+          title,
+          style: theme.textTheme.bodyLarge?.copyWith(color: accent),
+        ),
         subtitle: subtitle == null
             ? null
             : Text(
@@ -7259,16 +7459,28 @@ class AppExpansionTile extends StatelessWidget {
           HapticFeedback.selectionClick();
           onExpansionChanged?.call(expanded);
         },
-        shape: shape,
-        collapsedShape: shape,
-        tilePadding: const EdgeInsets.symmetric(
-          horizontal: AppConstants.space12,
-        ),
+        shape: border,
+        collapsedShape: border,
+        backgroundColor: background,
+        collapsedBackgroundColor: background,
+        iconColor: accent,
+        collapsedIconColor: accent,
+        clipBehavior: Clip.antiAlias,
+        tilePadding: const EdgeInsets.symmetric(horizontal: AppDesign.space12),
         childrenPadding: childrenPadding,
         expandedAlignment: AlignmentDirectional.centerStart,
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: children,
       ),
+    );
+
+    if (type != AppCardType.elevated) return tile;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: context.shadows.card,
+      ),
+      child: tile,
     );
   }
 }
@@ -7278,7 +7490,7 @@ class AppExpansionTile extends StatelessWidget {
   static String appSingleScrollView() => r'''
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 
 /// The standard scrollable page body: one [SingleChildScrollView] with the safe
 /// area, the page padding and the keyboard behaviour already decided, so
@@ -7287,7 +7499,7 @@ class AppSingleScrollView extends StatelessWidget {
   const AppSingleScrollView({
     super.key,
     required this.child,
-    this.padding = AppConstants.paddingPage,
+    this.padding = AppDesign.paddingPage,
     this.safeArea = true,
     this.safeAreaTop = true,
     this.safeAreaBottom = true,
@@ -7344,7 +7556,8 @@ class AppSingleScrollView extends StatelessWidget {
       controller: controller,
       reverse: reverse,
       keyboardDismissBehavior: keyboardDismissBehavior,
-      physics: physics ??
+      physics:
+          physics ??
           (alwaysScrollable ? const AlwaysScrollableScrollPhysics() : null),
       child: content,
     );
@@ -7364,8 +7577,10 @@ class AppSingleScrollView extends StatelessWidget {
       scrollView = LayoutBuilder(
         builder: (context, constraints) {
           final available = constraints.hasBoundedHeight
-              ? (constraints.maxHeight - resolvedPadding.vertical)
-                  .clamp(0.0, double.infinity)
+              ? (constraints.maxHeight - resolvedPadding.vertical).clamp(
+                  0.0,
+                  double.infinity,
+                )
               : 0.0;
 
           return _scrollView(
@@ -7399,9 +7614,9 @@ class AppSingleScrollView extends StatelessWidget {
   static String appStepIndicator() => r'''
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/app_design.dart';
 import '../../../core/utils/extensions.dart';
-import '../inputs/app_input_style.dart';
+import '../app_variants.dart';
 
 /// Shape of [AppStepIndicator].
 enum AppStepIndicatorType { dots, bars, numbered }
@@ -7415,6 +7630,7 @@ class AppStepIndicator extends StatelessWidget {
     this.labels = const [],
     this.type = AppStepIndicatorType.bars,
     this.variant,
+    this.shape = AppShape.pill,
   });
 
   /// Zero-based index of the active step.
@@ -7424,74 +7640,75 @@ class AppStepIndicator extends StatelessWidget {
   /// Per-step captions.
   final List<String> labels;
   final AppStepIndicatorType type;
-  final AppInputVariant? variant;
+  final AppVariant? variant;
+
+  /// Corners of the dots, the bars or the numbered steps.
+  final AppShape shape;
 
   static const double _mutedOpacity = 0.2;
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppInputStyle.accentOf(context, variant);
+    final accent = AppAccent.of(context, variant);
 
-    Color colorFor(int index) => index <= currentStep
-        ? accent
-        : accent.withValues(alpha: _mutedOpacity);
+    final radius = shape.radius(rounded: AppDesign.borderRadius4);
+
+    Color colorFor(int index) =>
+        index <= currentStep ? accent : accent.withValues(alpha: _mutedOpacity);
 
     return switch (type) {
       AppStepIndicatorType.dots => Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var i = 0; i < stepCount; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppConstants.space4,
-                ),
-                child: AnimatedContainer(
-                  duration: AppConstants.duration200,
-                  height: AppConstants.space8,
-                  width: i == currentStep
-                      ? AppConstants.space24
-                      : AppConstants.space8,
-                  decoration: BoxDecoration(
-                    color: colorFor(i),
-                    borderRadius: AppConstants.borderRadiusFull,
-                  ),
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var i = 0; i < stepCount; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppDesign.space4),
+              child: AnimatedContainer(
+                duration: AppDesign.duration200,
+                height: AppDesign.space8,
+                width: i == currentStep ? AppDesign.space24 : AppDesign.space8,
+                decoration: BoxDecoration(
+                  color: colorFor(i),
+                  borderRadius: radius,
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
+      ),
       AppStepIndicatorType.bars => Row(
-          children: [
-            for (var i = 0; i < stepCount; i++) ...[
-              if (i > 0) const SizedBox(width: AppConstants.space4),
-              Expanded(
-                child: AnimatedContainer(
-                  duration: AppConstants.duration200,
-                  height: AppConstants.space4,
-                  decoration: BoxDecoration(
-                    color: colorFor(i),
-                    borderRadius: AppConstants.borderRadiusFull,
-                  ),
+        children: [
+          for (var i = 0; i < stepCount; i++) ...[
+            if (i > 0) const SizedBox(width: AppDesign.space4),
+            Expanded(
+              child: AnimatedContainer(
+                duration: AppDesign.duration200,
+                height: AppDesign.space4,
+                decoration: BoxDecoration(
+                  color: colorFor(i),
+                  borderRadius: radius,
                 ),
               ),
-            ],
+            ),
           ],
-        ),
+        ],
+      ),
       AppStepIndicatorType.numbered => Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < stepCount; i++)
-              Expanded(
-                child: _NumberedStep(
-                  index: i,
-                  currentStep: currentStep,
-                  accent: accent,
-                  label: i < labels.length ? labels[i] : null,
-                  lineBefore: i > 0 ? colorFor(i) : null,
-                  lineAfter: i < stepCount - 1 ? colorFor(i + 1) : null,
-                ),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < stepCount; i++)
+            Expanded(
+              child: _NumberedStep(
+                index: i,
+                currentStep: currentStep,
+                accent: accent,
+                radius: radius,
+                label: i < labels.length ? labels[i] : null,
+                lineBefore: i > 0 ? colorFor(i) : null,
+                lineAfter: i < stepCount - 1 ? colorFor(i + 1) : null,
               ),
-          ],
-        ),
+            ),
+        ],
+      ),
     };
   }
 }
@@ -7501,6 +7718,7 @@ class _NumberedStep extends StatelessWidget {
     required this.index,
     required this.currentStep,
     required this.accent,
+    required this.radius,
     required this.label,
     required this.lineBefore,
     required this.lineAfter,
@@ -7509,6 +7727,7 @@ class _NumberedStep extends StatelessWidget {
   final int index;
   final int currentStep;
   final Color accent;
+  final BorderRadius radius;
   final String? label;
 
   /// The connector halves either side of the circle; null at the ends.
@@ -7516,16 +7735,14 @@ class _NumberedStep extends StatelessWidget {
   final Color? lineAfter;
 
   static Widget _line(Color? color) => Expanded(
-        child: color == null
-            ? const SizedBox.shrink()
-            : Container(
-                height: 2,
-                margin: const EdgeInsets.symmetric(
-                  horizontal: AppConstants.space4,
-                ),
-                color: color,
-              ),
-      );
+    child: color == null
+        ? const SizedBox.shrink()
+        : Container(
+            height: 2,
+            margin: const EdgeInsets.symmetric(horizontal: AppDesign.space4),
+            color: color,
+          ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -7558,11 +7775,11 @@ class _NumberedStep extends StatelessWidget {
           children: [
             _line(lineBefore),
             Container(
-              width: AppConstants.space24,
-              height: AppConstants.space24,
+              width: AppDesign.space24,
+              height: AppDesign.space24,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
+                borderRadius: radius,
                 color: reached ? accent : Colors.transparent,
                 border: Border.all(
                   color: reached ? accent : accent.withValues(alpha: 0.3),
@@ -7587,11 +7804,9 @@ class _NumberedStep extends StatelessWidget {
           ],
         ),
         if (caption != null) ...[
-          const SizedBox(height: AppConstants.space4),
+          const SizedBox(height: AppDesign.space4),
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.space4,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppDesign.space4),
             child: caption.contains(' ')
                 ? captionText
                 : FittedBox(fit: BoxFit.scaleDown, child: captionText),
@@ -7703,7 +7918,7 @@ class _NumberedStep extends StatelessWidget {
                           const ['data', 'loading', 'error', 'empty'][i],
                       onChanged: (i) => setState(() => _asyncState = i),
                     ),
-                    const SizedBox(height: AppConstants.space12),
+                    const SizedBox(height: AppDesign.space12),
                     SizedBox(
                       height: 220,
                       child: AppStatusView(
@@ -7747,7 +7962,7 @@ class _NumberedStep extends StatelessWidget {
                           const ['data', 'loading', 'error', 'empty'][i],
                       onChanged: (i) => setState(() => _asyncState = i),
                     ),
-                    const SizedBox(height: AppConstants.space12),
+                    const SizedBox(height: AppDesign.space12),
                     SizedBox(
                       height: 220,
                       child: AppAsyncView<List<String>>(
@@ -7779,18 +7994,18 @@ class _NumberedStep extends StatelessWidget {
 
 """;
 
-    return '''
+    return DartSource.format('''
 import 'package:material_ui/material_ui.dart';
 $asyncPackageImports
 import '../../config/theme/app_theme.dart';
-import '../../core/constants/app_constants.dart';
+import '../../core/constants/app_design.dart';
+import '../../core/utils/extensions.dart';
 ${asyncLocalImports}import '../widgets/buttons/app_button.dart';
 import '../widgets/buttons/app_fab.dart';
 import '../widgets/audio/app_audio_player.dart';
 import '../widgets/buttons/app_icon_button.dart';
 import '../widgets/buttons/app_text_button.dart';
 import '../widgets/calendar/app_calendar.dart';
-import '../widgets/cards/app_card.dart';
 import '../widgets/drag/app_drag_section.dart';
 import '../widgets/empty_view.dart';
 import '../widgets/error_view.dart';
@@ -7826,6 +8041,7 @@ import '../widgets/layouts/app_single_scroll_view.dart';
 import '../widgets/tables/app_table.dart';
 import '../widgets/text/app_heading.dart';
 import '../widgets/text/app_rich_text.dart';
+import '../widgets/cards/app_card.dart';
 import '../widgets/lists/app_card_tile.dart';
 import '../widgets/lists/app_expansion_tile.dart';
 import '../widgets/lists/app_list_tile.dart';
@@ -7863,7 +8079,7 @@ class _DesignSystemViewState extends State<DesignSystemView> {$themeState
   String? _selectedDropdown;
   String? _selectedRow;
   bool _accepted = false;
-  final Map<AppInputVariant, bool> _checkboxValues = {};
+  final Map<AppVariant, bool> _checkboxValues = {};
   bool _switchValue = true;
   int _segment = 0;
   final Set<int> _choices = {0};
@@ -7979,19 +8195,19 @@ $themeConfig
             subtitle: 'Every shared widget, in your theme',
             showBack: false,
             actions: [
-$toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstants.space8),
+$toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.space8),
             ],
           ),
           body: ListView(
-            padding: AppConstants.paddingPage,
+            padding: AppDesign.paddingPage,
             children: [
               _Section(
                 title: 'Color Scheme',
                 child: Builder(builder: (context) {
-                  final cs = Theme.of(context).colorScheme;
+                  final cs = context.colorScheme;
                   return Wrap(
-                    spacing: AppConstants.space8,
-                    runSpacing: AppConstants.space8,
+                    spacing: AppDesign.space8,
+                    runSpacing: AppDesign.space8,
                     children: [
                       _ColorChip(label: '60 · surface', color: cs.surface, onColor: cs.onSurface),
                       _ColorChip(label: '30 · containerLowest', color: cs.surfaceContainerLowest, onColor: cs.onSurface),
@@ -8010,26 +8226,26 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
               _Section(
                 title: 'Typography',
                 child: Builder(builder: (context) {
-                  final tt = Theme.of(context).textTheme;
+                  final tt = context.textTheme;
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('displayLarge', style: tt.displayLarge),
                       Text('displayMedium', style: tt.displayMedium),
                       Text('displaySmall', style: tt.displaySmall),
-                      const SizedBox(height: AppConstants.space8),
+                      const SizedBox(height: AppDesign.space8),
                       Text('headlineLarge', style: tt.headlineLarge),
                       Text('headlineMedium', style: tt.headlineMedium),
                       Text('headlineSmall', style: tt.headlineSmall),
-                      const SizedBox(height: AppConstants.space8),
+                      const SizedBox(height: AppDesign.space8),
                       Text('titleLarge', style: tt.titleLarge),
                       Text('titleMedium', style: tt.titleMedium),
                       Text('titleSmall', style: tt.titleSmall),
-                      const SizedBox(height: AppConstants.space8),
+                      const SizedBox(height: AppDesign.space8),
                       Text('bodyLarge', style: tt.bodyLarge),
                       Text('bodyMedium', style: tt.bodyMedium),
                       Text('bodySmall', style: tt.bodySmall),
-                      const SizedBox(height: AppConstants.space8),
+                      const SizedBox(height: AppDesign.space8),
                       Text('labelLarge', style: tt.labelLarge),
                       Text('labelMedium', style: tt.labelMedium),
                       Text('labelSmall', style: tt.labelSmall),
@@ -8043,13 +8259,13 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _SpacingRow(label: 'space4',  value: AppConstants.space4),
-                    _SpacingRow(label: 'space8',  value: AppConstants.space8),
-                    _SpacingRow(label: 'space12', value: AppConstants.space12),
-                    _SpacingRow(label: 'space16', value: AppConstants.space16),
-                    _SpacingRow(label: 'space24', value: AppConstants.space24),
-                    _SpacingRow(label: 'space32', value: AppConstants.space32),
-                    _SpacingRow(label: 'space48', value: AppConstants.space48),
+                    _SpacingRow(label: 'space4',  value: AppDesign.space4),
+                    _SpacingRow(label: 'space8',  value: AppDesign.space8),
+                    _SpacingRow(label: 'space12', value: AppDesign.space12),
+                    _SpacingRow(label: 'space16', value: AppDesign.space16),
+                    _SpacingRow(label: 'space24', value: AppDesign.space24),
+                    _SpacingRow(label: 'space32', value: AppDesign.space32),
+                    _SpacingRow(label: 'space48', value: AppDesign.space48),
                   ],
                 ),
               ),
@@ -8057,14 +8273,14 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
               const _Section(
                 title: 'Border Radius',
                 child: Wrap(
-                  spacing: AppConstants.space12,
-                  runSpacing: AppConstants.space12,
+                  spacing: AppDesign.space12,
+                  runSpacing: AppDesign.space12,
                   children: [
-                    _RadiusChip(label: 'radius8',    radius: AppConstants.radius8),
-                    _RadiusChip(label: 'radius12',   radius: AppConstants.radius12),
-                    _RadiusChip(label: 'radius16',   radius: AppConstants.radius16),
-                    _RadiusChip(label: 'radius24',   radius: AppConstants.radius24),
-                    _RadiusChip(label: 'radiusFull', radius: AppConstants.radiusFull),
+                    _RadiusChip(label: 'radius8',    radius: AppDesign.radius8),
+                    _RadiusChip(label: 'radius12',   radius: AppDesign.radius12),
+                    _RadiusChip(label: 'radius16',   radius: AppDesign.radius16),
+                    _RadiusChip(label: 'radius24',   radius: AppDesign.radius24),
+                    _RadiusChip(label: 'radiusFull', radius: AppDesign.radiusFull),
                   ],
                 ),
               ),
@@ -8074,7 +8290,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final variant in AppButtonVariant.values) ...[
+                    for (final variant in AppVariant.values) ...[
                       for (final type in AppButtonType.values) ...[
                         AppButton(
                           variant: variant,
@@ -8082,40 +8298,40 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           label: '\${variant.name} / \${type.name}',
                           onPressed: () {},
                         ),
-                        const SizedBox(height: AppConstants.space8),
+                        const SizedBox(height: AppDesign.space8),
                       ],
                     ],
                     const Text('Shapes:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppButton(
-                      variant: AppButtonVariant.danger,
+                      variant: AppVariant.danger,
                       type: AppButtonType.outlined,
-                      shape: AppButtonShape.pill,
+                      shape: AppShape.pill,
                       label: 'Danger / outlined / pill',
                       onPressed: () {},
                     ),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppButton(
-                      variant: AppButtonVariant.tertiary,
-                      shape: AppButtonShape.pill,
+                      variant: AppVariant.tertiary,
+                      shape: AppShape.pill,
                       label: 'Tertiary / filled / pill',
                       onPressed: () {},
                     ),
-                    const SizedBox(height: AppConstants.space16),
-                    AppButton(variant: AppButtonVariant.primary,   label: 'With prefix icon', onPressed: () {}, prefixIcon: Icons.add),
-                    const SizedBox(height: AppConstants.space8),
-                    AppButton(variant: AppButtonVariant.primary,   label: 'With suffix icon', onPressed: () {}, suffixIcon: Icons.arrow_forward),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
+                    AppButton(variant: AppVariant.primary,   label: 'With prefix icon', onPressed: () {}, prefixIcon: Icons.add),
+                    const SizedBox(height: AppDesign.space8),
+                    AppButton(variant: AppVariant.primary,   label: 'With suffix icon', onPressed: () {}, suffixIcon: Icons.arrow_forward),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('Sizes:'),
-                    const SizedBox(height: AppConstants.space8),
-                    AppButton(variant: AppButtonVariant.primary, label: 'Small',  onPressed: () {}, size: AppButtonSize.small),
-                    const SizedBox(height: AppConstants.space8),
-                    AppButton(variant: AppButtonVariant.primary, label: 'Medium', onPressed: () {}, size: AppButtonSize.medium),
-                    const SizedBox(height: AppConstants.space8),
-                    AppButton(variant: AppButtonVariant.primary, label: 'Large',  onPressed: () {}, size: AppButtonSize.large),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space8),
+                    AppButton(variant: AppVariant.primary, label: 'Small',  onPressed: () {}, size: AppSize.small),
+                    const SizedBox(height: AppDesign.space8),
+                    AppButton(variant: AppVariant.primary, label: 'Medium', onPressed: () {}, size: AppSize.medium),
+                    const SizedBox(height: AppDesign.space8),
+                    AppButton(variant: AppVariant.primary, label: 'Large',  onPressed: () {}, size: AppSize.large),
+                    const SizedBox(height: AppDesign.space16),
                     AppButton(
-                      variant: AppButtonVariant.primary,
+                      variant: AppVariant.primary,
                       label: 'Delete account',
                       onPressed: () {},
                       hint: 'This cannot be undone',
@@ -8135,7 +8351,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         required: true,
                         labelMode: mode,
                       ),
-                      const SizedBox(height: AppConstants.space12),
+                      const SizedBox(height: AppDesign.space12),
                     ],
                   ],
                 ),
@@ -8151,7 +8367,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         hint: 'Format: \${format.name}',
                         format: format,
                       ),
-                      const SizedBox(height: AppConstants.space12),
+                      const SizedBox(height: AppDesign.space12),
                     ],
                   ],
                 ),
@@ -8168,7 +8384,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         type: type,
                         prefixIcon: const Icon(Icons.search),
                       ),
-                      const SizedBox(height: AppConstants.space12),
+                      const SizedBox(height: AppDesign.space12),
                     ],
                   ],
                 ),
@@ -8178,7 +8394,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 title: 'AppInput — variants',
                 child: Column(
                   children: [
-                    for (final variant in AppInputVariant.values) ...[
+                    for (final variant in AppVariant.values) ...[
                       AppInput(
                         label: variant.name,
                         hint: 'Variant: \${variant.name}',
@@ -8186,28 +8402,28 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         variant: variant,
                         prefixIcon: const Icon(Icons.person_outline),
                       ),
-                      const SizedBox(height: AppConstants.space12),
+                      const SizedBox(height: AppDesign.space12),
                     ],
                     const AppInput(
                       label: 'secondary + underline',
                       hint: 'Composed',
-                      variant: AppInputVariant.secondary,
+                      variant: AppVariant.secondary,
                       type: AppInputType.underline,
                     ),
-                    const SizedBox(height: AppConstants.space12),
+                    const SizedBox(height: AppDesign.space12),
                     const AppInput(
                       label: 'tertiary + outlined + pill',
                       hint: 'Composed',
-                      variant: AppInputVariant.tertiary,
+                      variant: AppVariant.tertiary,
                       type: AppInputType.outlined,
-                      shape: AppInputShape.pill,
+                      shape: AppShape.pill,
                     ),
-                    const SizedBox(height: AppConstants.space12),
+                    const SizedBox(height: AppDesign.space12),
                     const AppInput(
                       label: 'danger + filled + pill',
                       hint: 'Composed',
-                      variant: AppInputVariant.danger,
-                      shape: AppInputShape.pill,
+                      variant: AppVariant.danger,
+                      shape: AppShape.pill,
                     ),
                   ],
                 ),
@@ -8217,14 +8433,14 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 title: 'AppInput — sizes',
                 child: Column(
                   children: [
-                    for (final size in AppInputSize.values) ...[
+                    for (final size in AppSize.values) ...[
                       AppInput(
                         label: size.name,
                         hint: 'Size: \${size.name}',
                         size: size,
                         prefixIcon: const Icon(Icons.tag),
                       ),
-                      const SizedBox(height: AppConstants.space12),
+                      const SizedBox(height: AppDesign.space12),
                     ],
                   ],
                 ),
@@ -8245,7 +8461,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         required: true,
                         textAlign: align,
                       ),
-                      const SizedBox(height: AppConstants.space12),
+                      const SizedBox(height: AppDesign.space12),
                     ],
                   ],
                 ),
@@ -8262,11 +8478,11 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       idOf: (item) => item,
                       labelOf: (item) => 'Option \${item.toUpperCase()}',
                       selectedId: _selectedDropdown,
-                      variant: AppInputVariant.secondary,
+                      variant: AppVariant.secondary,
                       onChanged: (v) => setState(() => _selectedDropdown = v),
                       onCleared: () => setState(() => _selectedDropdown = null),
                     ),
-                    const SizedBox(height: AppConstants.space12),
+                    const SizedBox(height: AppDesign.space12),
                     AppDropdownInput<int>(
                       label: 'Auto-searchable',
                       required: true,
@@ -8275,7 +8491,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       labelOf: (item) => 'Row \${item + 1}',
                       trailingLabelOf: (item) => '#\$item',
                       selectedId: _selectedRow,
-                      variant: AppInputVariant.secondary,
+                      variant: AppVariant.secondary,
                       onChanged: (v) => setState(() => _selectedRow = v),
                       onCleared: () => setState(() => _selectedRow = null),
                     ),
@@ -8288,10 +8504,10 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final variant in AppInputVariant.values)
+                    for (final variant in AppVariant.values)
                       AppCheckboxLabel(
                         label: 'Notify me (\${variant.name})',
-                        subtitle: variant == AppInputVariant.primary
+                        subtitle: variant == AppVariant.primary
                             ? 'With a subtitle'
                             : null,
                         value: _checkboxValues[variant] ?? false,
@@ -8326,24 +8542,24 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('Variants:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Wrap(
-                      spacing: AppConstants.space12,
-                      runSpacing: AppConstants.space12,
+                      spacing: AppDesign.space12,
+                      runSpacing: AppDesign.space12,
                       children: [
-                        for (final variant in AppLeadingIconVariant.values)
+                        for (final variant in AppVariant.values)
                           AppLeadingIcon(
                             icon: Icons.star_outline,
                             variant: variant,
                           ),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('Types:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Wrap(
-                      spacing: AppConstants.space12,
-                      runSpacing: AppConstants.space12,
+                      spacing: AppDesign.space12,
+                      runSpacing: AppDesign.space12,
                       children: [
                         for (final type in AppLeadingIconType.values)
                           AppLeadingIcon(
@@ -8352,15 +8568,15 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           ),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('Shapes & sizes:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Wrap(
-                      spacing: AppConstants.space12,
-                      runSpacing: AppConstants.space12,
+                      spacing: AppDesign.space12,
+                      runSpacing: AppDesign.space12,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        for (final size in AppLeadingIconSize.values)
+                        for (final size in AppSize.values)
                           AppLeadingIcon(
                             icon: Icons.person_outline,
                             shape: AppLeadingIconShape.circle,
@@ -8375,7 +8591,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
               _Section(
                 title: 'AppConfirmDialog',
                 child: AppButton(
-                  variant: AppButtonVariant.danger,
+                  variant: AppVariant.danger,
                   label: 'Show confirm dialog',
                   onPressed: () async {
                     final confirmed = await showDialog<bool>(
@@ -8384,7 +8600,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         title: 'Delete item?',
                         message: 'This action cannot be undone.',
                         icon: Icons.delete_outline,
-                        variant: AppButtonVariant.danger,
+                        variant: AppVariant.danger,
                         confirmLabel: 'Delete',
                       ),
                     );
@@ -8400,8 +8616,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
               _Section(
                 title: 'AppActionSheet',
                 child: Wrap(
-                  spacing: AppConstants.space8,
-                  runSpacing: AppConstants.space8,
+                  spacing: AppDesign.space8,
+                  runSpacing: AppDesign.space8,
                   children: [
                     OutlinedButton(
                       onPressed: () => _showActionSheet(context),
@@ -8450,27 +8666,27 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                   children: [
                     Card(
                       child: Padding(
-                        padding: AppConstants.padding16,
+                        padding: AppDesign.padding16,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Card title', style: Theme.of(context).textTheme.titleMedium),
-                            const SizedBox(height: AppConstants.space4),
-                            Text('Card body text.', style: Theme.of(context).textTheme.bodyMedium),
+                            Text('Card title', style: context.textTheme.titleMedium),
+                            const SizedBox(height: AppDesign.space4),
+                            Text('Card body text.', style: context.textTheme.bodyMedium),
                           ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Card(
                       elevation: 0,
                       shape: RoundedRectangleBorder(
-                        borderRadius: AppConstants.borderRadius12,
-                        side: BorderSide(color: Theme.of(context).colorScheme.outline),
+                        borderRadius: AppDesign.borderRadius12,
+                        side: BorderSide(color: context.colorScheme.outline),
                       ),
                       child: Padding(
-                        padding: AppConstants.padding16,
-                        child: Text('Outlined card', style: Theme.of(context).textTheme.bodyMedium),
+                        padding: AppDesign.padding16,
+                        child: Text('Outlined card', style: context.textTheme.bodyMedium),
                       ),
                     ),
                   ],
@@ -8480,8 +8696,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
               _Section(
                 title: 'Chips',
                 child: Wrap(
-                  spacing: AppConstants.space8,
-                  runSpacing: AppConstants.space8,
+                  spacing: AppDesign.space8,
+                  runSpacing: AppDesign.space8,
                   children: [
                     const Chip(label: Text('Default')),
                     ActionChip(label: const Text('Action'), onPressed: () {}),
@@ -8494,8 +8710,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
               _Section(
                 title: 'Dialogs & Snackbars',
                 child: Wrap(
-                  spacing: AppConstants.space8,
-                  runSpacing: AppConstants.space8,
+                  spacing: AppDesign.space8,
+                  runSpacing: AppDesign.space8,
                   children: [
                     OutlinedButton(
                       onPressed: () => showDialog<void>(
@@ -8512,18 +8728,20 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       child: const Text('Dialog'),
                     ),
                     OutlinedButton(
-                      onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Snackbar')),
-                      ),
+                      onPressed: () {
+                        const snackBar = SnackBar(content: Text('Snackbar'));
+                        ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                      },
                       child: const Text('Snackbar'),
                     ),
                     OutlinedButton(
-                      onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
+                      onPressed: () {
+                        final snackBar = SnackBar(
                           content: const Text('Error'),
-                          backgroundColor: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
+                          backgroundColor: context.colorScheme.error,
+                        );
+                        ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                      },
                       child: const Text('Error Snackbar'),
                     ),
                   ],
@@ -8537,25 +8755,25 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                     context: context,
                     shape: const RoundedRectangleBorder(
                       borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(AppConstants.radius24),
+                        top: Radius.circular(AppDesign.radius24),
                       ),
                     ),
                     builder: (_) => Padding(
-                      padding: AppConstants.paddingPage,
+                      padding: AppDesign.paddingPage,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Bottom Sheet', style: Theme.of(context).textTheme.titleLarge),
-                          const SizedBox(height: AppConstants.space8),
-                          Text('Content goes here.', style: Theme.of(context).textTheme.bodyMedium),
-                          const SizedBox(height: AppConstants.space24),
+                          Text('Bottom Sheet', style: context.textTheme.titleLarge),
+                          const SizedBox(height: AppDesign.space8),
+                          Text('Content goes here.', style: context.textTheme.bodyMedium),
+                          const SizedBox(height: AppDesign.space24),
                           AppButton(
-                            variant: AppButtonVariant.secondary,
+                            variant: AppVariant.secondary,
                             label: 'Close',
                             onPressed: () => Navigator.pop(context),
                           ),
-                          const SizedBox(height: AppConstants.space16),
+                          const SizedBox(height: AppDesign.space16),
                         ],
                       ),
                     ),
@@ -8570,7 +8788,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     AppButton(
-                      variant: AppButtonVariant.primary,
+                      variant: AppVariant.primary,
                       label: 'Tap to load for 2s',
                       isLoading: _buttonLoading,
                       onPressed: () async {
@@ -8579,22 +8797,22 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         if (mounted) setState(() => _buttonLoading = false);
                       },
                     ),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     const AppButton(
-                      variant: AppButtonVariant.primary,
+                      variant: AppVariant.primary,
                       label: 'Disabled (onPressed: null)',
                       onPressed: null,
                     ),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppButton(
-                      variant: AppButtonVariant.primary,
+                      variant: AppVariant.primary,
                       label: 'Disabled (isDisabled: true)',
                       isDisabled: true,
                       onPressed: () {},
                     ),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     const AppButton(
-                      variant: AppButtonVariant.danger,
+                      variant: AppVariant.danger,
                       type: AppButtonType.outlined,
                       label: 'Disabled outlined',
                       onPressed: null,
@@ -8641,8 +8859,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
               _Section(
                 title: 'AppChoiceChip',
                 child: Wrap(
-                  spacing: AppConstants.space8,
-                  runSpacing: AppConstants.space8,
+                  spacing: AppDesign.space8,
+                  runSpacing: AppDesign.space8,
                   children: [
                     for (var i = 0; i < 4; i++)
                       AppChoiceChip(
@@ -8695,7 +8913,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                     AppListTile(
                       leading: const AppLeadingIcon(
                         icon: Icons.notifications_outlined,
-                        variant: AppLeadingIconVariant.secondary,
+                        variant: AppVariant.secondary,
                       ),
                       title: 'Notifications',
                       trailing: AppSwitch(
@@ -8706,7 +8924,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                     AppListTile(
                       leading: const AppLeadingIcon(
                         icon: Icons.logout,
-                        variant: AppLeadingIconVariant.danger,
+                        variant: AppVariant.danger,
                       ),
                       title: 'Log out',
                       danger: true,
@@ -8753,7 +8971,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           ],
                         ),
                       ),
-                      const SizedBox(height: AppConstants.space8),
+                      const SizedBox(height: AppDesign.space8),
                     ],
                   ],
                 ),
@@ -8784,8 +9002,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Wrap(
-                      spacing: AppConstants.space8,
-                      runSpacing: AppConstants.space8,
+                      spacing: AppDesign.space8,
+                      runSpacing: AppDesign.space8,
                       children: [
                         AppTag(label: 'Neutral'),
                         AppTag(
@@ -8798,16 +9016,16 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         AppTag(label: 'Info', status: AppTagStatus.info),
                       ],
                     ),
-                    SizedBox(height: AppConstants.space16),
+                    SizedBox(height: AppDesign.space16),
                     Row(
                       children: [
                         AppBadge(
                           count: 3,
                           child: Icon(Icons.notifications_outlined),
                         ),
-                        SizedBox(width: AppConstants.space24),
+                        SizedBox(width: AppDesign.space24),
                         AppBadge(showDot: true, child: Icon(Icons.mail_outline)),
-                        SizedBox(width: AppConstants.space24),
+                        SizedBox(width: AppDesign.space24),
                         AppBadge(
                           count: 128,
                           child: Icon(Icons.chat_bubble_outline),
@@ -8845,8 +9063,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
               _Section(
                 title: 'AppToast',
                 child: Wrap(
-                  spacing: AppConstants.space8,
-                  runSpacing: AppConstants.space8,
+                  spacing: AppDesign.space8,
+                  runSpacing: AppDesign.space8,
                   children: [
                     OutlinedButton(
                       onPressed: () =>
@@ -8917,11 +9135,11 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color:
-                          Theme.of(context).colorScheme.surfaceContainerLowest,
-                      borderRadius: AppConstants.borderRadius12,
+                          context.colorScheme.surfaceContainerLowest,
+                      borderRadius: AppDesign.borderRadius12,
                     ),
                     child: AppButton(
-                      variant: AppButtonVariant.primary,
+                      variant: AppVariant.primary,
                       width: 200,
                       label: 'Lock screen for 2s',
                       onPressed: () async {
@@ -8941,7 +9159,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                   children: [
                     for (final style in AppBottomNavStyle.values) ...[
                       Text('\${style.name}:'),
-                      const SizedBox(height: AppConstants.space8),
+                      const SizedBox(height: AppDesign.space8),
                       AppBottomNav(
                         index: _navIndex,
                         style: style,
@@ -8949,10 +9167,10 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                             setState(() => _navIndex = i),
                         destinations: _navDestinations,
                       ),
-                      const SizedBox(height: AppConstants.space16),
+                      const SizedBox(height: AppDesign.space16),
                     ],
                     const Text('pill / labels below:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppBottomNav(
                       index: _navIndex,
                       style: AppBottomNavStyle.pill,
@@ -8961,9 +9179,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           setState(() => _navIndex = i),
                       destinations: _navDestinations,
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('dot / labels below:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppBottomNav(
                       index: _navIndex,
                       style: AppBottomNavStyle.dot,
@@ -8972,9 +9190,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           setState(() => _navIndex = i),
                       destinations: _navDestinations,
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('pill / labels below / square pill:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppBottomNav(
                       index: _navIndex,
                       style: AppBottomNavStyle.pill,
@@ -8984,9 +9202,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           setState(() => _navIndex = i),
                       destinations: _navDestinations,
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('classic / labels none:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppBottomNav(
                       index: _navIndex,
                       style: AppBottomNavStyle.classic,
@@ -8995,13 +9213,13 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           setState(() => _navIndex = i),
                       destinations: _navDestinations,
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     for (final shape in AppBottomNavShape.values) ...[
                       Text('pill / floating / \${shape.name}:'),
-                      const SizedBox(height: AppConstants.space8),
+                      const SizedBox(height: AppDesign.space8),
                       ColoredBox(
                         color:
-                            Theme.of(context).colorScheme.surfaceContainerLowest,
+                            context.colorScheme.surfaceContainerLowest,
                         child: AppBottomNav(
                           index: _navIndex,
                           style: AppBottomNavStyle.pill,
@@ -9012,13 +9230,12 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           destinations: _navDestinations,
                         ),
                       ),
-                      const SizedBox(height: AppConstants.space16),
+                      const SizedBox(height: AppDesign.space16),
                     ],
                     const Text('pill / floating / hug + border:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     ColoredBox(
-                      color: Theme.of(context)
-                          .colorScheme
+                      color: context.colorScheme
                           .surfaceContainerLowest,
                       child: AppBottomNav(
                         index: _navIndex,
@@ -9026,18 +9243,17 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         floating: true,
                         floatingWidth: AppBottomNavWidth.hug,
                         borderColor:
-                            Theme.of(context).colorScheme.outlineVariant,
+                            context.colorScheme.outlineVariant,
                         onDestinationSelected: (i) =>
                             setState(() => _navIndex = i),
                         destinations: _navDestinations,
                       ),
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('material / floating / hug:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     ColoredBox(
-                      color: Theme.of(context)
-                          .colorScheme
+                      color: context.colorScheme
                           .surfaceContainerLowest,
                       child: AppBottomNav(
                         index: _navIndex,
@@ -9049,12 +9265,11 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         destinations: _navDestinations,
                       ),
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('material / floating / max width 320:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     ColoredBox(
-                      color: Theme.of(context)
-                          .colorScheme
+                      color: context.colorScheme
                           .surfaceContainerLowest,
                       child: AppBottomNav(
                         index: _navIndex,
@@ -9066,37 +9281,36 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         destinations: _navDestinations,
                       ),
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     for (final collapsed in [false, true]) ...[
                       Text(
                         'tonal / floating / border'
                         '\${collapsed ? ' / labels collapsed' : ''}:',
                       ),
-                      const SizedBox(height: AppConstants.space8),
+                      const SizedBox(height: AppDesign.space8),
                       ColoredBox(
-                        color: Theme.of(context)
-                            .colorScheme
+                        color: context.colorScheme
                             .surfaceContainerLowest,
                         child: AppBottomNav(
                           index: _navIndex,
                           style: AppBottomNavStyle.tonal,
                           floating: true,
                           borderColor:
-                              Theme.of(context).colorScheme.outlineVariant,
+                              context.colorScheme.outlineVariant,
                           labelsCollapsed: collapsed,
                           onDestinationSelected: (i) =>
                               setState(() => _navIndex = i),
                           destinations: _navDestinations,
                         ),
                       ),
-                      const SizedBox(height: AppConstants.space16),
+                      const SizedBox(height: AppDesign.space16),
                     ],
                     const Text('classic / docked / border:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppBottomNav(
                       index: _navIndex,
                       style: AppBottomNavStyle.classic,
-                      borderColor: Theme.of(context).colorScheme.primary,
+                      borderColor: context.colorScheme.primary,
                       onDestinationSelected: (i) =>
                           setState(() => _navIndex = i),
                       destinations: _navDestinations,
@@ -9122,9 +9336,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                             'Send \\\$120.00 to Jane Doe?',
                             textAlign: TextAlign.center,
                           ),
-                          const SizedBox(height: AppConstants.space24),
+                          const SizedBox(height: AppDesign.space24),
                           AppButton(
-                            variant: AppButtonVariant.primary,
+                            variant: AppVariant.primary,
                             label: 'Confirm',
                             onPressed: () => Navigator.pop(context),
                           ),
@@ -9142,10 +9356,10 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('Types (primary):'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Wrap(
-                      spacing: AppConstants.space12,
-                      runSpacing: AppConstants.space12,
+                      spacing: AppDesign.space12,
+                      runSpacing: AppDesign.space12,
                       children: [
                         for (final type in AppIconButtonType.values)
                           AppIconButton(
@@ -9156,14 +9370,14 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           ),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('Variants (tonal):'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Wrap(
-                      spacing: AppConstants.space12,
-                      runSpacing: AppConstants.space12,
+                      spacing: AppDesign.space12,
+                      runSpacing: AppDesign.space12,
                       children: [
-                        for (final variant in AppIconButtonVariant.values)
+                        for (final variant in AppVariant.values)
                           AppIconButton(
                             icon: Icons.share_outlined,
                             variant: variant,
@@ -9173,15 +9387,15 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           ),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('Sizes, shape & states:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Wrap(
-                      spacing: AppConstants.space12,
-                      runSpacing: AppConstants.space12,
+                      spacing: AppDesign.space12,
+                      runSpacing: AppDesign.space12,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        for (final size in AppIconButtonSize.values)
+                        for (final size in AppSize.values)
                           AppIconButton(
                             icon: Icons.edit_outlined,
                             type: AppIconButtonType.filled,
@@ -9191,7 +9405,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           ),
                         AppIconButton(
                           icon: Icons.delete_outline,
-                          variant: AppIconButtonVariant.danger,
+                          variant: AppVariant.danger,
                           type: AppIconButtonType.outlined,
                           shape: AppIconButtonShape.rounded,
                           tooltip: 'rounded',
@@ -9219,9 +9433,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('Types (primary):'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Wrap(
-                      spacing: AppConstants.space8,
+                      spacing: AppDesign.space8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         for (final type in AppTextButtonType.values)
@@ -9232,11 +9446,11 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           ),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('Variants (plain):'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Wrap(
-                      spacing: AppConstants.space8,
+                      spacing: AppDesign.space8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         for (final variant in AppTextButtonVariant.values)
@@ -9247,28 +9461,28 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                           ),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('Sizes (tonal, pill):'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Wrap(
-                      spacing: AppConstants.space8,
+                      spacing: AppDesign.space8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        for (final size in AppTextButtonSize.values)
+                        for (final size in AppSize.values)
                           AppTextButton(
                             label: size.name,
                             size: size,
                             type: AppTextButtonType.tonal,
-                            shape: AppTextButtonShape.pill,
+                            shape: AppShape.pill,
                             onPressed: () {},
                           ),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('Icons & states:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Wrap(
-                      spacing: AppConstants.space8,
+                      spacing: AppDesign.space8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         AppTextButton(
@@ -9289,28 +9503,28 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('Dense — no touch target, for a tight row:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('Recent orders'),
                         AppTextButton(
                           label: 'See all',
-                          size: AppTextButtonSize.small,
+                          size: AppSize.small,
                           dense: true,
                           onPressed: () {},
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('Bare + aligned right — just the link:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppTextButton(
                       label: 'Forgot password?',
                       type: AppTextButtonType.underlined,
-                      size: AppTextButtonSize.small,
+                      size: AppSize.small,
                       bare: true,
                       alignment: Alignment.centerRight,
                       onPressed: () {},
@@ -9345,7 +9559,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         size: AppHeadingSize.small,
                         variant: variant,
                       ),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     for (final align in AppHeadingAlign.values)
                       AppHeading(
                         title: 'Aligned \${align.name}',
@@ -9353,7 +9567,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         size: AppHeadingSize.small,
                         align: align,
                       ),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     const AppHeading(
                       title: 'With an icon',
                       icon: Icons.tune,
@@ -9368,7 +9582,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         onPressed: () {},
                       ),
                     ),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     const AppHeading(
                       title: 'A title long enough that it has to stop somewhere '
                           'rather than run on down the screen',
@@ -9385,9 +9599,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('A style per span:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppRichText(
-                      style: Theme.of(context).textTheme.bodyLarge,
+                      style: context.textTheme.bodyLarge,
                       spans: const [
                         AppSpan('Plain, '),
                         AppSpan.bold('bold'),
@@ -9412,9 +9626,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         AppSpan('.'),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('Tappable spans — tap either, hold the second:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppRichText(
                       spans: [
                         const AppSpan('By continuing you agree to our '),
@@ -9432,9 +9646,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         const AppSpan('.'),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('An icon, and a whole widget, inline:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     const AppRichText(
                       spans: [
                         AppSpan('Delivery by '),
@@ -9454,9 +9668,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('A sentence from {placeholders}:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppRichText(
                       spans: AppSpan.template(
                         'Signed in as {email}. {action} at any time.',
@@ -9473,9 +9687,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         },
                       ),
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     const Text('Search highlighting:'),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppRichText(
                       selectable: true,
                       spans: AppSpan.highlight(
@@ -9483,12 +9697,12 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         query: _query.isEmpty ? 'the' : _query,
                       ),
                     ),
-                    const SizedBox(height: AppConstants.space4),
+                    const SizedBox(height: AppDesign.space4),
                     Text(
                       _query.isEmpty
                           ? 'Type in AppSearchField above to change the query.'
                           : 'Matching "\$_query"',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: context.textTheme.bodySmall,
                     ),
                   ],
                 ),
@@ -9503,17 +9717,17 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       hint: 'Search transactions',
                       onChanged: (v) => setState(() => _query = v),
                     ),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     Text(
                       _query.isEmpty ? 'Query: (empty)' : 'Query: \$_query',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: context.textTheme.bodySmall,
                     ),
-                    const SizedBox(height: AppConstants.space12),
+                    const SizedBox(height: AppDesign.space12),
                     const AppSearchField(
                       hint: 'Outlined + rounded',
-                      variant: AppInputVariant.secondary,
+                      variant: AppVariant.secondary,
                       type: AppInputType.outlined,
-                      shape: AppInputShape.rounded,
+                      shape: AppShape.rounded,
                     ),
                   ],
                 ),
@@ -9544,11 +9758,11 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       onChanged: (v) =>
                           setState(() => _plainCheckbox = v ?? false),
                     ),
-                    const SizedBox(width: AppConstants.space16),
+                    const SizedBox(width: AppDesign.space16),
                     AppCheckbox(
                       value: _plainCheckbox,
-                      shape: AppInputShape.pill,
-                      variant: AppInputVariant.tertiary,
+                      shape: AppShape.pill,
+                      variant: AppVariant.tertiary,
                       onChanged: (v) =>
                           setState(() => _plainCheckbox = v ?? false),
                     ),
@@ -9566,11 +9780,11 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       required: true,
                       onChanged: (_) {},
                     ),
-                    const SizedBox(height: AppConstants.space12),
+                    const SizedBox(height: AppDesign.space12),
                     AppTimeInput(
                       label: 'Reminder',
                       hint: 'Pick a time',
-                      variant: AppInputVariant.secondary,
+                      variant: AppVariant.secondary,
                       onChanged: (_) {},
                     ),
                   ],
@@ -9600,12 +9814,12 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       showChevron: true,
                       onTap: () {},
                     ),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     AppCardTile(
                       cardType: AppCardType.outlined,
                       leading: const AppLeadingIcon(
                         icon: Icons.receipt_long_outlined,
-                        variant: AppLeadingIconVariant.tertiary,
+                        variant: AppVariant.tertiary,
                       ),
                       title: 'Billing history',
                       showChevron: true,
@@ -9630,7 +9844,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         initiallyExpanded: true,
                         children: [
                           Text('Standard — 3-5 business days, free.'),
-                          SizedBox(height: AppConstants.space8),
+                          SizedBox(height: AppDesign.space8),
                           Text('Express — next business day.'),
                         ],
                       ),
@@ -9652,34 +9866,34 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       AppBanner(
                         title: 'Verify your email',
                         message:
-                            'We sent a link to jane@example.com. Verify to enable payouts.',
+                            'Verify jane@example.com to enable payouts.',
                         status: AppTagStatus.warning,
                         actionLabel: 'Resend link',
                         onAction: () {},
                         onDismiss: () =>
                             setState(() => _bannerVisible = false),
                       ),
-                      const SizedBox(height: AppConstants.space8),
+                      const SizedBox(height: AppDesign.space8),
                     ] else ...[
                       AppButton(
-                        variant: AppButtonVariant.secondary,
+                        variant: AppVariant.secondary,
                         type: AppButtonType.ghost,
                         label: 'Bring the dismissed banner back',
                         onPressed: () =>
                             setState(() => _bannerVisible = true),
                       ),
-                      const SizedBox(height: AppConstants.space8),
+                      const SizedBox(height: AppDesign.space8),
                     ],
                     const AppBanner(
                       message: 'Your changes were saved.',
                       status: AppTagStatus.success,
                     ),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     const AppBanner(
                       message: 'We could not reach the server.',
                       status: AppTagStatus.error,
                     ),
-                    const SizedBox(height: AppConstants.space8),
+                    const SizedBox(height: AppDesign.space8),
                     const AppBanner(
                       message: 'Read-only mode — you are offline.',
                       status: AppTagStatus.neutral,
@@ -9698,19 +9912,19 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                       label: 'Uploading photo',
                       showPercent: true,
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     AppSlider(
                       value: _progress,
                       label: 'Drag to change progress',
                       onChanged: (v) => setState(() => _progress = v),
                     ),
-                    const SizedBox(height: AppConstants.space8),
-                    for (final size in AppProgressBarSize.values) ...[
+                    const SizedBox(height: AppDesign.space8),
+                    for (final size in AppSize.values) ...[
                       AppProgressBar(value: 0.6, size: size),
-                      const SizedBox(height: AppConstants.space8),
+                      const SizedBox(height: AppDesign.space8),
                     ],
                     const AppProgressBar(
-                      variant: AppInputVariant.tertiary,
+                      variant: AppVariant.tertiary,
                       label: 'Indeterminate (no value)',
                     ),
                   ],
@@ -9723,20 +9937,20 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     AppStepIndicator(currentStep: _wizardStep, stepCount: 4),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     AppStepIndicator(
                       currentStep: _wizardStep,
                       stepCount: 4,
                       type: AppStepIndicatorType.dots,
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     AppStepIndicator(
                       currentStep: _wizardStep,
                       stepCount: 4,
                       type: AppStepIndicatorType.numbered,
                       labels: const ['Account', 'Profile', 'Payment', 'Done'],
                     ),
-                    const SizedBox(height: AppConstants.space16),
+                    const SizedBox(height: AppDesign.space16),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -9748,7 +9962,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                               ? null
                               : () => setState(() => _wizardStep--),
                         ),
-                        const SizedBox(width: AppConstants.space16),
+                        const SizedBox(width: AppDesign.space16),
                         AppIconButton(
                           icon: Icons.chevron_right,
                           type: AppIconButtonType.tonal,
@@ -9769,10 +9983,10 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Initials fallback (no URL):'),
-                    SizedBox(height: AppConstants.space8),
+                    SizedBox(height: AppDesign.space8),
                     Wrap(
-                      spacing: AppConstants.space12,
-                      runSpacing: AppConstants.space12,
+                      spacing: AppDesign.space12,
+                      runSpacing: AppDesign.space12,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         AppAvatar(name: 'Jane Doe', size: AppAvatarSize.chat),
@@ -9784,20 +9998,20 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                         AppAvatar(
                           name: 'Alan Turing',
                           size: AppAvatarSize.detail,
-                          roundedSquare: true,
+                          shape: AppShape.rounded,
                         ),
                         AppAvatar(),
                       ],
                     ),
-                    SizedBox(height: AppConstants.space16),
+                    SizedBox(height: AppDesign.space16),
                     Text(
-                      'AppImage falls back to assets/images/placeholder_image.jpg — '
-                      'add one, or point placeholderAsset at your own.',
+                      'AppImage draws an icon when a picture is missing, or your own '
+                      'placeholderAsset.',
                     ),
-                    SizedBox(height: AppConstants.space8),
+                    SizedBox(height: AppDesign.space8),
                     Wrap(
-                      spacing: AppConstants.space12,
-                      runSpacing: AppConstants.space12,
+                      spacing: AppDesign.space12,
+                      runSpacing: AppDesign.space12,
                       children: [
                         AppImage(size: AppImageSize.small),
                         AppImage(
@@ -9832,11 +10046,11 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color:
-                          Theme.of(context).colorScheme.surfaceContainerLowest,
-                      borderRadius: AppConstants.borderRadius12,
+                          context.colorScheme.surfaceContainerLowest,
+                      borderRadius: AppDesign.borderRadius12,
                     ),
                     child: AppButton(
-                      variant: AppButtonVariant.primary,
+                      variant: AppVariant.primary,
                       width: 220,
                       label: 'Cover this box for 3s',
                       onPressed: () async {
@@ -9849,6 +10063,48 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppConstan
                 ),
               ),
 
+              _Section(
+                title: 'AppShape — one word across the kit',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppDesign.space12,
+                  children: [
+                    for (final shape in AppShape.values) ...[
+                      AppCard(
+                        shape: shape,
+                        variant: AppVariant.primary,
+                        type: AppCardType.outlined,
+                        child: Text(shape.name),
+                      ),
+                      AppBanner(
+                        shape: shape,
+                        type: AppTagType.outlined,
+                        message: 'A banner takes a shape and a type too',
+                      ),
+                      Wrap(
+                        spacing: AppDesign.space8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          AppAvatar(name: 'Mo', shape: shape),
+                          AppTag(label: 'New', shape: shape),
+                          AppTag(
+                            label: 'Filled',
+                            shape: shape,
+                            type: AppTagType.filled,
+                          ),
+                          AppChoiceChip(
+                            label: shape.name,
+                            selected: true,
+                            shape: shape,
+                            onSelected: (_) {},
+                          ),
+                        ],
+                      ),
+                      AppProgressBar(value: 0.6, shape: shape),
+                    ],
+                  ],
+                ),
+              ),
 $asyncViewSection              _Section(
                 title: 'AppPhoneInput',
                 child: AppPhoneInput(
@@ -9874,7 +10130,7 @@ $asyncViewSection              _Section(
                       maxSelected: 3,
                       onChanged: (ids) => setState(() => _selectedTags = ids),
                     ),
-                    const SizedBox(height: AppConstants.space12),
+                    const SizedBox(height: AppDesign.space12),
                     AppMultiSelectInput<String>(
                       label: 'Same field, counted',
                       items: const ['a', 'b', 'c', 'd', 'e'],
@@ -9882,7 +10138,7 @@ $asyncViewSection              _Section(
                       labelOf: (item) => 'Tag \${item.toUpperCase()}',
                       selectedIds: _selectedTags,
                       display: AppMultiSelectDisplay.count,
-                      variant: AppInputVariant.secondary,
+                      variant: AppVariant.secondary,
                       onChanged: (ids) => setState(() => _selectedTags = ids),
                     ),
                   ],
@@ -9914,8 +10170,8 @@ $asyncViewSection              _Section(
                   },
                   eventColors: {
                     DateTime.now().add(const Duration(days: 5)): [
-                      Theme.of(context).colorScheme.tertiary,
-                      Theme.of(context).colorScheme.error,
+                      context.colorScheme.tertiary,
+                      context.colorScheme.error,
                     ],
                   },
                   onSelected: (day) => setState(() => _calendarDay = day),
@@ -10005,7 +10261,7 @@ $asyncViewSection              _Section(
                       showSpeed: true,
                       showRemaining: true,
                     ),
-                    SizedBox(height: AppConstants.space12),
+                    SizedBox(height: AppDesign.space12),
                     AppAudioPlayer(
                       source: AppAudioSource.url(
                         'https://file-examples.com/storage/fe0b4b1a2f/file_example_MP3_700KB.mp3',
@@ -10033,12 +10289,12 @@ $asyncViewSection              _Section(
                       showValueLabel: true,
                       onChanged: (v) => setState(() => _rating = v),
                     ),
-                    const SizedBox(height: AppConstants.space12),
+                    const SizedBox(height: AppDesign.space12),
                     AppRating(
                       value: _rating,
                       allowHalf: true,
-                      starSize: AppConstants.iconSmall,
-                      variant: AppInputVariant.tertiary,
+                      starSize: AppDesign.iconSmall,
+                      variant: AppVariant.tertiary,
                     ),
                   ],
                 ),
@@ -10060,8 +10316,8 @@ $asyncViewSection              _Section(
               _Section(
                 title: 'AppFab',
                 child: Wrap(
-                  spacing: AppConstants.space16,
-                  runSpacing: AppConstants.space16,
+                  spacing: AppDesign.space16,
+                  runSpacing: AppDesign.space16,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     // Two FABs on one screen need distinct hero tags.
@@ -10079,7 +10335,7 @@ $asyncViewSection              _Section(
                     ),
                     AppFab(
                       icon: Icons.delete_outline,
-                      variant: AppButtonVariant.danger,
+                      variant: AppVariant.danger,
                       type: AppButtonType.outlined,
                       mini: true,
                       heroTag: 'preview-fab-danger',
@@ -10146,9 +10402,9 @@ $asyncViewSection              _Section(
                   indicatorInside: true,
                   children: [
                     for (final (index, color) in [
-                      Theme.of(context).colorScheme.primary,
-                      Theme.of(context).colorScheme.secondary,
-                      Theme.of(context).colorScheme.tertiary,
+                      context.colorScheme.primary,
+                      context.colorScheme.secondary,
+                      context.colorScheme.tertiary,
                     ].indexed)
                       Container(
                         color: color.withValues(alpha: 0.35),
@@ -10189,7 +10445,7 @@ $asyncViewSection              _Section(
                 ),
               ),
 
-              const SizedBox(height: AppConstants.space48),
+              const SizedBox(height: AppDesign.space48),
             ],
           ),
         ),
@@ -10208,17 +10464,16 @@ class _Section extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: AppConstants.space24),
+        const SizedBox(height: AppDesign.space24),
         Text(
           title,
-          style: Theme.of(context)
-              .textTheme
+          style: context.textTheme
               .labelLarge
-              ?.copyWith(color: Theme.of(context).colorScheme.primary),
+              ?.copyWith(color: context.colorScheme.primary),
         ),
-        const SizedBox(height: AppConstants.space4),
-        Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
-        const SizedBox(height: AppConstants.space16),
+        const SizedBox(height: AppDesign.space4),
+        Divider(height: 1, color: context.colorScheme.outlineVariant),
+        const SizedBox(height: AppDesign.space16),
         child,
       ],
     );
@@ -10238,13 +10493,13 @@ class _ColorChip extends StatelessWidget {
       height: 56,
       decoration: BoxDecoration(
         color: color,
-        borderRadius: AppConstants.borderRadius8,
+        borderRadius: AppDesign.borderRadius8,
       ),
       alignment: Alignment.center,
-      padding: AppConstants.padding4,
+      padding: AppDesign.padding4,
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: onColor),
+        style: context.textTheme.labelSmall?.copyWith(color: onColor),
         textAlign: TextAlign.center,
       ),
     );
@@ -10259,23 +10514,23 @@ class _SpacingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppConstants.space8),
+      padding: const EdgeInsets.only(bottom: AppDesign.space8),
       child: Row(
         children: [
           SizedBox(
             width: 100,
-            child: Text(label, style: Theme.of(context).textTheme.labelSmall),
+            child: Text(label, style: context.textTheme.labelSmall),
           ),
           Container(
             width: value,
             height: 16,
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary,
-              borderRadius: AppConstants.borderRadius4,
+              color: context.colorScheme.primary,
+              borderRadius: AppDesign.borderRadius4,
             ),
           ),
-          const SizedBox(width: AppConstants.space8),
-          Text('\${value.toInt()}pt', style: Theme.of(context).textTheme.labelSmall),
+          const SizedBox(width: AppDesign.space8),
+          Text('\${value.toInt()}pt', style: context.textTheme.labelSmall),
         ],
       ),
     );
@@ -10295,16 +10550,16 @@ class _RadiusChip extends StatelessWidget {
           width: 56,
           height: 56,
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            color: context.colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(radius.clamp(0, 28)),
           ),
         ),
-        const SizedBox(height: AppConstants.space4),
-        Text(label, style: Theme.of(context).textTheme.labelSmall),
+        const SizedBox(height: AppDesign.space4),
+        Text(label, style: context.textTheme.labelSmall),
       ],
     );
   }
 }
-''';
+''');
   }
 }

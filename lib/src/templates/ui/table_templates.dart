@@ -5,8 +5,8 @@ abstract final class TableTemplates {
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../inputs/app_input_style.dart';
-import '../../../core/constants/app_constants.dart';
+import '../app_variants.dart';
+import '../../../core/constants/app_design.dart';
 
 /// How tightly rows are packed.
 enum AppTableDensity { compact, standard, comfortable }
@@ -31,8 +31,8 @@ class AppTableColumn {
     this.flex = 1,
     this.minWidth = 72,
     this.tooltip,
-  })  : align = TextAlign.end,
-        numeric = true;
+  }) : align = TextAlign.end,
+       numeric = true;
 
   final String label;
 
@@ -95,8 +95,9 @@ class AppTable extends StatelessWidget {
     this.showBorder = true,
     this.emptyLabel = 'Nothing to show',
     this.emptyBuilder,
-    this.horizontalPadding = AppConstants.space12,
+    this.horizontalPadding = AppDesign.space12,
     this.variant,
+    this.shape = AppShape.rounded,
   });
 
   final List<AppTableColumn> columns;
@@ -128,20 +129,22 @@ class AppTable extends StatelessWidget {
   final double horizontalPadding;
 
   /// Colors the selected-row tint and the header text.
-  final AppInputVariant? variant;
+  final AppVariant? variant;
+
+  /// Corners of the border.
+  final AppShape shape;
 
   static const double _stripeOpacity = 0.04;
   static const double _selectedOpacity = 0.10;
 
-  double get _columnGap => showColumnDividers
-      ? AppConstants.space8 * 2 + 1
-      : AppConstants.space8;
+  double get _columnGap =>
+      showColumnDividers ? AppDesign.space8 * 2 + 1 : AppDesign.space8;
 
   double get _rowPadding => switch (density) {
-        AppTableDensity.compact => AppConstants.space8,
-        AppTableDensity.standard => AppConstants.space12,
-        AppTableDensity.comfortable => AppConstants.space16,
-      };
+    AppTableDensity.compact => AppDesign.space8,
+    AppTableDensity.standard => AppDesign.space12,
+    AppTableDensity.comfortable => AppDesign.space16,
+  };
 
   List<double> _resolveWidths(double available) {
     final widths = List<double>.filled(columns.length, 0);
@@ -173,7 +176,7 @@ class AppTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final accent = AppInputStyle.accentOf(context, variant);
+    final accent = AppAccent.of(context, variant);
 
     assert(
       columns.isNotEmpty,
@@ -211,14 +214,7 @@ class AppTable extends StatelessWidget {
                 ],
               if (footer != null) ...[
                 Divider(height: 1, color: colorScheme.outlineVariant),
-                _row(
-                  theme,
-                  accent,
-                  widths,
-                  footer!,
-                  index: -1,
-                  bold: true,
-                ),
+                _row(theme, accent, widths, footer!, index: -1, bold: true),
               ],
             ],
           ),
@@ -236,12 +232,9 @@ class AppTable extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border.all(color: colorScheme.outlineVariant),
-        borderRadius: AppConstants.borderRadius12,
+        borderRadius: shape.radius(),
       ),
-      child: ClipRRect(
-        borderRadius: AppConstants.borderRadius12,
-        child: table,
-      ),
+      child: ClipRRect(borderRadius: shape.radius(), child: table),
     );
   }
 
@@ -251,7 +244,7 @@ class AppTable extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: horizontalPadding,
-        vertical: AppConstants.space24,
+        vertical: AppDesign.space24,
       ),
       child: Text(
         emptyLabel,
@@ -281,11 +274,8 @@ class AppTable extends StatelessWidget {
             if (i > 0 && showColumnDividers)
               _columnDivider(theme)
             else if (i > 0)
-              const SizedBox(width: AppConstants.space8),
-            SizedBox(
-              width: widths[i],
-              child: _headingCell(columns[i], style),
-            ),
+              const SizedBox(width: AppDesign.space8),
+            SizedBox(width: widths[i], child: _headingCell(columns[i], style)),
           ],
         ],
       ),
@@ -318,12 +308,13 @@ class AppTable extends StatelessWidget {
       fontWeight: bold ? FontWeight.w600 : null,
     );
 
-    final background = row.color ??
+    final background =
+        row.color ??
         (row.selected
             ? accent.withValues(alpha: _selectedOpacity)
             : (striped && index.isOdd
-                ? colorScheme.onSurface.withValues(alpha: _stripeOpacity)
-                : null));
+                  ? colorScheme.onSurface.withValues(alpha: _stripeOpacity)
+                  : null));
 
     final cells = Padding(
       padding: EdgeInsets.symmetric(
@@ -337,7 +328,7 @@ class AppTable extends StatelessWidget {
             if (i > 0 && showColumnDividers)
               _columnDivider(theme)
             else if (i > 0)
-              const SizedBox(width: AppConstants.space8),
+              const SizedBox(width: AppDesign.space8),
             SizedBox(
               width: widths[i],
               child: _cell(row, i, columns[i], baseStyle),
@@ -348,7 +339,9 @@ class AppTable extends StatelessWidget {
     );
 
     if (row.onTap == null) {
-      return background == null ? cells : ColoredBox(color: background, child: cells);
+      return background == null
+          ? cells
+          : ColoredBox(color: background, child: cells);
     }
 
     return Material(
@@ -390,9 +383,7 @@ class AppTable extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: column.numeric
-          ? style?.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
-            )
+          ? style?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])
           : style,
     );
   }
@@ -400,8 +391,8 @@ class AppTable extends StatelessWidget {
   Widget _columnDivider(ThemeData theme) {
     return Container(
       width: 1,
-      height: AppConstants.space16,
-      margin: const EdgeInsets.symmetric(horizontal: AppConstants.space8),
+      height: AppDesign.space16,
+      margin: const EdgeInsets.symmetric(horizontal: AppDesign.space8),
       color: theme.colorScheme.outlineVariant,
     );
   }

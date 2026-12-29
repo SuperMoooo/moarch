@@ -61,12 +61,12 @@ void main() {
       expect(output, contains('const AlwaysScrollableScrollPhysics()'));
     });
 
-    test('reads its spacing from AppConstants', () {
+    test('reads its spacing from AppDesign', () {
       expect(
         output,
-        contains("import '../../../core/constants/app_constants.dart';"),
+        contains("import '../../../core/constants/app_design.dart';"),
       );
-      expect(output, contains('AppConstants.padding16'));
+      expect(output, contains('AppDesign.padding16'));
     });
 
     test('is in the catalog under lists/', () {

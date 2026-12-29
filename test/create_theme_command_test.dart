@@ -41,8 +41,8 @@ void main() {
   /// A project generated with a single brand theme.
   Future<void> placeLightProject() async {
     await place(
-      'lib/core/constants/app_constants.dart',
-      CoreTemplates.appConstants(),
+      'lib/core/constants/app_design.dart',
+      CoreTemplates.appDesign(),
     );
     await place('lib/config/theme/app_theme.dart', ConfigTemplates.appTheme());
     await place(
@@ -52,6 +52,10 @@ void main() {
     await place(
       'lib/shared/widgets/overlays/app_toast.dart',
       SharedTemplates.appToast(),
+    );
+    await place(
+      'lib/config/theme/app_status_colors.dart',
+      ConfigTemplates.appStatusColors(),
     );
   }
 
@@ -76,7 +80,7 @@ void main() {
     expect(await run(['--yes']), 0);
 
     expect(
-      read('lib/core/constants/app_constants.dart'),
+      read('lib/core/constants/app_design.dart'),
       contains('static const Color primaryDark'),
     );
     expect(
@@ -86,8 +90,8 @@ void main() {
     expect(read('lib/main.dart'), contains('darkTheme: AppTheme.dark,'));
     expect(read('lib/main.dart'), contains('themeMode: ThemeMode.system,'));
     expect(
-      read('lib/shared/widgets/overlays/app_toast.dart'),
-      contains('AppConstants.successDark'),
+      read('lib/config/theme/app_status_colors.dart'),
+      contains('AppDesign.successDark'),
     );
   });
 
@@ -113,8 +117,8 @@ void main() {
 
   test('--no-dark strips it back to one brand theme', () async {
     await place(
-      'lib/core/constants/app_constants.dart',
-      CoreTemplates.appConstants(withDark: true),
+      'lib/core/constants/app_design.dart',
+      CoreTemplates.appDesign(withDark: true),
     );
     await place(
       'lib/config/theme/app_theme.dart',
@@ -127,10 +131,7 @@ void main() {
 
     expect(await run(['--no-dark', '--yes']), 0);
 
-    expect(
-      read('lib/core/constants/app_constants.dart'),
-      isNot(contains('Dark')),
-    );
+    expect(read('lib/core/constants/app_design.dart'), isNot(contains('Dark')));
     expect(
       read('lib/config/theme/app_theme.dart'),
       isNot(contains('get dark')),
@@ -192,8 +193,8 @@ void main() {
     () async {
       await placeSplitLocator();
       await place(
-        'lib/core/constants/app_constants.dart',
-        CoreTemplates.appConstants(withDark: true),
+        'lib/core/constants/app_design.dart',
+        CoreTemplates.appDesign(withDark: true),
       );
       await place(
         'lib/config/theme/app_theme.dart',
@@ -226,8 +227,8 @@ void main() {
       record: false,
     );
     await place(
-      'lib/core/constants/app_constants.dart',
-      CoreTemplates.appConstants(withDark: true),
+      'lib/core/constants/app_design.dart',
+      CoreTemplates.appDesign(withDark: true),
     );
     await place(
       'lib/config/theme/app_theme.dart',
@@ -261,10 +262,7 @@ void main() {
     ).writeAsString('// my own theme\n${ConfigTemplates.appTheme()}');
 
     expect(await run(['--yes']), 1);
-    expect(
-      read('lib/core/constants/app_constants.dart'),
-      isNot(contains('Dark')),
-    );
+    expect(read('lib/core/constants/app_design.dart'), isNot(contains('Dark')));
     expect(
       read('lib/config/theme/app_theme.dart'),
       startsWith('// my own theme'),
@@ -283,10 +281,7 @@ void main() {
       read('lib/config/theme/app_theme.dart'),
       contains('static ThemeData get dark => ThemeData('),
     );
-    expect(
-      read('lib/core/constants/app_constants.dart'),
-      contains('primaryDark'),
-    );
+    expect(read('lib/core/constants/app_design.dart'), contains('primaryDark'));
   });
 
   test('--dry-run writes nothing', () async {
@@ -314,10 +309,9 @@ void main() {
 
     expect(await run(['--yes']), 0);
     expect(File(at('lib/${_preview.libFile}')).existsSync(), isFalse);
-    expect(File(at('lib/${_preview.movedFrom}')).existsSync(), isFalse);
   });
 
-  test('the preview screen follows the scope at its current path', () async {
+  test('the preview screen follows the scope', () async {
     await placeLightProject();
     await place('lib/${_preview.libFile}', SharedTemplates.designSystemView());
 
@@ -329,25 +323,6 @@ void main() {
     );
   });
 
-  test('the preview screen follows the scope from before it moved', () async {
-    // A project generated before the screen moved to `shared/views/` still
-    // has one, and switching the theme scope has to reach it where it is —
-    // relocating it is `moarch update`'s job, not this command's.
-    await placeLightProject();
-    await place(
-      'lib/${_preview.movedFrom}',
-      SharedTemplates.designSystemView(),
-    );
-
-    expect(await run(['--yes']), 0);
-
-    expect(
-      read('lib/${_preview.movedFrom}'),
-      contains('darkTheme: AppTheme.dark'),
-    );
-    expect(File(at('lib/${_preview.libFile}')).existsSync(), isFalse);
-  });
-
   test('fails outside a scaffolded project', () async {
     expect(await run(['--yes']), 1);
 
@@ -356,6 +331,4 @@ void main() {
   });
 }
 
-/// The one catalog entry that has moved, so the tests above name its paths
-/// through the catalog rather than repeating them.
 final _preview = WidgetCatalog.byName('design-system')!;
