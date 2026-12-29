@@ -73,9 +73,9 @@ class UpdatePolicy {
   }
 }
 
-/// Compares two `major.minor.patch` versions (negative when [a] is older), or
+/// Compares two `major.minor.patch` versions (negative when [first] is older), or
 /// null when either is not one.
-int? compareVersions(String a, String b) {
+int? compareVersions(String first, String second) {
   List<int>? parse(String version) {
     final core = version.trim().split(RegExp('[+-]')).first;
     final parts = <int>[];
@@ -87,14 +87,14 @@ int? compareVersions(String a, String b) {
     return parts;
   }
 
-  final left = parse(a);
-  final right = parse(b);
+  final left = parse(first);
+  final right = parse(second);
   if (left == null || right == null) return null;
 
   for (var i = 0; i < left.length || i < right.length; i++) {
-    final x = i < left.length ? left[i] : 0;
-    final y = i < right.length ? right[i] : 0;
-    if (x != y) return x - y;
+    final leftPart = i < left.length ? left[i] : 0;
+    final rightPart = i < right.length ? right[i] : 0;
+    if (leftPart != rightPart) return leftPart - rightPart;
   }
   return 0;
 }

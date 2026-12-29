@@ -184,8 +184,6 @@ class AppCountryPicker extends StatelessWidget {
       'Pass readOnly: true for one that only shows the country.',
     );
 
-    final country = _selected;
-
     return InputFieldLayout(
       label: label,
       required: required,
@@ -204,60 +202,63 @@ class AppCountryPicker extends StatelessWidget {
               ? rule(selectedIso)
               : validate(selectedIso, required: required);
         },
-        builder: (state) => ReadOnlyGate(
-          readOnly: readOnly,
-          child: MergeSemantics(
-            // An InkWell announces nothing on its own.
-            child: Semantics(
-              button: true,
-              enabled: enabled,
-              child: InkWell(
-                onTap: enabled ? () => _open(context, state) : null,
-                borderRadius: AppDesign.borderRadius12,
-                child: InputDecorator(
-                  decoration:
-                      AppInputStyle.decoration(
-                        context,
-                        variant: variant,
-                        type: type,
-                        shape: shape,
-                        size: size,
-                        label: label,
-                        labelMode: labelMode,
-                        required: required,
-                        hint: hint,
-                        prefixIcon: prefixIcon,
-                        suffixIcon: suffixIcon ?? _trailing(state, country),
-                        enabled: enabled,
-                      ).copyWith(
-                        error: AppInputStyle.decorationErrorOrNull(
-                          context,
-                          state.errorText,
-                          type: type,
-                        ),
-                      ),
-                  isEmpty: country == null,
-                  child: country == null
-                      ? null
-                      : Text(
-                          _labelFor(country),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppInputStyle.valueStyle(
-                            context,
-                            size: size,
-                            variant: variant,
-                            enabled: enabled,
-                          ),
-                        ),
+        builder: (state) =>
+            ReadOnlyGate(readOnly: readOnly, child: _field(context, state)),
+      ),
+    );
+  }
+
+  Widget _field(BuildContext context, FormFieldState<String> state) {
+    final country = _selected;
+    return MergeSemantics(
+      // An InkWell announces nothing on its own.
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        child: InkWell(
+          onTap: enabled ? () => _open(context, state) : null,
+          borderRadius: AppDesign.borderRadius12,
+          child: InputDecorator(
+            decoration:
+                AppInputStyle.decoration(
+                  context,
+                  variant: variant,
+                  type: type,
+                  shape: shape,
+                  size: size,
+                  label: label,
+                  labelMode: labelMode,
+                  required: required,
+                  hint: hint,
+                  prefixIcon: prefixIcon,
+                  suffixIcon: suffixIcon ?? _trailing(state, country),
+                  enabled: enabled,
+                ).copyWith(
+                  error: AppInputStyle.decorationErrorOrNull(
+                    context,
+                    state.errorText,
+                    type: type,
+                  ),
                 ),
-              ),
-            ),
+            isEmpty: country == null,
+            child: country == null ? null : _value(context, country),
           ),
         ),
       ),
     );
   }
+
+  Widget _value(BuildContext context, AppCountry country) => Text(
+    _labelFor(country),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: AppInputStyle.valueStyle(
+      context,
+      size: size,
+      variant: variant,
+      enabled: enabled,
+    ),
+  );
 
   Widget _trailing(FormFieldState<String> state, AppCountry? country) {
     final clear = onCleared;

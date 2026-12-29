@@ -164,7 +164,7 @@ void main() {
     expect(
       output,
       contains(
-        'FirebaseCrashlytics.instance.recordError(error, st, fatal: true);',
+        'FirebaseCrashlytics.instance.recordError(error, stackTrace, fatal: true);',
       ),
     );
     expect(
@@ -407,7 +407,10 @@ void main() {
     expect(output, contains("final _log = appLogger.scoped('Dio');"));
     // The interceptor hands over raw bodies; app_logger.dart scrubs them.
     expect(output, isNot(contains('_redactSensitive')));
-    expect(output, contains('logPrint: (msg) => _log.d(msg.toString()),'));
+    expect(
+      output,
+      contains('logPrint: (message) => _log.d(message.toString()),'),
+    );
   });
 
   test('generated modals use the interface expected for testability', () {

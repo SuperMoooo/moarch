@@ -159,124 +159,65 @@ class AppTextButton extends StatelessWidget {
     };
   }
 
+  bool get _isEnabled => onPressed != null && !isLoading;
+
+  Alignment get _contentAlignment => alignment ?? Alignment.center;
+
   @override
   Widget build(BuildContext context) {
-    final theme = context.theme;
     final sizeConfig = _sizeConfig();
-    final (accent, _) = _colorsOf(theme);
-    final enabled = onPressed != null && !isLoading;
-
-    final background = switch (type) {
-      AppTextButtonType.tonal => Color.alphaBlend(
-        accent.withValues(alpha: AppDesign.tonalOpacity),
-        theme.colorScheme.surface,
-      ),
-      AppTextButtonType.plain ||
-      AppTextButtonType.underlined => Colors.transparent,
-    };
-
-    final foreground = enabled
-        ? accent
-        : accent.withValues(alpha: AppDesign.disabledOpacity);
-    final resolvedBackground = enabled
-        ? background
-        // Scaled, not set: setting an alpha on Colors.transparent paints black.
-        : background.withValues(
-            alpha: background.a * AppDesign.disabledOpacity,
-          );
-
-    final textStyle =
-        theme.textTheme.labelLarge?.copyWith(
-          color: foreground,
-          fontSize: sizeConfig.fontSize,
-          fontWeight: fontWeight ?? _defaultWeight,
-          decoration: type == AppTextButtonType.underlined
-              ? TextDecoration.underline
-              : TextDecoration.none,
-        ) ??
-        TextStyle(
-          color: foreground,
-          fontSize: sizeConfig.fontSize,
-          fontWeight: fontWeight ?? _defaultWeight,
-        );
-
-    // The row and the label must align too, or a stretched button pins the text to the middle.
-    final resolvedAlignment = alignment ?? Alignment.center;
-    final (rowAlignment, textAlign) = switch (resolvedAlignment.x) {
-      < 0 => (MainAxisAlignment.start, TextAlign.left),
-      > 0 => (MainAxisAlignment.end, TextAlign.right),
-      _ => (MainAxisAlignment.center, TextAlign.center),
-    };
-
-    final content = Row(
-      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-      mainAxisAlignment: rowAlignment,
-      children: [
-        if (prefixIcon != null) ...[
-          Icon(prefixIcon, size: sizeConfig.iconSize, color: foreground),
-          const SizedBox(width: AppDesign.space4),
-        ],
-        Flexible(
-          child: Text(
-            label,
-            maxLines: maxLines,
-            overflow: TextOverflow.ellipsis,
-            textAlign: textAlign,
-            style: textStyle,
-          ),
-        ),
-        if (suffixIcon != null) ...[
-          const SizedBox(width: AppDesign.space4),
-          Icon(suffixIcon, size: sizeConfig.iconSize, color: foreground),
-        ],
-      ],
-    );
-
-    final handleTap = enabled
-        ? () {
-            HapticFeedback.selectionClick();
-            onPressed!();
-          }
-        : null;
-
+    final foreground = _foregroundOf(context.theme);
+    final content = _content(context, sizeConfig, foreground);
     final child = isLoading
-        ? Stack(
-            alignment: resolvedAlignment,
-            children: [
-              Opacity(opacity: 0, child: content),
-              SizedBox.square(
-                dimension: sizeConfig.iconSize,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: foreground,
-                ),
-              ),
-            ],
-          )
+        ? _withSpinner(content, sizeConfig.iconSize, foreground)
         : content;
 
-    if (bare) {
-      final bareButton = MouseRegion(
-        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        child: GestureDetector(
-          // Opaque would take a stretched parent's whole width, so a tap beside a short link fires it.
-          behavior: HitTestBehavior.deferToChild,
-          onTap: handleTap,
-          child: child,
-        ),
-      );
-      return _wrap(bareButton);
-    }
+    return _wrap(
+      bare ? _bareButton(child) : _button(context, sizeConfig, child),
+    );
+  }
 
-    final button = TextButton(
-      onPressed: handleTap,
+  void _press() {
+    HapticFeedback.selectionClick();
+    onPressed!();
+  }
+
+  Color _foregroundOf(ThemeData theme) {
+    final (accent, _) = _colorsOf(theme);
+    return _isEnabled
+        ? accent
+        : accent.withValues(alpha: AppDesign.disabledOpacity);
+  }
+
+  Color _backgroundOf(ThemeData theme) {
+    if (type != AppTextButtonType.tonal) return Colors.transparent;
+    final (accent, _) = _colorsOf(theme);
+    final tint = Color.alphaBlend(
+      accent.withValues(alpha: AppDesign.tonalOpacity),
+      theme.colorScheme.surface,
+    );
+    return _isEnabled
+        ? tint
+        : tint.withValues(alpha: tint.a * AppDesign.disabledOpacity);
+  }
+
+  Widget _button(
+    BuildContext context,
+    _TextButtonSizeConfig sizeConfig,
+    Widget child,
+  ) {
+    final foreground = _foregroundOf(context.theme);
+    final background = _backgroundOf(context.theme);
+
+    return TextButton(
+      onPressed: _isEnabled ? _press : null,
       style: TextButton.styleFrom(
-        backgroundColor: resolvedBackground,
-        disabledBackgroundColor: resolvedBackground,
+        backgroundColor: background,
+        disabledBackgroundColor: background,
         foregroundColor: foreground,
         disabledForegroundColor: foreground,
         padding: dense ? EdgeInsets.zero : sizeConfig.padding,
-        alignment: resolvedAlignment,
+        alignment: _contentAlignment,
         minimumSize: dense ? Size.zero : Size(0, sizeConfig.minHeight),
         tapTargetSize: dense
             ? MaterialTapTargetSize.shrinkWrap
@@ -287,9 +228,75 @@ class AppTextButton extends StatelessWidget {
       ),
       child: child,
     );
-
-    return _wrap(button);
   }
+
+  Widget _bareButton(Widget child) => MouseRegion(
+    cursor: _isEnabled ? SystemMouseCursors.click : MouseCursor.defer,
+    child: GestureDetector(
+      // Opaque would take a stretched parent's whole width, so a tap beside a short link fires it.
+      behavior: HitTestBehavior.deferToChild,
+      onTap: _isEnabled ? _press : null,
+      child: child,
+    ),
+  );
+
+  Widget _content(
+    BuildContext context,
+    _TextButtonSizeConfig sizeConfig,
+    Color foreground,
+  ) {
+    // The row and the label must align too, or a stretched button pins the text to the middle.
+    final (rowAlignment, textAlign) = switch (_contentAlignment.x) {
+      < 0 => (MainAxisAlignment.start, TextAlign.left),
+      > 0 => (MainAxisAlignment.end, TextAlign.right),
+      _ => (MainAxisAlignment.center, TextAlign.center),
+    };
+    Widget sideIcon(IconData icon) =>
+        Icon(icon, size: sizeConfig.iconSize, color: foreground);
+
+    return Row(
+      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: rowAlignment,
+      children: [
+        if (prefixIcon != null) ...[
+          sideIcon(prefixIcon!),
+          const SizedBox(width: AppDesign.space4),
+        ],
+        Flexible(
+          child: Text(
+            label,
+            maxLines: maxLines,
+            overflow: TextOverflow.ellipsis,
+            textAlign: textAlign,
+            style: (context.textTheme.labelLarge ?? const TextStyle()).copyWith(
+              color: foreground,
+              fontSize: sizeConfig.fontSize,
+              fontWeight: fontWeight ?? _defaultWeight,
+              decoration: type == AppTextButtonType.underlined
+                  ? TextDecoration.underline
+                  : TextDecoration.none,
+            ),
+          ),
+        ),
+        if (suffixIcon != null) ...[
+          const SizedBox(width: AppDesign.space4),
+          sideIcon(suffixIcon!),
+        ],
+      ],
+    );
+  }
+
+  /// Keeps [content] in place, invisible, so loading does not resize the button.
+  Widget _withSpinner(Widget content, double size, Color color) => Stack(
+    alignment: _contentAlignment,
+    children: [
+      Opacity(opacity: 0, child: content),
+      SizedBox.square(
+        dimension: size,
+        child: CircularProgressIndicator(strokeWidth: 2, color: color),
+      ),
+    ],
+  );
 
   Widget _wrap(Widget button) {
     final sized = expand
@@ -921,90 +928,96 @@ class AppHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final config = _sizeConfig();
-    final accent = color ?? _variantColor(theme);
-    final caps = uppercase ?? config.uppercase;
-
-    final baseStyle = _baseStyle(theme.textTheme) ?? const TextStyle();
-    final fontSize = baseStyle.fontSize ?? AppDesign.fontSize16;
-    final titleStyle = baseStyle.copyWith(
-      color: accent,
-      fontWeight: weight ?? config.weight,
-      letterSpacing: caps && config.letterSpacing < _capsLetterSpacing
-          ? _capsLetterSpacing
-          : config.letterSpacing,
-    );
-
-    Widget titleLine = Text(
-      caps ? title.toUpperCase() : title,
-      textAlign: _textAlign,
-      maxLines: maxLines,
-      overflow: maxLines == null ? null : TextOverflow.ellipsis,
-      style: titleStyle,
-    );
-    if (icon != null) {
-      titleLine = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: fontSize * _iconScale, color: accent),
-          const SizedBox(width: AppDesign.space8),
-          Flexible(child: titleLine),
-        ],
-      );
-    }
-
-    Widget content = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: _crossAlign,
-      children: [
-        titleLine,
-        if (subtitle != null) ...[
-          const SizedBox(height: AppDesign.space4),
-          Text(
-            subtitle!,
-            textAlign: _textAlign,
-            style: (_subtitleStyle(theme.textTheme) ?? const TextStyle())
-                .copyWith(
-                  color: subtitleColor ?? theme.colorScheme.onSurfaceVariant,
-                ),
-          ),
-        ],
-      ],
-    );
-
-    if (trailing != null) {
-      content = Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: content),
-          const SizedBox(width: AppDesign.space8),
-          trailing!,
-        ],
-      );
-    }
-
-    if (divider) {
-      content = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          content,
-          const SizedBox(height: AppDesign.space8),
-          Divider(
-            height: 1,
-            thickness: 1,
-            color: theme.colorScheme.outlineVariant,
-          ),
-        ],
-      );
-    }
-
     return Semantics(
       header: true,
       child: Padding(
         padding: padding,
-        child: SizedBox(width: double.infinity, child: content),
+        child: SizedBox(
+          width: double.infinity,
+          child: _withDivider(theme, _withTrailing(_titleAndSubtitle(theme))),
+        ),
       ),
+    );
+  }
+
+  Widget _withTrailing(Widget content) => trailing == null
+      ? content
+      : Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: content),
+            const SizedBox(width: AppDesign.space8),
+            trailing!,
+          ],
+        );
+
+  Widget _withDivider(ThemeData theme, Widget content) => !divider
+      ? content
+      : Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            content,
+            const SizedBox(height: AppDesign.space8),
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: theme.colorScheme.outlineVariant,
+            ),
+          ],
+        );
+
+  Widget _titleAndSubtitle(ThemeData theme) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: _crossAlign,
+    children: [
+      _titleLine(theme),
+      if (subtitle != null) ...[
+        const SizedBox(height: AppDesign.space4),
+        Text(
+          subtitle!,
+          textAlign: _textAlign,
+          style: (_subtitleStyle(theme.textTheme) ?? const TextStyle())
+              .copyWith(
+                color: subtitleColor ?? theme.colorScheme.onSurfaceVariant,
+              ),
+        ),
+      ],
+    ],
+  );
+
+  Widget _titleLine(ThemeData theme) {
+    final style = _titleStyle(theme);
+    final titleText = Text(
+      _isUppercase ? title.toUpperCase() : title,
+      textAlign: _textAlign,
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      style: style,
+    );
+    if (icon == null) return titleText;
+
+    final fontSize = style.fontSize ?? AppDesign.fontSize16;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: fontSize * _iconScale, color: style.color),
+        const SizedBox(width: AppDesign.space8),
+        Flexible(child: titleText),
+      ],
+    );
+  }
+
+  bool get _isUppercase => uppercase ?? _sizeConfig().uppercase;
+
+  TextStyle _titleStyle(ThemeData theme) {
+    final config = _sizeConfig();
+    return (_baseStyle(theme.textTheme) ?? const TextStyle()).copyWith(
+      color: color ?? _variantColor(theme),
+      fontWeight: weight ?? config.weight,
+      letterSpacing: _isUppercase && config.letterSpacing < _capsLetterSpacing
+          ? _capsLetterSpacing
+          : config.letterSpacing,
     );
   }
 }

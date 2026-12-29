@@ -34,6 +34,7 @@ abstract final class FeatureFlagsTemplates {
 $imports
 
 final _log = appLogger.scoped('FeatureFlags');
+
 $_flags
 ${withFirestore ? _firestoreService : _dioService}
 ${isBloc ? _cubit : _provider}''';
@@ -120,7 +121,11 @@ class FeatureFlagsService {
       _current = FeatureFlags(data);
       _changes.add(_current);
     } catch (error, stackTrace) {
-      _log.w('Not read, keeping the last flags', error: error, stackTrace: stackTrace);
+      _log.w(
+        'Not read, keeping the last flags',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
   }
 
@@ -165,7 +170,11 @@ class FeatureFlagsService {
             _changes.add(_current);
           },
           onError: (Object error, StackTrace stackTrace) {
-            _log.w('Not read, keeping the last flags', error: error, stackTrace: stackTrace);
+            _log.w(
+              'Not read, keeping the last flags',
+              error: error,
+              stackTrace: stackTrace,
+            );
           },
         );
   }

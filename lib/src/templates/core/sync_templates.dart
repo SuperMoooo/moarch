@@ -111,14 +111,14 @@ class SyncQueue {
 
   /// Queues [request].
   Future<void> add(String collection, SyncRequest request, {Object? recordId}) {
-    return _db.into(_db.pendingWrites).insert(
+    return _db
+        .into(_db.pendingWrites)
+        .insert(
           PendingWritesCompanion.insert(
             collection: collection,
             method: request.method,
             path: request.path,
-            body: Value(
-              request.body == null ? null : jsonEncode(request.body),
-            ),
+            body: Value(request.body == null ? null : jsonEncode(request.body)),
             recordId: Value(recordId?.toString()),
             idempotencyKey: Value(_newKey()),
             createdAt: DateTime.now(),
@@ -128,10 +128,11 @@ class SyncQueue {
 
   /// Whether [collection] has writes the server has not seen yet.
   Future<bool> hasPending(String collection) async {
-    final first = await (_db.select(_db.pendingWrites)
-          ..where((w) => w.collection.equals(collection))
-          ..limit(1))
-        .getSingleOrNull();
+    final first =
+        await (_db.select(_db.pendingWrites)
+              ..where((row) => row.collection.equals(collection))
+              ..limit(1))
+            .getSingleOrNull();
     return first != null;
   }
 
@@ -141,9 +142,9 @@ class SyncQueue {
   Future<void> resolve(String collection, String temporaryId, Object id) {
     return _db.transaction(() async {
       for (final write in await _forRecord(collection, temporaryId).get()) {
-        await (_db.update(_db.pendingWrites)
-              ..where((w) => w.id.equals(write.id)))
-            .write(
+        await (_db.update(
+          _db.pendingWrites,
+        )..where((row) => row.id.equals(write.id))).write(
           PendingWritesCompanion(
             recordId: Value('$id'),
             path: Value(_swapSegment(write.path, temporaryId, '$id')),
@@ -156,36 +157,39 @@ class SyncQueue {
 
   /// Drops every write queued for [recordId] in [collection].
   Future<int> removeRecord(String collection, String recordId) {
-    return (_db.delete(_db.pendingWrites)
-          ..where(
-            (w) => w.collection.equals(collection) & w.recordId.equals(recordId),
-          ))
+    return (_db.delete(_db.pendingWrites)..where(
+          (row) =>
+              row.collection.equals(collection) & row.recordId.equals(recordId),
+        ))
         .go();
   }
 
   /// Every queued write, in the order it was made.
   Future<List<PendingWrite>> all() {
-    return (_db.select(_db.pendingWrites)
-          ..orderBy([(write) => OrderingTerm.asc(write.id)]))
-        .get();
+    return (_db.select(
+      _db.pendingWrites,
+    )..orderBy([(write) => OrderingTerm.asc(write.id)])).get();
   }
 
   /// How many writes are waiting: now, and after every change.
   Stream<int> watchCount() {
     final count = _db.pendingWrites.id.count();
-    return (_db.selectOnly(_db.pendingWrites)..addColumns([count]))
-        .map((row) => row.read(count) ?? 0)
-        .watchSingle();
+    return (_db.selectOnly(
+      _db.pendingWrites,
+    )..addColumns([count])).map((row) => row.read(count) ?? 0).watchSingle();
   }
 
   Future<void> remove(int id) {
-    return (_db.delete(_db.pendingWrites)..where((w) => w.id.equals(id))).go();
+    return (_db.delete(
+      _db.pendingWrites,
+    )..where((row) => row.id.equals(id))).go();
   }
 
   /// Records a failed attempt, for the backoff.
   Future<void> markFailed(int id, int attempts) {
-    return (_db.update(_db.pendingWrites)..where((w) => w.id.equals(id)))
-        .write(
+    return (_db.update(
+      _db.pendingWrites,
+    )..where((row) => row.id.equals(id))).write(
       PendingWritesCompanion(
         attempts: Value(attempts),
         lastTriedAt: Value(DateTime.now()),
@@ -197,10 +201,10 @@ class SyncQueue {
     String collection,
     String recordId,
   ) {
-    return _db.select(_db.pendingWrites)
-      ..where(
-        (w) => w.collection.equals(collection) & w.recordId.equals(recordId),
-      );
+    return _db.select(_db.pendingWrites)..where(
+      (row) =>
+          row.collection.equals(collection) & row.recordId.equals(recordId),
+    );
   }
 
   static String _swapSegment(String path, String from, String to) {
@@ -455,7 +459,11 @@ class SyncService {
       try {
         await refresh();
       } catch (error, stackTrace) {
-        _log.w('Refetching $collection failed', error: error, stackTrace: stackTrace);
+        _log.w(
+          'Refetching $collection failed',
+          error: error,
+          stackTrace: stackTrace,
+        );
       }
     }
   }
@@ -499,9 +507,8 @@ class SyncService {
     refreshSession: () async {
       final refreshToken = await tokens.refreshToken;
       if (refreshToken == null) throw AppException.sessionExpired();
-      final session = await AuthRemoteDataSource(
-        dio,
-      ).refresh(refreshToken: refreshToken);
+      final session = await AuthRemoteDataSource(dio)
+          .refresh(refreshToken: refreshToken);
       await tokens.saveSession(
         accessToken: session.accessToken,
         refreshToken: session.refreshToken,

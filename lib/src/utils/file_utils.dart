@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'dart_source.dart';
 import 'project_manifest.dart';
 
 /// Utility helpers for creating and writing scaffold files.
@@ -191,6 +192,13 @@ class FileUtils {
     _record(filePath, content);
     return true;
   }
+
+  /// Writes [source] to [filePath] like [writeFile], formatted first.
+  ///
+  /// For files named after what the developer typed, where a long or a short
+  /// name changes how a line breaks.
+  static Future<bool> writeDartFile(String filePath, String source) =>
+      writeFile(filePath, DartSource.format(source));
 
   /// Writes [bytes] to [filePath] unless a file is already there, tracked for
   /// [rollback] like [writeFile]. Not recorded in the manifest, which hashes

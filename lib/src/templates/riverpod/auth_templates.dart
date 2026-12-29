@@ -89,9 +89,10 @@ abstract class UserModel with _$UserModel {
   Future<void> saveDeviceToken({required String token}) {
     return safeApiCall<void>(
       apiCall: () async {
-        await _dio.post<dynamic>(ApiConstants.authDeviceToken, data: {
-          'token': token,
-        });
+        await _dio.post<dynamic>(
+          ApiConstants.authDeviceToken,
+          data: {'token': token},
+        );
       },
     );
   }
@@ -328,13 +329,17 @@ const String? kGoogleIosClientId = null;
 
     return safeApiCall<AuthTokensModel>(
       apiCall: () async {
-        final response = await _dio.post<dynamic>(ApiConstants.authApple, data: {
-          'identity_token': identityToken,
-          'authorization_code': credential.authorizationCode,
-          if (credential.givenName != null) 'given_name': credential.givenName,
-          if (credential.familyName != null)
-            'family_name': credential.familyName,
-        });
+        final response = await _dio.post<dynamic>(
+          ApiConstants.authApple,
+          data: {
+            'identity_token': identityToken,
+            'authorization_code': credential.authorizationCode,
+            if (credential.givenName != null)
+              'given_name': credential.givenName,
+            if (credential.familyName != null)
+              'family_name': credential.familyName,
+          },
+        );
         return AuthTokensModel.fromJson(response.data as Map<String, dynamic>);
       },
     );
@@ -361,7 +366,8 @@ const String? kGoogleIosClientId = null;
   Future<UserModel> signInWithGoogle() async {
     final tokens = await _remote.signInWithGoogle();
     return _startSession(tokens);
-  }'''
+  }
+'''
         : '';
     final apple = withAppleSignIn
         ? '''
@@ -370,7 +376,8 @@ const String? kGoogleIosClientId = null;
   Future<UserModel> signInWithApple() async {
     final tokens = await _remote.signInWithApple();
     return _startSession(tokens);
-  }'''
+  }
+'''
         : '';
     // The offline-first cache holds the signed-in account's data, so every
     // way a session ends or changes hands empties it.
@@ -714,6 +721,7 @@ class VerifyEmailView extends StatelessWidget {
     final google = withGoogleSignIn
         ? '''
 
+
   Future<void> signInWithGoogle() {
     return runAction((current) async {
       try {
@@ -728,6 +736,7 @@ class VerifyEmailView extends StatelessWidget {
         : '';
     final apple = withAppleSignIn
         ? '''
+
 
   Future<void> signInWithApple() {
     return runAction((current) async {

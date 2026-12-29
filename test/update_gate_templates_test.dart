@@ -25,7 +25,10 @@ void main() {
           updateGate(withDio: true),
         ]) {
           expect(source, contains('class UpdatePolicy'));
-          expect(source, contains('int? compareVersions(String a, String b)'));
+          expect(
+            source,
+            contains('int? compareVersions(String first, String second)'),
+          );
           expect(source, contains('class UpdateRequiredView'));
           expect(source, contains('class UpdateGate'));
           expect(source, contains('PackageInfo.fromPlatform()'));

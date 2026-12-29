@@ -40,9 +40,9 @@ void main() {
       expect(
         synced,
         contains(
-          '          for (final table in allTables) {\n'
-          '            if (table == pendingWrites) continue;\n'
-          '            await m.deleteTable(table.actualTableName);',
+          '      for (final table in allTables) {\n'
+          '        if (table == pendingWrites) continue;\n'
+          '        await migrator.deleteTable(table.actualTableName);',
         ),
       );
       expect(
@@ -219,7 +219,7 @@ void main() {
       expect(source, contains('refreshSession: () async {'));
       expect(
         source,
-        contains('AuthRemoteDataSource(\n        dio,\n      ).refresh('),
+        contains('AuthRemoteDataSource(dio)\n          .refresh('),
       );
       expect(
         source,

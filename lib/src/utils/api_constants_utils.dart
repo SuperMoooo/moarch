@@ -45,7 +45,9 @@ abstract final class ApiConstantsUtils {
 
   /// The `ApiConstants` line declaring [featureName]'s endpoint.
   static String endpointConstant(String featureName, String varName) =>
-      "  static const $varName = '${pathFor(featureName)}';";
+      DartSource.formatMember(
+        "  static const $varName = '${pathFor(featureName)}';",
+      );
 
   /// Whether `ApiConstants` already uses [varName] for something other than
   /// [featureName]'s own endpoint: a path `init` declared (`authAccount` is

@@ -977,7 +977,7 @@ class CreateFeatureCommand extends Command<int> {
     bool withSync = false,
     ApiTag? apiTag,
   }) async {
-    await FileUtils.writeFile(
+    await FileUtils.writeDartFile(
       p.join(fp, 'data', 'datasources', '${name}_remote_datasource.dart'),
       templates.featureRemoteDatasource(
         name,
@@ -999,7 +999,7 @@ class CreateFeatureCommand extends Command<int> {
     StackTemplates templates, {
     bool withCache = false,
   }) async {
-    await FileUtils.writeFile(
+    await FileUtils.writeDartFile(
       p.join(fp, 'data', 'datasources', '${name}_local_datasource.dart'),
       templates.featureLocalDatasource(
         name,
@@ -1024,7 +1024,7 @@ class CreateFeatureCommand extends Command<int> {
     bool withSync = false,
     ApiTag? apiTag,
   }) async {
-    await FileUtils.writeFile(
+    await FileUtils.writeDartFile(
       p.join(fp, 'data', 'repositories', '${name}_repository.dart'),
       templates.featureRepository(
         name,
@@ -1048,7 +1048,7 @@ class CreateFeatureCommand extends Command<int> {
     StackTemplates templates, {
     bool useFirestore = false,
   }) async {
-    await FileUtils.writeFile(
+    await FileUtils.writeDartFile(
       p.join(fp, 'data', 'models', '${name}_model.dart'),
       templates.featureModel(name, cls, useFirestore: useFirestore),
     );
@@ -1061,7 +1061,7 @@ class CreateFeatureCommand extends Command<int> {
     StackTemplates templates, {
     bool useFirestore = false,
   }) async {
-    await FileUtils.writeFile(
+    await FileUtils.writeDartFile(
       p.join(fp, 'presentation', templates.stateDir, '${name}_state.dart'),
       templates.featureState(name, cls, useFirestore: useFirestore),
     );
@@ -1081,12 +1081,12 @@ class CreateFeatureCommand extends Command<int> {
   }) async {
     final eventFile = templates.eventFile(name);
     if (eventFile != null) {
-      await FileUtils.writeFile(
+      await FileUtils.writeDartFile(
         p.join(fp, 'presentation', templates.holderDir, eventFile),
         templates.featureEvent(name, cls),
       );
     }
-    await FileUtils.writeFile(
+    await FileUtils.writeDartFile(
       p.join(
         fp,
         'presentation',
@@ -1118,7 +1118,7 @@ class CreateFeatureCommand extends Command<int> {
     bool offlineFirst = false,
     bool hasModel = true,
   }) async {
-    await FileUtils.writeFile(
+    await FileUtils.writeDartFile(
       p.join(fp, 'presentation', 'views', '${name}_view.dart'),
       templates.featureView(
         name,
@@ -1131,13 +1131,13 @@ class CreateFeatureCommand extends Command<int> {
     );
     // Only a view with a holder draws a loading state.
     if (hasHolder) {
-      await FileUtils.writeFile(
+      await FileUtils.writeDartFile(
         p.join(fp, 'presentation', 'widgets', '${name}_skeleton.dart'),
         templates.featureSkeleton(name, cls, withModel: hasModel),
       );
     }
     if (hasHolder && templates.hasPage) {
-      await FileUtils.writeFile(
+      await FileUtils.writeDartFile(
         p.join(fp, 'presentation', 'pages', templates.pageFile(name)),
         templates.featurePage(name, cls),
       );

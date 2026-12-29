@@ -56,12 +56,12 @@ $idParam
 
   /// The FirebaseAuth user as the rest of the app sees it.
   factory AuthUserModel.fromFirebaseUser(User user) => AuthUserModel(
-        id: user.uid,
-        email: user.email,
-        displayName: user.displayName,
-        photoUrl: user.photoURL,
-        emailVerified: user.emailVerified,
-      );
+    id: user.uid,
+    email: user.email,
+    displayName: user.displayName,
+    photoUrl: user.photoURL,
+    emailVerified: user.emailVerified,
+  );
 $firestoreMapping}
 ''';
   }
@@ -103,10 +103,8 @@ $firestoreMapping}
   /// FirebaseAuth doesn't know about.
   Future<void> saveProfile(AuthUserModel user) {
     return safeFirebaseCall<void>(
-      call: () => _profileRef(user.id).set(
-        user.toJson(),
-        SetOptions(merge: true),
-      ),
+      call: () =>
+          _profileRef(user.id).set(user.toJson(), SetOptions(merge: true)),
     );
   }
 
@@ -142,12 +140,9 @@ $firestoreMapping}
     required String token,
   }) {
     return safeFirebaseCall<void>(
-      call: () => _profileRef(userId).set(
-        {
-          'fcmTokens': FieldValue.arrayUnion([token]),
-        },
-        SetOptions(merge: true),
-      ),
+      call: () => _profileRef(userId).set({
+        'fcmTokens': FieldValue.arrayUnion([token]),
+      }, SetOptions(merge: true)),
     );
   }
 '''
@@ -186,8 +181,8 @@ $firestoreField
   /// Fires on sign-in, sign-out, token refresh and account deletion — and once
   /// at start-up with the session Firebase restored from disk.
   Stream<AuthUserModel?> authStateChanges() => _auth.authStateChanges().map(
-        (user) => user == null ? null : AuthUserModel.fromFirebaseUser(user),
-      );
+    (user) => user == null ? null : AuthUserModel.fromFirebaseUser(user),
+  );
 
   AuthUserModel? get currentUser {
     final user = _auth.currentUser;

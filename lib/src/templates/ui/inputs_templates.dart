@@ -1092,9 +1092,9 @@ class AppRating extends StatelessWidget {
     return dx < _starSize / 2 ? index + 0.5 : index + 1;
   }
 
-  void _report(double next) {
+  void _report(double score) {
     HapticFeedback.selectionClick();
-    onChanged?.call(allowClear && next == value ? 0 : next);
+    onChanged?.call(allowClear && score == value ? 0 : score);
   }
 
   @override
@@ -1139,7 +1139,7 @@ class AppRating extends StatelessWidget {
     return SelectionFormField<double>(
       value: value,
       autovalidateMode: autovalidateMode,
-      validator: validator ?? (v) => validate(v, required: required),
+      validator: validator ?? (score) => validate(score, required: required),
       builder: (_) => ReadOnlyGate(
         readOnly: readOnly,
         child: Align(alignment: AlignmentDirectional.centerStart, child: row),

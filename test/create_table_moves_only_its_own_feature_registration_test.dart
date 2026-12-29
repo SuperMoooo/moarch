@@ -121,6 +121,27 @@ void registerData() {
     expect(module, contains('core/database/local_cache.dart'));
   });
 
+  test('create table moves a registration the formatter wrapped', () async {
+    write('lib/config/di/data_module.dart', '''
+import '../../core/database/local_cache.dart';
+import 'injector.dart';
+
+void registerData() {
+  getIt.registerLazySingleton<ItemLocalDataSource>(
+    () => ItemLocalDataSource(
+      getIt<LocalCache>(),
+    ),
+  );
+  // moarch:registrations
+}
+''');
+
+    expect(await createTable('item'), 0);
+
+    expect(dataModule(), contains('getIt<AppDatabase>()'));
+    expect(dataModule(), isNot(contains('LocalCache')));
+  });
+
   test('create table item moves its own registration after order_item '
       'already moved to AppDatabase', () async {
     expect(await createTable('order_item'), 0);

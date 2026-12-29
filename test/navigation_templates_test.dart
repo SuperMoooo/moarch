@@ -148,18 +148,21 @@ void main() {
       expect(output, contains('child: SafeArea(top: false, child: row),'));
       expect(output, contains('MediaQuery.removePadding('));
       expect(output, contains('removeBottom: true,'));
-      expect(output, contains('bottom: bottomMargin,'));
+      expect(output, contains('bottom: bottomInset + gapBelow,'));
     });
 
     test('a floating card clears the system bar, it does not sit on it', () {
       // A card placed at exactly the inset is flush against Android's
       // three-button bar, which is the regression this pins: the margin is
       // spent on top of whatever the system took, never instead of it.
-      expect(output, contains('final bottomMargin ='));
       expect(
         output,
-        contains('inset + (inset > 0 ? AppDesign.space8 : AppDesign.space16);'),
+        contains(
+          'final gapBelow = '
+          'bottomInset > 0 ? AppDesign.space8 : AppDesign.space16;',
+        ),
       );
+      expect(output, contains('bottom: bottomInset + gapBelow,'));
     });
 
     test('only the pill that opens is sized by what is in it', () {
@@ -195,8 +198,9 @@ void main() {
       expect(
         output,
         contains(
-          'final selectedColor = '
-          'pill ? AppAccent.onOf(context, variant) : accent;',
+          'return style == AppBottomNavStyle.pill\n'
+          '        ? AppAccent.onOf(context, variant)\n'
+          '        : AppAccent.of(context, variant);',
         ),
       );
     });
@@ -204,12 +208,15 @@ void main() {
     test('an icon-only destination is still named, and named once', () {
       // Two of the four styles never draw the label.
       expect(output, contains('label: destination.label,'));
-      expect(output, contains('child: ExcludeSemantics(child: content),'));
+      expect(
+        output,
+        contains('child: ExcludeSemantics(child: _content(context)),'),
+      );
       expect(output, contains('return MergeSemantics('));
       expect(output, contains('Widget _tooltipped({required Widget child}) {'));
       // The tooltip and the layouts read one answer, so a label that is drawn
       // is never also spoken by a tooltip, whatever put it there.
-      expect(output, contains('if (_labelled) return child;'));
+      expect(output, contains('if (_showsLabel) return child;'));
     });
 
     test('where the labels go is asked apart from how selection is marked', () {
@@ -220,15 +227,18 @@ void main() {
       expect(
         output,
         contains(
-          '  bool get _writes => switch (labels) {\n'
+          '  bool get _hasLabel => switch (labels) {\n'
           '    AppBottomNavLabels.none => false,\n'
           '    AppBottomNavLabels.below => true,',
         ),
       );
       // Written and showing are two questions once the labels can fold away.
-      expect(output, contains('bool get _labelled => _writes && !collapsed;'));
+      expect(
+        output,
+        contains('bool get _showsLabel => _hasLabel && !isCollapsed;'),
+      );
       // Under `auto` each style still answers for itself.
-      expect(output, contains('AppBottomNavStyle.pill => selected,'));
+      expect(output, contains('AppBottomNavStyle.pill => isSelected,'));
       expect(output, contains('AppBottomNavStyle.dot => false,'));
     });
 
@@ -238,26 +248,28 @@ void main() {
       expect(
         output,
         contains(
-          '    final stacked = <Widget>[\n'
-          '      icon,\n'
-          '      if (_writes)\n'
-          '        _AppNavFold(',
+          '  List<Widget> _iconAndLabel(BuildContext context) => [\n'
+          '    _icon(context),\n'
+          '    if (_hasLabel)\n'
+          '      _AppNavFold(',
         ),
       );
-      expect(output, contains('child: _opens\n'));
       expect(
         output,
         contains(
-          '            : Column(mainAxisSize: MainAxisSize.min, children: stacked),',
+          '_opensWhenSelected ? _openingPill(context) : _labelledPill(context),',
         ),
       );
+      final labelledPill = output.substring(
+        output.indexOf('Widget _labelledPill('),
+        output.indexOf('Widget _tonalPill('),
+      );
+      expect(labelledPill, contains('children: _iconAndLabel(context),'));
       // Stacked, the open pill's vertical air would push it past the bar.
       expect(
-        output,
+        labelledPill,
         contains(
-          '    final pillVertical = _labelled && !_opens\n'
-          '        ? AppDesign.space4\n'
-          '        : AppDesign.space8;',
+          'vertical: _showsLabel ? AppDesign.space4 : AppDesign.space8,',
         ),
       );
     });
@@ -306,7 +318,8 @@ void main() {
       );
       // Both layers of the card are cut with it, or the fill would square off
       // inside a rounded clip.
-      expect(output, contains('borderRadius: radius,\n'));
+      expect(output, contains('borderRadius: _radius,\n        boxShadow'));
+      expect(output, contains('borderRadius: _radius,\n          side:'));
       expect(output, contains('borderRadius: pillRadius,'));
     });
 
@@ -381,13 +394,15 @@ void main() {
     test('a hugging tab keeps its label off its neighbour\'s', () {
       // The row's own spacing is a hairline between touch targets; two written
       // labels need more than that to read as two words.
-      expect(output, contains('    hug: _hug,'));
-      expect(output, contains('  final bool hug;'));
+      expect(output, contains('    hugsContent: _hug,'));
+      expect(output, contains('  final bool hugsContent;'));
       // The pill already pads its label inside the fill.
       expect(
         output,
         contains(
-          '    final gutter = hug && _labelled && !pill && !tonal ? AppDesign.space8 : 0.0;',
+          '    final gutter = hugsContent && _showsLabel && !_hasFill\n'
+          '        ? AppDesign.space8\n'
+          '        : 0.0;',
         ),
       );
       expect(
@@ -432,24 +447,18 @@ void main() {
       expect(
         output,
         contains(
-          '      card = ConstrainedBox(\n'
-          '        constraints: BoxConstraints(maxWidth: maxWidth),\n'
-          '        child: card,\n'
-          '      );',
+          '          : ConstrainedBox(\n'
+          '              constraints: BoxConstraints(maxWidth: maxWidth),\n'
+          '              child: resizingCard,\n'
+          '            ),',
         ),
       );
       // A full-width card has nothing to center, and wrapping it anyway would
       // be a widget in the tree doing nothing. heightFactor is load-bearing:
       // the bottom bar slot is laid out loose, so an Align without one answers
       // with the height of the whole scaffold.
-      expect(
-        output,
-        contains(
-          '    final placed = _hug || maxWidth != null\n'
-          '        ? Align(heightFactor: 1, child: card)\n'
-          '        : card;',
-        ),
-      );
+      expect(output, contains('if (!_hug && maxWidth == null) return card;'));
+      expect(output, contains('return Align(\n      heightFactor: 1,'));
     });
 
     test('the border is a color the project names, or the line it always had', () {
@@ -469,7 +478,7 @@ void main() {
         output,
         contains(
           '        shape: RoundedRectangleBorder(\n'
-          '          borderRadius: radius,\n'
+          '          borderRadius: _radius,\n'
           '          side: border == null ? BorderSide.none : BorderSide(color: border),\n'
           '        ),',
         ),
@@ -498,16 +507,18 @@ void main() {
       expect(
         output,
         contains(
-          '    final clearance = switch (radius.topLeft.x) {\n'
-          '      >= AppDesign.radius24 => AppDesign.space8,\n'
-          '      > 0 => AppDesign.space4,\n'
-          '      _ => 0.0,\n'
-          '    };',
+          '  double get _cornerClearance => switch (_radius.topLeft.x) {\n'
+          '    >= AppDesign.radius24 => AppDesign.space8,\n'
+          '    > 0 => AppDesign.space4,\n'
+          '    _ => 0,\n'
+          '  };',
         ),
       );
       expect(
         output,
-        contains('padding: EdgeInsets.symmetric(horizontal: clearance),'),
+        contains(
+          'padding: EdgeInsets.symmetric(horizontal: _cornerClearance),',
+        ),
       );
     });
 
@@ -541,24 +552,27 @@ void main() {
       expect(output, contains('heightFactor: folded ? 0 : 1,'));
       expect(output, contains('widthFactor: folded ? 0 : 1,'));
       // The opening pill folds its sideways label the same way.
-      expect(output, contains('if (selected && !collapsed) ...['));
+      expect(output, contains('if (isSelected && !isCollapsed) ...['));
     });
 
     test('tonal sits the selection on a quiet fill, keeping the accent', () {
-      expect(output, contains('AppBottomNavStyle.tonal => AnimatedContainer('));
       expect(
         output,
-        contains(
-          '          color: selected\n'
-          '              ? context.colorScheme.surfaceContainerHighest\n'
-          '              : Colors.transparent,',
-        ),
+        contains('AppBottomNavStyle.tonal => _tonalPill(context),'),
+      );
+      expect(
+        output.substring(output.indexOf('Widget _tonalPill(')),
+        contains('color: context.colorScheme.surfaceContainerHighest,'),
+      );
+      expect(
+        output,
+        contains('color: isSelected ? color : Colors.transparent,'),
       );
     });
 
     test('a floating bar fades the content passing under its margin', () {
       // The fade must never take a tap meant for the content under it.
-      expect(output, contains('child: IgnorePointer(\n'));
+      expect(output, contains('return IgnorePointer(\n'));
       expect(output, contains('surface.withValues(alpha: 0),'));
     });
 
@@ -568,10 +582,10 @@ void main() {
         output,
         contains(
           'width: _dotSize,\n'
-          '            height: _dotSize,',
+          '        height: _dotSize,',
         ),
       );
-      expect(output, contains('opacity: selected ? 1 : 0,'));
+      expect(output, contains('opacity: isSelected ? 1 : 0,'));
     });
 
     test('a bar that cannot navigate is caught, not drawn', () {
@@ -622,10 +636,7 @@ void main() {
       expect(output, contains('static const double _badgeOverhang = 4;'));
       expect(
         output,
-        contains(
-          'top: overhang,\n'
-          '                    end: overhang,',
-        ),
+        contains('EdgeInsetsDirectional.only(top: overhang, end: overhang),'),
       );
       expect(output, contains('value: (destination.badgeCount ?? 0) > 0'));
     });

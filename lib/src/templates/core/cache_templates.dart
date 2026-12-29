@@ -11,6 +11,7 @@
 /// the rows are the model and nothing maps between them).
 library;
 
+import '../../utils/dart_source.dart';
 import '../../utils/drift_table_builder.dart';
 
 /// A feature table `AppDatabase` registers: the table class, and the import
@@ -135,12 +136,12 @@ $share            setup: (db) {
           // (`fvm dart run drift_dev make-migrations`), never drop it.
           for (final table in allTables) {
             if (await _tableExists(table.actualTableName)) continue;
-            await m.createTable(table);
+            await migrator.createTable(table);
           }'''
         : '''          // A table holding anything the API does not have needs a real migration: skip it here.
           for (final table in allTables) {$skipQueue
-            await m.deleteTable(table.actualTableName);
-            await m.createTable(table);
+            await migrator.deleteTable(table.actualTableName);
+            await migrator.createTable(table);
           }$keep''';
     final tableExists = keepRecords
         ? r'''
@@ -154,7 +155,7 @@ $share            setup: (db) {
     return rows.isNotEmpty;
   }'''
         : '';
-    return '''
+    return DartSource.format('''
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 $tableImports$keyImport
@@ -195,12 +196,12 @@ class AppDatabase extends _\$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onUpgrade: (m, from, to) async {
+        onUpgrade: (migrator, from, to) async {
 $upgrade
         },
 $beforeOpen      );$queueColumns$tableExists$openEncrypted
 }
-''';
+''');
   }
 
   static const String _pendingWritesTable = r'''
@@ -355,20 +356,16 @@ class LocalCache {
     return _db.transaction(() async {
       await clear(collection);
       await _db.batch((batch) {
-        batch.insertAll(
-          _db.cacheEntries,
-          [
-            for (final (index, item) in items.indexed)
-              CacheEntriesCompanion.insert(
-                collection: collection,
-                id: '${idOf(item)}',
-                position: index,
-                payload: jsonEncode(toJson(item)),
-                cachedAt: now,
-              ),
-          ],
-          mode: InsertMode.insertOrReplace,
-        );
+        batch.insertAll(_db.cacheEntries, [
+          for (final (index, item) in items.indexed)
+            CacheEntriesCompanion.insert(
+              collection: collection,
+              id: '${idOf(item)}',
+              position: index,
+              payload: jsonEncode(toJson(item)),
+              cachedAt: now,
+            ),
+        ], mode: InsertMode.insertOrReplace);
       });
     });
   }
@@ -381,10 +378,15 @@ class LocalCache {
     required Map<String, dynamic> Function(T item) toJson,
   }) async {
     final id = '${idOf(item)}';
-    final existing = await (_db.select(_db.cacheEntries)
-          ..where((e) => e.collection.equals(collection) & e.id.equals(id)))
-        .getSingleOrNull();
-    await _db.into(_db.cacheEntries).insertOnConflictUpdate(
+    final existing =
+        await (_db.select(_db.cacheEntries)..where(
+              (entry) =>
+                  entry.collection.equals(collection) & entry.id.equals(id),
+            ))
+            .getSingleOrNull();
+    await _db
+        .into(_db.cacheEntries)
+        .insertOnConflictUpdate(
           CacheEntriesCompanion.insert(
             collection: collection,
             id: id,
@@ -397,16 +399,18 @@ class LocalCache {
 
   /// Deletes the record [id] from [collection].
   Future<void> remove(String collection, Object id) {
-    return (_db.delete(_db.cacheEntries)
-          ..where((e) => e.collection.equals(collection) & e.id.equals('$id')))
+    return (_db.delete(_db.cacheEntries)..where(
+          (entry) =>
+              entry.collection.equals(collection) & entry.id.equals('$id'),
+        ))
         .go();
   }
 
   /// Empties [collection].
   Future<void> clear(String collection) {
-    return (_db.delete(_db.cacheEntries)
-          ..where((entry) => entry.collection.equals(collection)))
-        .go();
+    return (_db.delete(
+      _db.cacheEntries,
+    )..where((entry) => entry.collection.equals(collection))).go();
   }
 ''';
 
@@ -414,10 +418,11 @@ class LocalCache {
 
   Future<int> _nextPosition(String collection) async {
     final last = _db.cacheEntries.position.max();
-    final row = await (_db.selectOnly(_db.cacheEntries)
-          ..addColumns([last])
-          ..where(_db.cacheEntries.collection.equals(collection)))
-        .getSingle();
+    final row =
+        await (_db.selectOnly(_db.cacheEntries)
+              ..addColumns([last])
+              ..where(_db.cacheEntries.collection.equals(collection)))
+            .getSingle();
     return (row.read(last) ?? -1) + 1;
   }
 
@@ -444,7 +449,7 @@ class LocalCache {
   /// A feature's `data/datasources/<name>_local_datasource.dart` in a project
   /// with the cache: its records under one collection of [LocalCache].
   static String localDatasource(String name, String cls) =>
-      '''
+      DartSource.format('''
 import '../../../../core/database/local_cache.dart';
 import '../models/${name}_model.dart';
 
@@ -484,7 +489,7 @@ class ${cls}LocalDataSource {
 
   Future<void> remove(Object id) => _cache.remove(collection, id);
 }
-''';
+''');
 
   /// A feature's `data/tables/<name>_table.dart`: a drift table with one
   /// column per field of the model, whose rows are the model itself.
@@ -514,7 +519,7 @@ class ${cls}LocalDataSource {
           '\n  static final ${column.converterField} = ${column.converter};',
     ].join('\n');
     const order = DriftTableBuilder.orderColumn;
-    return '''
+    return DartSource.format('''
 import 'package:drift/drift.dart';
 
 $importLines
@@ -534,7 +539,7 @@ $columns
   @override
   Set<Column> get primaryKey => {id};
 ${converters.isEmpty ? '' : '$converters\n'}}
-''';
+''');
   }
 
   /// A feature's local datasource once it has its own table: the same calls
@@ -559,7 +564,7 @@ ${converters.isEmpty ? '' : '$converters\n'}}
           '      ${column.name}: item.${column.name},',
       '      $order: $order,',
     ].join('\n');
-    return '''
+    return DartSource.format('''
 import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
@@ -632,7 +637,7 @@ $values
     );
   }
 }
-''';
+''');
   }
 
   /// A feature's `data/repositories/<name>_repository.dart` when it has

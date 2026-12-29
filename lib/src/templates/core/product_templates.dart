@@ -1,3 +1,5 @@
+import '../../utils/dart_source.dart';
+
 /// Templates for the optional services the checklist's *Security* and
 /// *Product features* lists add under `lib/core/` — one file each, listed in
 /// `utils/service_options.dart`.
@@ -49,7 +51,7 @@ class VoiceService {
 
   final AudioRecorder _recorder = AudioRecorder();
   final BytesBuilder _heard = BytesBuilder(copy: false);
-  StreamSubscription<Uint8List>? _mic;
+  StreamSubscription<Uint8List>? _micSubscription;
 
   /// Downloads both models, reporting the recognizer's 0–100 to [onProgress].
   Future<void> install({void Function(int percent)? onProgress}) async {
@@ -73,15 +75,15 @@ class VoiceService {
       ),
     );
     _heard.clear();
-    _mic = stream.listen(_heard.add);
+    _micSubscription = stream.listen(_heard.add);
     return true;
   }
 
   /// Stops recording and returns what was said.
   Future<String> stopListening() async {
     await _recorder.stop();
-    await _mic?.cancel();
-    _mic = null;
+    await _micSubscription?.cancel();
+    _micSubscription = null;
     return transcribe(_heard.takeBytes());
   }
 
@@ -124,7 +126,7 @@ class KnowledgeIndex {
   static final LiteRtEmbedderVariant embedder =
       LiteRtEmbedders.embeddinggemma2Text270m.generic;
 
-  final FlutterEdgeAiRag _rag = FlutterEdgeAiRag(
+  final FlutterEdgeAiRag _ragEngine = FlutterEdgeAiRag(
     providers: [const SqliteVectorStoreProvider()],
   );
   RagIndex? _index;
@@ -141,11 +143,11 @@ class KnowledgeIndex {
   Future<RagIndex> _open() async {
     if (_index case final index?) return index;
     await ensureEdgeAi();
-    final dir = await getApplicationDocumentsDirectory();
-    return _index = await _rag.open(
+    final documentsDirectory = await getApplicationDocumentsDirectory();
+    return _index = await _ragEngine.open(
       spec: VectorStoreSpec(
         providerId: 'sqlite',
-        location: p.join(dir.path, 'knowledge.db'),
+        location: p.join(documentsDirectory.path, 'knowledge.db'),
       ),
       embedder: FlutterEdgeAiActiveEmbedder.forActiveModel(
         namespace: 'knowledge',
@@ -221,8 +223,10 @@ class ShareService {
   }
 
   Rect? _originOf(BuildContext? context) {
-    final box = context?.findRenderObject() as RenderBox?;
-    return box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    final renderBox = context?.findRenderObject() as RenderBox?;
+    return renderBox == null
+        ? null
+        : renderBox.localToGlobal(Offset.zero) & renderBox.size;
   }
 }
 ''';
@@ -549,9 +553,8 @@ class RealtimeService {
       return;
     }
     _subscription = channel.stream.listen(
-      (data) => _messages.add(
-        data is String ? data : utf8.decode(data as List<int>),
-      ),
+      (data) =>
+          _messages.add(data is String ? data : utf8.decode(data as List<int>)),
       onDone: _reconnect,
       onError: (Object _) => _reconnect(),
     );
@@ -594,13 +597,15 @@ class RealtimeService {
 enum ReportReason { spam, harassment, hate, nudity, violence, other }
 ''';
 
-  static const String _moderationDio = '''
+  static const String _moderationDio =
+      '''
 import 'package:dio/dio.dart';
 
 import '../constants/api_constants.dart';
 import '../network/safe_api_call.dart';
 
-$_moderationHeader$_moderationDioBody''';
+$_moderationHeader
+$_moderationDioBody''';
 
   static const String _moderationDioBody = r'''
 /// Report and block, over the REST API.
@@ -666,13 +671,15 @@ class ModerationService {
 }
 ''';
 
-  static const String _moderationFirestore = '''
+  static const String _moderationFirestore =
+      '''
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../network/safe_firebase_call.dart';
 
-$_moderationHeader$_moderationFirestoreBody''';
+$_moderationHeader
+$_moderationFirestoreBody''';
 
   static const String _moderationFirestoreBody = r'''
 /// Report and block, in Firestore: reports go to `reports`, and the users a
@@ -683,14 +690,14 @@ class ModerationService {
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
 
-  String get _uid {
-    final uid = _auth.currentUser?.uid;
-    if (uid == null) throw StateError('Reporting needs a signed-in user');
-    return uid;
+  String get _signedInUserId {
+    final userId = _auth.currentUser?.uid;
+    if (userId == null) throw StateError('Reporting needs a signed-in user');
+    return userId;
   }
 
   CollectionReference<Map<String, dynamic>> get _blocked =>
-      _firestore.collection('users').doc(_uid).collection('blocked');
+      _firestore.collection('users').doc(_signedInUserId).collection('blocked');
 
   /// Reports another user.
   Future<void> reportUser(
@@ -717,16 +724,15 @@ class ModerationService {
       'targetId': targetId,
       'reason': reason.name,
       'details': ?details,
-      'reporterId': _uid,
+      'reporterId': _signedInUserId,
       'createdAt': FieldValue.serverTimestamp(),
     }),
   );
 
   /// Blocks [userId] for the signed-in user.
   Future<void> block(String userId) => safeFirebaseCall(
-    call: () => _blocked.doc(userId).set({
-      'createdAt': FieldValue.serverTimestamp(),
-    }),
+    call: () =>
+        _blocked.doc(userId).set({'createdAt': FieldValue.serverTimestamp()}),
   );
 
   /// Lifts a block.
@@ -840,12 +846,14 @@ class ScreenSecurityService {
     final unlock = withBiometric
         ? '''
 
+
   /// Face ID / fingerprint, or the device PIN.
   Future<bool> unlock() => _biometric.authenticate();'''
         : '''
 
+
   // TODO: unlock with the app's PIN or by signing in again.''';
-    return '''
+    return DartSource.format('''
 import 'dart:async';
 
 import '../services/app_lifecycle_service.dart';
@@ -877,7 +885,7 @@ $biometricField
     await _locks.close();
   }
 }
-''';
+''');
   }
 
   /// `core/network/certificate_pins.dart`: the SHA-256 fingerprints of the
@@ -902,7 +910,8 @@ abstract final class CertificatePins {
   }
 
   /// The fingerprint [allows] compares.
-  static String fingerprintOf(List<int> der) => '${sha256.convert(der)}';
+  static String fingerprintOf(List<int> derBytes) =>
+      '${sha256.convert(derBytes)}';
 }
 ''';
 }

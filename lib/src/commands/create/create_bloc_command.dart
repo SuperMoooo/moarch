@@ -146,7 +146,7 @@ class CreateBlocCommand extends Command<int> {
         templates.actionBaseFile,
       );
       await FileUtils.writeFile(actionBase, templates.actionBase());
-      await FileUtils.writeFile(
+      await FileUtils.writeDartFile(
         p.join(
           featurePath,
           'presentation',
@@ -155,11 +155,11 @@ class CreateBlocCommand extends Command<int> {
         ),
         templates.featureState(blocName, className),
       );
-      await FileUtils.writeFile(
+      await FileUtils.writeDartFile(
         p.join(featurePath, 'presentation', 'blocs', '${blocName}_event.dart'),
         templates.featureEvent(blocName, className),
       );
-      await FileUtils.writeFile(
+      await FileUtils.writeDartFile(
         blocFile,
         templates.featureHolder(
           blocName,

@@ -5,6 +5,7 @@ class CalendarTemplates {
   static String appCalendar() => r'''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 
 import '../app_variants.dart';
@@ -110,6 +111,7 @@ class _AppCalendarState extends State<AppCalendar> {
 
   late DateTime _focused;
   late AppCalendarFormat _format;
+  PageController? _pages;
 
   @override
   void initState() {
@@ -219,20 +221,15 @@ class _AppCalendarState extends State<AppCalendar> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final accent = AppAccent.of(context, widget.variant);
-    final onAccent = AppAccent.onOf(context, widget.variant);
-
-    final body =
+    final dayText =
         theme.textTheme.bodyMedium ??
         const TextStyle(fontSize: AppDesign.fontSize14);
-    final label =
-        theme.textTheme.labelSmall ??
-        const TextStyle(fontSize: AppDesign.fontSize12);
-
+    final weekdayText =
+        (theme.textTheme.labelSmall ??
+                const TextStyle(fontSize: AppDesign.fontSize12))
+            .copyWith(color: theme.colorScheme.onSurfaceVariant);
     final markers = _markers;
     final today = DateTime.now();
-    final enabled = widget.onSelected != null;
 
     return TableCalendar<_Marker>(
       firstDay: widget.firstDate ?? DateTime(today.year - 5, 1, 1),
@@ -246,144 +243,232 @@ class _AppCalendarState extends State<AppCalendar> {
           ? AvailableGestures.all
           : AvailableGestures.horizontalSwipe,
       availableCalendarFormats: widget.canChangeFormat
-          ? const {
-              CalendarFormat.month: 'Month',
-              CalendarFormat.twoWeeks: '2 weeks',
-              CalendarFormat.week: 'Week',
-            }
+          ? _formatLabels
           : {_tableFormat: ''},
       selectedDayPredicate: (day) => isSameDay(widget.selected, day),
       enabledDayPredicate: widget.selectableDay,
-      eventLoader: (day) {
-        final colors = markers[DateTime.utc(day.year, day.month, day.day)];
-        if (colors == null) return const <_Marker>[];
-        if (colors.length <= _maxDots) {
-          return [for (final color in colors) (color: color, overflow: 0)];
-        }
-        return [
-          for (final color in colors.take(_maxDots - 1))
-            (color: color, overflow: 0),
-          (color: null, overflow: colors.length - _maxDots + 1),
-        ];
-      },
-      onDaySelected: enabled && !widget.readOnly
-          ? (selectedDay, focusedDay) {
-              HapticFeedback.selectionClick();
-              setState(() => _focused = focusedDay);
-              widget.onSelected!(selectedDay);
-            }
-          : null,
-      onPageChanged: (focusedDay) {
-        // Not setState: TableCalendar has already moved, and rebuilding fights its page animation.
-        _focused = focusedDay;
-        _reportRange();
-      },
-      onFormatChanged: (format) {
-        setState(() => _format = _formatFrom(format));
-        _reportRange();
-      },
-      headerStyle: HeaderStyle(
-        titleCentered: true,
-        formatButtonVisible: widget.canChangeFormat,
-        formatButtonShowsNext: false,
-        headerPadding: const EdgeInsets.symmetric(vertical: AppDesign.space8),
-        titleTextStyle:
-            theme.textTheme.titleMedium ??
-            const TextStyle(
-              fontSize: AppDesign.fontSize16,
-              fontWeight: FontWeight.w600,
-            ),
-        leftChevronIcon: Icon(
-          Icons.chevron_left,
-          color: colorScheme.onSurfaceVariant,
-        ),
-        rightChevronIcon: Icon(
-          Icons.chevron_right,
-          color: colorScheme.onSurfaceVariant,
-        ),
-        formatButtonDecoration: BoxDecoration(
-          color: accent.withValues(alpha: AppDesign.tonalOpacity),
-          borderRadius: AppDesign.borderRadiusFull,
-        ),
-        formatButtonTextStyle: TextStyle(
-          color: accent,
-          fontSize: AppDesign.fontSize13,
-          fontWeight: FontWeight.w600,
-        ),
-        decoration: const BoxDecoration(),
-      ),
+      eventLoader: (day) =>
+          _dotsFor(markers[DateTime.utc(day.year, day.month, day.day)]),
+      onCalendarCreated: (pages) => _pages = pages,
+      onDaySelected: widget.onSelected == null || widget.readOnly
+          ? null
+          : _select,
+      onPageChanged: _onPageChanged,
+      onFormatChanged: _onFormatChanged,
+      headerStyle: _headerStyle,
       daysOfWeekStyle: DaysOfWeekStyle(
-        weekdayStyle: label.copyWith(color: colorScheme.onSurfaceVariant),
-        weekendStyle: label.copyWith(color: colorScheme.onSurfaceVariant),
+        weekdayStyle: weekdayText,
+        weekendStyle: weekdayText,
       ),
-      calendarStyle: CalendarStyle(
-        isTodayHighlighted: true,
-        outsideDaysVisible: false,
-        cellMargin: const EdgeInsets.fromLTRB(
-          AppDesign.space4,
-          AppDesign.space4,
-          AppDesign.space4,
-          AppDesign.space8,
+      calendarStyle: _calendarStyle(context, dayText),
+      calendarBuilders: CalendarBuilders<_Marker>(
+        headerTitleBuilder: (context, month) => _CalendarHeader(
+          title: DateFormat.yMMMM(widget.locale).format(month),
+          formatLabel: widget.canChangeFormat
+              ? _formatLabels[_tableFormat]
+              : null,
+          accent: AppAccent.of(context, widget.variant),
+          onPrevious: () => _turnPage(-1),
+          onNext: () => _turnPage(1),
+          onChangeFormat: () => _onFormatChanged(_nextTableFormat),
         ),
-        defaultTextStyle: body,
-        weekendTextStyle: body.copyWith(color: colorScheme.onSurfaceVariant),
-        disabledTextStyle: body.copyWith(
-          color: colorScheme.onSurface.withValues(
-            alpha: AppDesign.disabledOpacity,
+        singleMarkerBuilder: (context, day, marker) =>
+            _markerFor(marker, weekdayText),
+      ),
+    );
+  }
+
+  static const Map<CalendarFormat, String> _formatLabels = {
+    CalendarFormat.month: 'Month',
+    CalendarFormat.twoWeeks: '2 weeks',
+    CalendarFormat.week: 'Week',
+  };
+
+  // table_calendar's own header buttons need the framework's Material, which a material_ui app does not have.
+  static const HeaderStyle _headerStyle = HeaderStyle(
+    formatButtonVisible: false,
+    leftChevronVisible: false,
+    rightChevronVisible: false,
+    headerPadding: EdgeInsets.symmetric(vertical: AppDesign.space8),
+  );
+
+  CalendarFormat get _nextTableFormat {
+    final formats = _formatLabels.keys.toList();
+    return formats[(formats.indexOf(_tableFormat) + 1) % formats.length];
+  }
+
+  void _turnPage(int pageDelta) {
+    final pages = _pages;
+    final currentPage = pages?.page;
+    if (pages == null || currentPage == null) return;
+    pages.animateToPage(
+      currentPage.round() + pageDelta,
+      duration: AppDesign.duration300,
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _select(DateTime selectedDay, DateTime focusedDay) {
+    HapticFeedback.selectionClick();
+    setState(() => _focused = focusedDay);
+    widget.onSelected!(selectedDay);
+  }
+
+  void _onPageChanged(DateTime focusedDay) {
+    // Not setState: TableCalendar has already moved, and rebuilding fights its page animation.
+    _focused = focusedDay;
+    _reportRange();
+  }
+
+  void _onFormatChanged(CalendarFormat format) {
+    setState(() => _format = _formatFrom(format));
+    _reportRange();
+  }
+
+  /// One marker per dot, with the last one counting what does not fit.
+  static List<_Marker> _dotsFor(List<Color?>? colors) {
+    if (colors == null) return const <_Marker>[];
+    if (colors.length <= _maxDots) {
+      return [for (final color in colors) (color: color, overflow: 0)];
+    }
+    return [
+      for (final color in colors.take(_maxDots - 1))
+        (color: color, overflow: 0),
+      (color: null, overflow: colors.length - _maxDots + 1),
+    ];
+  }
+
+  static Widget? _markerFor(_Marker marker, TextStyle textStyle) {
+    if (marker.overflow > 0) {
+      return Padding(
+        padding: _dotMargin,
+        child: Text(
+          '+${marker.overflow}',
+          style: textStyle.copyWith(
+            fontSize: _overflowFontSize,
+            fontWeight: FontWeight.w600,
+            height: _dotSize / _overflowFontSize,
           ),
         ),
-        selectedTextStyle: body.copyWith(
-          color: onAccent,
-          fontWeight: FontWeight.w600,
-        ),
-        // One shape for every day: a cell animates between these, and a circle cannot turn into a box.
-        defaultDecoration: _dayDecoration(),
-        weekendDecoration: _dayDecoration(),
-        outsideDecoration: _dayDecoration(),
-        disabledDecoration: _dayDecoration(),
-        holidayDecoration: _dayDecoration(),
-        selectedDecoration: _dayDecoration(accent),
-        todayTextStyle: body.copyWith(
-          color: accent,
-          fontWeight: FontWeight.w600,
-        ),
-        todayDecoration: _dayDecoration(
-          accent.withValues(alpha: AppDesign.tonalOpacity),
-        ),
-        markerDecoration: _dotDecoration(accent),
-        markersMaxCount: _maxDots,
-        markerSize: _dotSize,
-        // Auto-alignment centers the dots on the circle's edge, where a selected day's fill hides them.
-        markersAutoAligned: false,
-        markersAlignment: Alignment.bottomCenter,
-        markerMargin: _dotMargin,
+      );
+    }
+    final color = marker.color;
+    if (color == null) return null;
+    return Container(
+      width: _dotSize,
+      height: _dotSize,
+      margin: _dotMargin,
+      decoration: _dotDecoration(color),
+    );
+  }
+
+  CalendarStyle _calendarStyle(BuildContext context, TextStyle dayText) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final accent = AppAccent.of(context, widget.variant);
+
+    return CalendarStyle(
+      isTodayHighlighted: true,
+      outsideDaysVisible: false,
+      cellMargin: const EdgeInsets.fromLTRB(
+        AppDesign.space4,
+        AppDesign.space4,
+        AppDesign.space4,
+        AppDesign.space8,
       ),
-      calendarBuilders: CalendarBuilders<_Marker>(
-        singleMarkerBuilder: (context, day, marker) {
-          if (marker.overflow > 0) {
-            return Padding(
-              padding: _dotMargin,
-              child: Text(
-                '+${marker.overflow}',
-                style: label.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontSize: _overflowFontSize,
-                  fontWeight: FontWeight.w600,
-                  height: _dotSize / _overflowFontSize,
-                ),
+      defaultTextStyle: dayText,
+      weekendTextStyle: dayText.copyWith(color: colorScheme.onSurfaceVariant),
+      disabledTextStyle: dayText.copyWith(
+        color: colorScheme.onSurface.withValues(
+          alpha: AppDesign.disabledOpacity,
+        ),
+      ),
+      selectedTextStyle: dayText.copyWith(
+        color: AppAccent.onOf(context, widget.variant),
+        fontWeight: FontWeight.w600,
+      ),
+      // One shape for every day: a cell animates between these, and a circle cannot turn into a box.
+      defaultDecoration: _dayDecoration(),
+      weekendDecoration: _dayDecoration(),
+      outsideDecoration: _dayDecoration(),
+      disabledDecoration: _dayDecoration(),
+      holidayDecoration: _dayDecoration(),
+      selectedDecoration: _dayDecoration(accent),
+      todayTextStyle: dayText.copyWith(
+        color: accent,
+        fontWeight: FontWeight.w600,
+      ),
+      todayDecoration: _dayDecoration(
+        accent.withValues(alpha: AppDesign.tonalOpacity),
+      ),
+      markerDecoration: _dotDecoration(accent),
+      markersMaxCount: _maxDots,
+      markerSize: _dotSize,
+      // Auto-alignment centers the dots on the circle's edge, where a selected day's fill hides them.
+      markersAutoAligned: false,
+      markersAlignment: Alignment.bottomCenter,
+      markerMargin: _dotMargin,
+    );
+  }
+}
+
+class _CalendarHeader extends StatelessWidget {
+  const _CalendarHeader({
+    required this.title,
+    required this.formatLabel,
+    required this.accent,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onChangeFormat,
+  });
+
+  final String title;
+
+  /// The format now shown, or null when it cannot be changed.
+  final String? formatLabel;
+  final Color accent;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+  final VoidCallback onChangeFormat;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final labels = MaterialLocalizations.of(context);
+
+    return Row(
+      children: [
+        IconButton(
+          onPressed: onPrevious,
+          tooltip: labels.previousPageTooltip,
+          color: theme.colorScheme.onSurfaceVariant,
+          icon: const Icon(Icons.chevron_left),
+        ),
+        Expanded(
+          child: Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+        if (formatLabel != null)
+          TextButton(
+            onPressed: onChangeFormat,
+            style: TextButton.styleFrom(
+              foregroundColor: accent,
+              backgroundColor: accent.withValues(alpha: AppDesign.tonalOpacity),
+              shape: RoundedRectangleBorder(
+                borderRadius: AppDesign.borderRadiusFull,
               ),
-            );
-          }
-          final color = marker.color;
-          if (color == null) return null;
-          return Container(
-            width: _dotSize,
-            height: _dotSize,
-            margin: _dotMargin,
-            decoration: _dotDecoration(color),
-          );
-        },
-      ),
+            ),
+            child: Text(formatLabel!),
+          ),
+        IconButton(
+          onPressed: onNext,
+          tooltip: labels.nextPageTooltip,
+          color: theme.colorScheme.onSurfaceVariant,
+          icon: const Icon(Icons.chevron_right),
+        ),
+      ],
     );
   }
 }

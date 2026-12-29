@@ -19,10 +19,7 @@ void main() {
       final plain = CacheTemplates.appDatabase();
 
       expect(encrypted, contains("import 'database_key.dart';\n\npart"));
-      expect(
-        encrypted,
-        contains('executor ??\n              _openEncrypted(),'),
-      );
+      expect(encrypted, contains('super(executor ?? _openEncrypted());'));
       expect(encrypted, contains('final key = await DatabaseKey.obtain();'));
       expect(encrypted, contains('databasePath: DatabaseKey.databasePath,'));
       expect(encrypted, contains('''db.execute("PRAGMA key = '\$key';");'''));

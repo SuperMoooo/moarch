@@ -48,15 +48,17 @@ abstract final class RouterUtils {
 
   /// The `AppRoutes` constant declaring [featureName]'s path.
   static String routeConstant(String featureName, String varName) =>
-      "  static const $varName = '${pathFor(featureName)}';";
+      DartSource.formatMember(
+        "  static const $varName = '${pathFor(featureName)}';",
+      );
 
   /// The `GoRoute` entry for [screen], at [indent] — the anchor's own.
-  static String goRoute(String varName, String screen, String indent) => [
-    'GoRoute(',
-    '  path: AppRoutes.$varName,',
-    '  builder: (context, state) => const $screen(),',
-    '),',
-  ].map((line) => '$indent$line').join('\n');
+  static String goRoute(String varName, String screen, String indent) =>
+      DartSource.formatListEntry(
+        'GoRoute(path: AppRoutes.$varName, '
+        'builder: (context, state) => const $screen())',
+        indent: indent.length,
+      );
 
   /// Registers [screen] (the page on bloc, the view on Riverpod) at
   /// [featureName]'s path, importing it from [screenImport] (relative to

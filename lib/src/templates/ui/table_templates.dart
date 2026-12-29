@@ -191,7 +191,7 @@ class AppTable extends StatelessWidget {
             ? constraints.maxWidth - horizontalPadding * 2 - gaps
             : 0.0;
         final widths = _resolveWidths(available);
-        final total = widths.fold<double>(0, (sum, w) => sum + w);
+        final total = widths.fold<double>(0, (sum, width) => sum + width);
         final overflows = total > available;
 
         final content = SizedBox(

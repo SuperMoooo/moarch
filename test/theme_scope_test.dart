@@ -148,7 +148,7 @@ void main() {
     test('is light-only by default', () {
       final output = ConfigTemplates.appTheme();
 
-      expect(output, contains('static ThemeData get light => ThemeData('));
+      expect(output, contains('static ThemeData get light => _themeFor('));
       expect(output, isNot(contains('get dark')));
       expect(output, isNot(contains('Brightness.dark')));
     });
@@ -156,9 +156,10 @@ void main() {
     test('gains the dark getter when asked', () {
       final output = ConfigTemplates.appTheme(withDark: true);
 
-      expect(output, contains('static ThemeData get light => ThemeData('));
-      expect(output, contains('static ThemeData get dark => ThemeData('));
-      expect(output, contains('brightness: Brightness.dark'));
+      expect(output, contains('static ThemeData get light => _themeFor('));
+      expect(output, contains('static ThemeData get dark => _themeFor('));
+      expect(output, contains('ColorScheme.dark('));
+      expect(output, contains('brightness: colors.brightness,'));
     });
   });
 

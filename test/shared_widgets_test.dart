@@ -95,7 +95,7 @@ void main() {
     test('a continuous slider buzzes on grab, a stepped one on each step', () {
       final output = SharedTemplates.appSlider();
       expect(output, contains('onChangeStart:'));
-      expect(output, contains('if (divisions != null && v != value)'));
+      expect(output, contains('if (divisions != null && newValue != value)'));
     });
 
     test('a checkbox row buzzes once, whichever half is tapped', () {
@@ -103,10 +103,10 @@ void main() {
       // Both halves of the row report through one `toggle`, which is the only
       // place the row buzzes — so neither half can double up or stay silent.
       final row = SharedTemplates.appCheckboxLabel();
-      expect(row, contains('void toggle(bool next) {'));
+      expect(row, contains('void toggle(bool isChecked) {'));
       expect('HapticFeedback.'.allMatches(row).length, 1);
       expect(row, contains('onTap: live ? () => toggle(!value) : null'));
-      expect(row, contains('onChanged: live ? (v) => toggle(v ?? false)'));
+      expect(row, contains('(isChecked) => toggle(isChecked ?? false)'));
     });
 
     test('a picker reports the open and the pick, not every wheel notch', () {
@@ -165,9 +165,9 @@ void main() {
           output,
           contains(
             'Tween<double>(\n'
-            '                    begin: AppToast._enterScale,\n'
-            '                    end: 1,\n'
-            '                  )',
+            '          begin: AppToast._enterScale,\n'
+            '          end: 1,\n'
+            '        )',
           ),
         );
       },
@@ -238,12 +238,9 @@ void main() {
     test('resolves its colors where it is built, not where it was shown', () {
       // The card builds a frame later; colors computed in show() would be
       // a light-palette green on a dark card if the theme changed in between.
-      expect(
-        output,
-        contains('final isDark = theme.brightness == Brightness.dark;'),
-      );
+      expect(output, contains('theme.brightness == Brightness.dark'));
       expect(output, contains('context.statusColors'));
-      expect(output, contains('required this.type,'));
+      expect(output, contains('AppToast._resolve(\n      spec.type,'));
     });
 
     test('sits on an elevated surface in dark, a plain one in light', () {
@@ -252,7 +249,7 @@ void main() {
       expect(
         output,
         contains(
-          'isDark\n              ? colorScheme.surfaceContainerHighest\n'
+          'theme.brightness == Brightness.dark\n              ? colorScheme.surfaceContainerHighest\n'
           '              : colorScheme.surfaceContainerLowest,',
         ),
       );
@@ -279,24 +276,21 @@ void main() {
 
     test('takes a title over the detail', () {
       expect(output, contains('String? title,'));
-      expect(output, contains('final heading = title;'));
-      expect(output, contains('if (heading != null)'));
+      expect(output, contains('final title = spec.title;'));
+      expect(output, contains('if (title != null)'));
       // The message dims only when a title is carrying the emphasis.
       expect(
         output,
         contains(
-          'color: heading == null\n                          '
-          '? colorScheme.onSurface\n                          '
-          ': colorScheme.onSurfaceVariant,',
+          'color: title == null\n                  '
+          '? theme.colorScheme.onSurface\n                  '
+          ': theme.colorScheme.onSurfaceVariant,',
         ),
       );
     });
 
     test('an action dismisses the toast before it runs', () {
-      expect(
-        output,
-        contains('AppToast.dismiss();\n                onAction!();'),
-      );
+      expect(output, contains('AppToast.dismiss();\n    spec.onAction!();'));
     });
 
     test('offers one helper per status, and a way to take it back', () {
@@ -341,7 +335,18 @@ void main() {
         );
         expect(
           output,
-          contains('onPressed: isDisabled || isLoading || onPressed == null'),
+          contains(
+            'final canPress = !isDisabled && !isLoading && onPressed != null;',
+          ),
+          reason: 'biometric: $hasBiometricAuth',
+        );
+        expect(
+          output,
+          contains(
+            hasBiometricAuth
+                ? 'onPressed: canPress ? () => _press(context) : null,'
+                : 'onPressed: canPress ? _press : null,',
+          ),
           reason: 'biometric: $hasBiometricAuth',
         );
       }
@@ -361,9 +366,9 @@ void main() {
       expect(
         output,
         contains(
-          'disabledBackgroundColor: showsBusy\n'
-          '              ? backgroundColor\n'
-          '              : disabledBackground,',
+          'final (disabledBackground, disabledForeground) = showsBusy\n'
+          '        ? (background, foreground)\n'
+          '        : _disabledFillOf(theme);',
         ),
       );
     });
@@ -414,7 +419,10 @@ void main() {
     });
 
     test('the spinner still replaces the button\'s own content', () {
-      expect(output, contains('child: isLoading\n            ? SizedBox('));
+      expect(
+        output,
+        contains('child: isLoading\n            ? SizedBox.square('),
+      );
     });
   });
 
@@ -502,7 +510,7 @@ void main() {
       final output = SharedTemplates.appIconButton();
 
       expect(output, contains('final String? semanticLabel;'));
-      expect(output, contains('final label = semanticLabel ?? tooltip;'));
+      expect(output, contains('label: semanticLabel ?? tooltip,'));
       expect(output, contains('button: true,'));
       // Tooltip would otherwise announce the same string a second time.
       expect(output, contains('excludeFromSemantics: true,'));
@@ -594,7 +602,10 @@ void main() {
     });
 
     test('the slop appears only when the shape is under the minimum', () {
-      expect(output, contains('final sized = target == sizeConfig.container'));
+      expect(
+        output,
+        contains('if (target == _sizeConfig().container) return button;'),
+      );
       expect(output, contains('behavior: HitTestBehavior.opaque,'));
       // The slop is a hit area, not a second thing to announce.
       expect(output, contains('excludeFromSemantics: true,'));
@@ -603,15 +614,21 @@ void main() {
     test('one tap fires one callback, wherever it lands', () {
       // Both recognizers share the handler rather than each closing over a
       // call to onPressed of its own.
-      expect(output, contains('final VoidCallback? handleTap = enabled'));
-      expect('onTap: handleTap,'.allMatches(output).length, 2);
+      expect(output, contains('  void _press() {'));
+      expect('onTap: _isEnabled ? _press : null,'.allMatches(output).length, 2);
       expect('onPressed!();'.allMatches(output).length, 1);
     });
 
     test('the semantics node covers the target, not just the paint', () {
       expect(
-        output.indexOf('return Semantics('),
-        greaterThan(output.indexOf('final sized =')),
+        output,
+        contains('Widget build(BuildContext context) => Semantics('),
+      );
+      expect(
+        output,
+        contains(
+          'child: _withTapTarget(_withTooltip(_button(context.theme))),',
+        ),
       );
     });
 
@@ -644,11 +661,11 @@ void main() {
       // black: a disabled ghost button came out as a grey box.
       expect(
         SharedTemplates.appIconButton(),
-        contains('alpha: backgroundColor.a * AppDesign.disabledOpacity'),
+        contains('alpha: background.a * AppDesign.disabledOpacity'),
       );
       expect(
         TextTemplates.appTextButton(),
-        contains('alpha: background.a * AppDesign.disabledOpacity'),
+        contains('alpha: tint.a * AppDesign.disabledOpacity'),
       );
     });
 

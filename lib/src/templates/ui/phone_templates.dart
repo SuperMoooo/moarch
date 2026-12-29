@@ -225,9 +225,9 @@ abstract final class AppCountries {
       }
     }
     ranked.sort(
-      (a, b) => a.rank != b.rank
-          ? a.rank.compareTo(b.rank)
-          : a.index.compareTo(b.index),
+      (first, second) => first.rank != second.rank
+          ? first.rank.compareTo(second.rank)
+          : first.index.compareTo(second.index),
     );
     return [for (final entry in ranked) entry.country];
   }
@@ -238,7 +238,7 @@ abstract final class AppCountries {
 
   static final int _longestDial = all
       .map((country) => country.dial.length)
-      .reduce((a, b) => a > b ? a : b);
+      .reduce((longest, length) => length > longest ? length : longest);
 
   /// Every country, sorted by [AppCountry.name].
   static const List<AppCountry> all = [

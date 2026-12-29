@@ -1,3 +1,4 @@
+import '../../utils/dart_source.dart';
 import 'auth_templates.dart' as auth;
 
 /// Generates the auth feature scaffold backed by Firebase Auth — email /
@@ -59,12 +60,12 @@ $idParam
 
   /// The FirebaseAuth user as the rest of the app sees it.
   factory AuthUserModel.fromFirebaseUser(User user) => AuthUserModel(
-        id: user.uid,
-        email: user.email,
-        displayName: user.displayName,
-        photoUrl: user.photoURL,
-        emailVerified: user.emailVerified,
-      );
+    id: user.uid,
+    email: user.email,
+    displayName: user.displayName,
+    photoUrl: user.photoURL,
+    emailVerified: user.emailVerified,
+  );
 $firestoreMapping}
 ''';
   }
@@ -106,10 +107,8 @@ $firestoreMapping}
   /// FirebaseAuth doesn't know about.
   Future<void> saveProfile(AuthUserModel user) {
     return safeFirebaseCall<void>(
-      call: () => _profileRef(user.id).set(
-        user.toJson(),
-        SetOptions(merge: true),
-      ),
+      call: () =>
+          _profileRef(user.id).set(user.toJson(), SetOptions(merge: true)),
     );
   }
 
@@ -145,12 +144,9 @@ $firestoreMapping}
     required String token,
   }) {
     return safeFirebaseCall<void>(
-      call: () => _profileRef(userId).set(
-        {
-          'fcmTokens': FieldValue.arrayUnion([token]),
-        },
-        SetOptions(merge: true),
-      ),
+      call: () => _profileRef(userId).set({
+        'fcmTokens': FieldValue.arrayUnion([token]),
+      }, SetOptions(merge: true)),
     );
   }
 '''
@@ -189,8 +185,8 @@ $firestoreField
   /// Fires on sign-in, sign-out, token refresh and account deletion — and once
   /// at start-up with the session Firebase restored from disk.
   Stream<AuthUserModel?> authStateChanges() => _auth.authStateChanges().map(
-        (user) => user == null ? null : AuthUserModel.fromFirebaseUser(user),
-      );
+    (user) => user == null ? null : AuthUserModel.fromFirebaseUser(user),
+  );
 
   AuthUserModel? get currentUser {
     final user = _auth.currentUser;
@@ -602,9 +598,9 @@ final class AuthUnauthenticated extends AuthState {
 /// An attempt failed.
 final class AuthFailure extends AuthState {
   /// Each failure gets its own [id], so a repeated error is still emitted.
-  AuthFailure(this.message, {this.userId}) : id = ++_seq;
+  AuthFailure(this.message, {this.userId}) : id = ++_lastId;
 
-  static int _seq = 0;
+  static int _lastId = 0;
 
   final int id;
 
@@ -730,19 +726,21 @@ final class AuthAccountDeleted extends AuthEvent {
     bool withConcurrency = false,
   }) {
     final source = _bloc(withPushNotifications: withPushNotifications);
-    return withConcurrency
-        ? auth.AuthTemplates.withDroppable(source, const [
-            'AuthLoginRequested',
-            'AuthRegisterRequested',
-            'AuthGoogleSignInRequested',
-            'AuthAppleSignInRequested',
-            'AuthPasswordResetRequested',
-            'AuthVerificationEmailRequested',
-            'AuthUserReloadRequested',
-            'AuthLogoutRequested',
-            'AuthAccountDeleted',
-          ])
-        : source;
+    return DartSource.format(
+      withConcurrency
+          ? auth.AuthTemplates.withDroppable(source, const [
+              'AuthLoginRequested',
+              'AuthRegisterRequested',
+              'AuthGoogleSignInRequested',
+              'AuthAppleSignInRequested',
+              'AuthPasswordResetRequested',
+              'AuthVerificationEmailRequested',
+              'AuthUserReloadRequested',
+              'AuthLogoutRequested',
+              'AuthAccountDeleted',
+            ])
+          : source,
+    );
   }
 
   static String _bloc({bool withPushNotifications = false}) {
@@ -913,10 +911,12 @@ $syncOnRestore
       await _repo.sendPasswordResetEmail(email: event.email);
     } on AppException catch (e) {
       // Carrying the session makes two identical failures distinct states; bloc drops an equal emit.
-      emit(AuthFailure(
-        e.message,
-        userId: current is AuthAuthenticated ? current.userId : null,
-      ));
+      emit(
+        AuthFailure(
+          e.message,
+          userId: current is AuthAuthenticated ? current.userId : null,
+        ),
+      );
     }
   }
 

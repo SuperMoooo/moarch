@@ -85,7 +85,7 @@ void main() {
     );
     expect(
       read('lib/config/theme/app_theme.dart'),
-      contains('static ThemeData get dark => ThemeData('),
+      contains('static ThemeData get dark => _themeFor('),
     );
     expect(read('lib/main.dart'), contains('darkTheme: AppTheme.dark,'));
     expect(read('lib/main.dart'), contains('themeMode: ThemeMode.system,'));
@@ -279,7 +279,7 @@ void main() {
     expect(await run(['--force', '--yes']), 0);
     expect(
       read('lib/config/theme/app_theme.dart'),
-      contains('static ThemeData get dark => ThemeData('),
+      contains('static ThemeData get dark => _themeFor('),
     );
     expect(read('lib/core/constants/app_design.dart'), contains('primaryDark'));
   });

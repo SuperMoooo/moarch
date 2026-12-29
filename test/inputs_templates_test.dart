@@ -110,9 +110,9 @@ void main() {
         expect(output, contains('bool get _atLimit =>'));
         expect(
           output,
-          contains('!widget.multiSelect || selected || !_atLimit;'),
+          contains('!widget.multiSelect || isSelected || !_atLimit;'),
         );
-        expect(output, contains('onTap: enabled'));
+        expect(output, contains('onTap: canTap ? () => _pick(item) : null,'));
       },
     );
 
@@ -277,7 +277,7 @@ void main() {
     test('tapping the score again takes it back, when allowed', () {
       expect(
         output,
-        contains('onChanged?.call(allowClear && next == value ? 0 : next);'),
+        contains('onChanged?.call(allowClear && score == value ? 0 : score);'),
       );
     });
 

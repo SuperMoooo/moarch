@@ -241,7 +241,7 @@ class B {
       expect(factory, contains('id: 0,'));
       expect(factory, contains('meta: const {},'));
       expect(factory, contains('tags: const [],'));
-      expect(factory, contains('nickname: null,'));
+      expect(factory, contains('nickname: null);'));
     });
 
     test('a fieldless class gets a bare factory', () {

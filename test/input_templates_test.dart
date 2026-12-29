@@ -235,14 +235,18 @@ void main() {
         contains('class _LabelInsideBorder extends OutlineInputBorder'),
       );
       expect(style, contains('bool get isOutline => false;'));
-      expect(
-        style,
-        contains(
-          'final labelInside = filled && mode == AppInputLabelMode.floating;',
-        ),
-      );
+      expect(style, contains('labelInside: isFilled && isLabelFloating,'));
       // Every state's border, or focus would bring the gap back.
-      expect('labelInside: labelInside,'.allMatches(style), hasLength(6));
+      for (final state in [
+        'border',
+        'enabledBorder',
+        'focusedBorder',
+        'disabledBorder',
+        'errorBorder',
+        'focusedErrorBorder',
+      ]) {
+        expect(style, contains(' $state: border('), reason: state);
+      }
       // Material measures a gap for any labeled border; painting must drop it.
       expect(
         style,
@@ -473,8 +477,11 @@ void main() {
       // Which is the color AppCard paints too, so a field and a card standing
       // next to each other read as one surface.
       final style = SharedTemplates.appInputStyle();
-      expect(style, contains('final baseFill = decorationTheme.fillColor ??'));
-      expect(style, contains('? baseFill'));
+      expect(
+        style,
+        contains('theme.inputDecorationTheme.fillColor ?? theme.colorScheme'),
+      );
+      expect(style, contains('if (accent == null) return baseFill;'));
       expect(style, contains('Color.alphaBlend('));
     });
 
@@ -495,7 +502,7 @@ void main() {
       final tile = SharedTemplates.appListTile();
       expect(tile, contains('final tileTheme = theme.listTileTheme;'));
       expect(tile, contains('tileTheme.contentPadding ??'));
-      expect(tile, contains('tileTheme.iconColor ??'));
+      expect(tile, contains('theme.listTileTheme.iconColor ??'));
     });
 
     test('the Material-backed controls leave their colors null', () {
@@ -519,19 +526,20 @@ void main() {
     });
 
     test('the theme sets the geometry the widgets used to hardcode', () {
-      // Twice over: the light getter and the dark one. These have to match what
-      // the widgets were drawing, or every card and chip changes shape the day
-      // it starts reading the theme.
+      // Once, in the builder the light and dark getters share. These have to
+      // match what the widgets were drawing, or every card and chip changes
+      // shape the day it starts reading the theme.
       final theme = ConfigTemplates.appTheme(withDark: true);
+      expect('=> _themeFor('.allMatches(theme).length, 2);
       expect(
         'borderRadius: AppDesign.borderRadius16'.allMatches(theme).length,
-        2,
+        1,
       );
       expect(
         'borderRadius: AppDesign.borderRadiusFull)'.allMatches(theme).length,
-        2,
+        1,
       );
-      expect('shadowColor: Colors.black,'.allMatches(theme).length, 2);
+      expect('shadowColor: Colors.black,'.allMatches(theme).length, 1);
     });
   });
 

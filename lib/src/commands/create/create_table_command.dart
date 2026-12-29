@@ -326,14 +326,17 @@ class CreateTableCommand extends Command<int> {
   void _updateRegistration(String libPath, String cls, List<String> todo) {
     final di = Directory(p.join(libPath, 'config', 'di'));
     if (!di.existsSync()) return;
-    final old = '${cls}LocalDataSource(getIt<LocalCache>())';
-    final next = '${cls}LocalDataSource(getIt<AppDatabase>())';
+    final onCache = _registrationOver('LocalCache', cls);
+    final onDatabase = _registrationOver('AppDatabase', cls);
     for (final file in di.listSync().whereType<File>()) {
       if (!file.path.endsWith('.dart')) continue;
       var source = file.readAsStringSync();
-      if (source.contains(next)) return;
-      if (!source.contains(old)) continue;
-      source = source.replaceAll(old, next);
+      if (onDatabase.hasMatch(source)) return;
+      if (!onCache.hasMatch(source)) continue;
+      source = source.replaceAllMapped(
+        onCache,
+        (match) => match[0]!.replaceFirst('LocalCache', 'AppDatabase'),
+      );
       source = DartSource.addImports(source, [
         "import '../../core/database/app_database.dart';",
       ]);
@@ -354,6 +357,11 @@ class CreateTableCommand extends Command<int> {
       '`getIt<AppDatabase>()` instead of `getIt<LocalCache>()`.',
     );
   }
+
+  /// Where [cls]'s datasource is built from `getIt<[store]>()`, on one line
+  /// or wrapped by the formatter.
+  RegExp _registrationOver(String store, String cls) =>
+      RegExp('\\b${cls}LocalDataSource\\(\\s*getIt<$store>\\(\\),?\\s*\\)');
 
   /// The class names a column's type mentions — `List<TagModel>` → TagModel.
   Set<String> _referencedTypes(DriftTablePlan plan) => {

@@ -250,7 +250,7 @@ extension StringX on String {
 
   /// Up to two initials for an avatar: 'Ana Maria Silva' -> 'AS'.
   String get initials {
-    final words = trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final words = trim().split(RegExp(r'\s+')).where((word) => word.isNotEmpty);
     if (words.isEmpty) return '';
     if (words.length == 1) {
       final word = words.first;
@@ -293,7 +293,7 @@ extension StringX on String {
   Color? toColor() {
     var hexColor = replaceAll('#', '').trim();
     if (hexColor.length == 3) {
-      hexColor = hexColor.split('').map((c) => '$c$c').join();
+      hexColor = hexColor.split('').map((digit) => '$digit$digit').join();
     }
     if (hexColor.length == 6) {
       hexColor = 'FF$hexColor';
@@ -316,23 +316,23 @@ extension StringX on String {
       'MM-dd-yyyy',
     ];
 
-    for (final fmt in formats) {
+    for (final format in formats) {
       try {
-        return DateFormat(fmt).parseStrict(this);
+        return DateFormat(format).parseStrict(this);
       } catch (_) {}
     }
 
     final parts = split(RegExp(r'[/\-]'));
     if (parts.length == 3) {
-      final a = int.tryParse(parts[0]);
-      final b = int.tryParse(parts[1]);
-      final c = int.tryParse(parts[2]);
+      final first = int.tryParse(parts[0]);
+      final second = int.tryParse(parts[1]);
+      final third = int.tryParse(parts[2]);
 
-      if (a != null && b != null && c != null) {
-        // c is the year when > 31: d/M/yyyy.
-        if (c > 31) return DateTime(c, b, a);
-        // a is the year when > 31: yyyy/M/d.
-        if (a > 31) return DateTime(a, b, c);
+      if (first != null && second != null && third != null) {
+        // Above 31 it can only be the year: d/M/yyyy.
+        if (third > 31) return DateTime(third, second, first);
+        // Above 31 it can only be the year: yyyy/M/d.
+        if (first > 31) return DateTime(first, second, third);
       }
     }
     return null;
@@ -396,8 +396,9 @@ extension DateTimeX on DateTime {
   /// Whole years since this date — an age, or how long ago something happened.
   int get yearsSince {
     final now = DateTime.now();
-    final had = now.month > month || (now.month == month && now.day >= day);
-    return now.year - year - (had ? 0 : 1);
+    final hadAnniversary =
+        now.month > month || (now.month == month && now.day >= day);
+    return now.year - year - (hadAnniversary ? 0 : 1);
   }
 
   TimeOfDay get toTimeOfDay => TimeOfDay(hour: hour, minute: minute);
@@ -596,7 +597,6 @@ $darkPalette
   // Prefer the theme's roles (`textTheme.bodyMedium`): these are for computed sizes.
   static const double fontSize11 = 11; // labelSmall
   static const double fontSize12 = 12; // labelMedium / bodySmall
-  static const double fontSize13 = 13; // calendar cells
   static const double fontSize14 = 14; // labelLarge / bodyMedium / titleSmall
   static const double fontSize16 = 16; // bodyLarge / titleMedium
   static const double fontSize22 = 22; // titleLarge
@@ -702,8 +702,10 @@ ${[for (final MapEntry(:key, :value) in serviceEndpoints.entries) "  static cons
   /// Sends the signed-in user's verification email again.
   static const authEmailResend = '/auth/email/resend';${withAppleSignIn ? '''
 
+
   /// Trades Apple's identity token for a session.
   static const authApple = '/auth/apple';''' : ''}${withGoogleSignIn ? '''
+
 
   /// Trades Google's ID token for a session.
   static const authGoogle = '/auth/google';''' : ''}$deviceToken'''
@@ -832,8 +834,8 @@ Future<T> safeApiCall<T>({
       throw AppException.noInternet();
     }
     throw AppException.fromDioError(e);
-  } catch (e, s) {
-    throw AppException.fromError(e, s);
+  } catch (error, stackTrace) {
+    throw AppException.fromError(error, stackTrace);
   }
 }
 ''';
@@ -1086,8 +1088,8 @@ Future<T> safeFirebaseCall<T>({
     rethrow;$authCatch
   } on FirebaseException catch (e) {
     throw AppException.fromFirebaseError(e);
-  } catch (e, s) {
-    throw AppException.fromError(e, s);
+  } catch (error, stackTrace) {
+    throw AppException.fromError(error, stackTrace);
   }
 }
 
@@ -1342,7 +1344,7 @@ $refreshOnError
       ),
     )
     ..interceptors.add(
-      RetryInterceptor(dio: dio, logPrint: (msg) => _log.d(msg.toString())),
+      RetryInterceptor(dio: dio, logPrint: (message) => _log.d(message.toString())),
     );
 
   if (kDebugMode) {
@@ -1350,7 +1352,7 @@ $refreshOnError
       LogInterceptor(
         requestBody: true,
         responseBody: true,
-        logPrint: (msg) => _log.d(msg.toString()),
+        logPrint: (message) => _log.d(message.toString()),
       ),
     );
   }$sentrySetup

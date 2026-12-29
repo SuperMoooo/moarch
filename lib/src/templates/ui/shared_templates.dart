@@ -316,10 +316,6 @@ abstract final class AppAccent {
         : "\nimport '../../../config/di/injector.dart';"
               "\nimport '../../../core/security/biometric_service.dart';";
 
-    // The locator needs no element of its own, so the button stays a
-    // StatelessWidget.
-    const classDeclaration = 'class AppButton extends StatelessWidget {';
-
     final requireAuthParam = hasBiometricAuth
         ? '\n    this.requireAuth = false,'
         : '';
@@ -330,34 +326,24 @@ abstract final class AppAccent {
               '  /// is cancelled when it fails.\n'
               '  final bool requireAuth;';
 
-    const buildSignature = 'Widget build(BuildContext context) {';
-
-    const verifyCall =
-        '                final verified = await getIt<BiometricService>()\n'
-        '                    .verifyUserLocalAuth(context);\n';
-
-    // One guard for the three ways a press can be refused, so a caller never
-    // has to remember which of them ElevatedButton already knows about.
-    const guard = 'isDisabled || isLoading || onPressed == null';
-
-    final onPressedWiring = !hasBiometricAuth
-        ? '$guard\n'
-              '            ? null\n'
-              '            : () {\n'
-              '                HapticFeedback.selectionClick();\n'
-              '                onPressed!();\n'
-              '              }'
-        : '$guard\n'
-              '            ? null\n'
-              '            : () async {\n'
-              '                HapticFeedback.selectionClick();\n'
-              '                if (!requireAuth) {\n'
-              '                  onPressed!();\n'
-              '                  return;\n'
-              '                }\n'
-              '$verifyCall'
-              '                if (verified) onPressed!();\n'
-              '              }';
+    final pressHandler = hasBiometricAuth ? '() => _press(context)' : '_press';
+    final pressMethod = hasBiometricAuth
+        ? r'''
+  Future<void> _press(BuildContext context) async {
+    HapticFeedback.selectionClick();
+    if (requireAuth) {
+      final isVerified = await getIt<BiometricService>().verifyUserLocalAuth(
+        context,
+      );
+      if (!isVerified) return;
+    }
+    onPressed!();
+  }'''
+        : r'''
+  void _press() {
+    HapticFeedback.selectionClick();
+    onPressed!();
+  }''';
 
     return DartSource.format('''
 import 'package:material_ui/material_ui.dart';
@@ -379,7 +365,7 @@ typedef _ButtonSizeConfig = ({
   EdgeInsets padding,
 });
 
-$classDeclaration
+class AppButton extends StatelessWidget {
   const AppButton({
     super.key,
     required this.variant,
@@ -458,116 +444,17 @@ $classDeclaration
     ),
   };
 
+  AppButtonType get _effectiveType =>
+      variant == AppVariant.tertiary && type == AppButtonType.filled
+      ? AppButtonType.outlined
+      : type;
+
   @override
-  $buildSignature
-    final theme = context.theme;
-    final sizeConfig = _getSizeConfig(theme.textTheme);
-    final (accent, onAccent) = _colorsOf(theme);
-
-    final effectiveType =
-        variant == AppVariant.tertiary && type == AppButtonType.filled
-        ? AppButtonType.outlined
-        : type;
-
-    final (backgroundColor, foregroundColor) = switch (effectiveType) {
-      AppButtonType.filled when !_isAccented => (
-        theme.colorScheme.surfaceContainerHighest,
-        theme.colorScheme.onSurface,
-      ),
-      AppButtonType.filled => (accent, onAccent),
-      AppButtonType.outlined ||
-      AppButtonType.ghost => (Colors.transparent, accent),
-    };
-
-    final borderColor = _isAccented ? accent : theme.colorScheme.outline;
-
-    final (disabledBackground, disabledForeground) = switch (effectiveType) {
-      AppButtonType.filled when !_isAccented => (
-        backgroundColor.withValues(alpha: 0.5),
-        foregroundColor.withValues(alpha: AppDesign.disabledOpacity),
-      ),
-      AppButtonType.filled => (
-        accent.withValues(alpha: 0.35),
-        onAccent.withValues(alpha: 0.9),
-      ),
-      AppButtonType.outlined || AppButtonType.ghost => (
-        Colors.transparent,
-        accent.withValues(alpha: 0.4),
-      ),
-    };
-
-    final showsBusy = isLoading && !isDisabled && onPressed != null;
-
-    final button = SizedBox(
-      width: width ?? double.infinity,
-      child: ElevatedButton(
-        onPressed: $onPressedWiring,
-        style: ElevatedButton.styleFrom(
-          elevation: 0,
-          minimumSize: Size(0, sizeConfig.height),
-          padding: sizeConfig.padding,
-          backgroundColor: backgroundColor,
-          foregroundColor: foregroundColor,
-          disabledBackgroundColor: showsBusy
-              ? backgroundColor
-              : disabledBackground,
-          disabledForegroundColor: showsBusy
-              ? foregroundColor
-              : disabledForeground,
-          shape: RoundedRectangleBorder(
-            borderRadius: shape.radius(),
-            side: effectiveType == AppButtonType.outlined
-                ? BorderSide(color: borderColor, width: 1.5)
-                : BorderSide.none,
-          ),
-        ),
-        child: isLoading
-            ? SizedBox(
-                height: sizeConfig.iconSize,
-                width: sizeConfig.iconSize,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  color: foregroundColor,
-                  semanticsLabel: label,
-                ),
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (prefixIcon != null) ...[
-                    Icon(
-                      prefixIcon,
-                      size: sizeConfig.iconSize,
-                      color: foregroundColor,
-                    ),
-                    const SizedBox(width: AppDesign.space4),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: sizeConfig.textStyle?.copyWith(
-                        color: foregroundColor,
-                      ),
-                    ),
-                  ),
-                  if (suffixIcon != null) ...[
-                    const SizedBox(width: AppDesign.space4),
-                    Icon(
-                      suffixIcon,
-                      size: sizeConfig.iconSize,
-                      color: foregroundColor,
-                    ),
-                  ],
-                ],
-              ),
-      ),
-    );
-
+  Widget build(BuildContext context) {
+    final button = _button(context);
     if (hint == null) return button;
 
+    final theme = context.theme;
     return MergeSemantics(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -586,6 +473,117 @@ $classDeclaration
           button,
         ],
       ),
+    );
+  }
+
+  Widget _button(BuildContext context) {
+    final theme = context.theme;
+    final sizeConfig = _getSizeConfig(theme.textTheme);
+    final (background, foreground) = _fillOf(theme);
+    final canPress = !isDisabled && !isLoading && onPressed != null;
+    // A loading button keeps its colors, so only a disabled one looks disabled.
+    final showsBusy = isLoading && !isDisabled && onPressed != null;
+    final (disabledBackground, disabledForeground) = showsBusy
+        ? (background, foreground)
+        : _disabledFillOf(theme);
+
+    return SizedBox(
+      width: width ?? double.infinity,
+      child: ElevatedButton(
+        onPressed: canPress ? $pressHandler : null,
+        style: ElevatedButton.styleFrom(
+          elevation: 0,
+          minimumSize: Size(0, sizeConfig.height),
+          padding: sizeConfig.padding,
+          backgroundColor: background,
+          foregroundColor: foreground,
+          disabledBackgroundColor: disabledBackground,
+          disabledForegroundColor: disabledForeground,
+          shape: RoundedRectangleBorder(
+            borderRadius: shape.radius(),
+            side: _borderOf(theme),
+          ),
+        ),
+        child: isLoading
+            ? SizedBox.square(
+                dimension: sizeConfig.iconSize,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: foreground,
+                  semanticsLabel: label,
+                ),
+              )
+            : _content(sizeConfig, foreground),
+      ),
+    );
+  }
+
+$pressMethod
+
+  (Color background, Color foreground) _fillOf(ThemeData theme) {
+    final colorScheme = theme.colorScheme;
+    return switch (_effectiveType) {
+      AppButtonType.filled when !_isAccented => (
+        colorScheme.surfaceContainerHighest,
+        colorScheme.onSurface,
+      ),
+      AppButtonType.filled => _colorsOf(theme),
+      AppButtonType.outlined ||
+      AppButtonType.ghost => (Colors.transparent, _colorsOf(theme).\$1),
+    };
+  }
+
+  (Color background, Color foreground) _disabledFillOf(ThemeData theme) {
+    final (background, foreground) = _fillOf(theme);
+    return switch (_effectiveType) {
+      AppButtonType.filled when !_isAccented => (
+        background.withValues(alpha: 0.5),
+        foreground.withValues(alpha: AppDesign.disabledOpacity),
+      ),
+      AppButtonType.filled => (
+        background.withValues(alpha: 0.35),
+        foreground.withValues(alpha: 0.9),
+      ),
+      AppButtonType.outlined || AppButtonType.ghost => (
+        Colors.transparent,
+        foreground.withValues(alpha: 0.4),
+      ),
+    };
+  }
+
+  BorderSide _borderOf(ThemeData theme) {
+    if (_effectiveType != AppButtonType.outlined) return BorderSide.none;
+    return BorderSide(
+      color: _isAccented ? _colorsOf(theme).\$1 : theme.colorScheme.outline,
+      width: 1.5,
+    );
+  }
+
+  Widget _content(_ButtonSizeConfig sizeConfig, Color foreground) {
+    Widget sideIcon(IconData icon) =>
+        Icon(icon, size: sizeConfig.iconSize, color: foreground);
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (prefixIcon != null) ...[
+          sideIcon(prefixIcon!),
+          const SizedBox(width: AppDesign.space4),
+        ],
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: sizeConfig.textStyle?.copyWith(color: foreground),
+          ),
+        ),
+        if (suffixIcon != null) ...[
+          const SizedBox(width: AppDesign.space4),
+          sideIcon(suffixIcon!),
+        ],
+      ],
     );
   }
 }
@@ -983,9 +981,9 @@ class AppInputStyle {
     AppInputType? type,
   }) {
     final indent = _subtextIndentOf(type ?? config.type);
-    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return Transform.translate(
-      offset: Offset(rtl ? indent : -indent, 0),
+      offset: Offset(isRtl ? indent : -indent, 0),
       child: Text(errorText, style: errorStyle(context)),
     );
   }
@@ -1056,123 +1054,64 @@ class AppInputStyle {
     bool alignLabelWithHint = false,
   }) {
     final theme = context.theme;
-    final resolvedType = type ?? config.type;
-    final resolvedShape = shape ?? config.shape;
-    final resolvedSize = size ?? config.size;
-    final mode = labelMode ?? config.labelMode;
-
-    final accent = accentOrNull(context, variant);
     final decorationTheme = theme.inputDecorationTheme;
+    final resolvedType = type ?? config.type;
+    final sizeConfig = configOf(size ?? config.size);
+    final accent = accentOrNull(context, variant);
+    final isFilled = _isFilled(resolvedType);
+
+    final isLabelFloating =
+        (labelMode ?? config.labelMode) == AppInputLabelMode.floating;
+    final isLabelPlaceholder =
+        (labelMode ?? config.labelMode) == AppInputLabelMode.placeholder;
+    final markedLabelText = markedLabel(label, required: required);
+
     final errorColor = theme.colorScheme.error;
-    final filled = _isFilled(resolvedType);
-    final sizeConfig = configOf(resolvedSize);
-
-    Widget? sized(Widget? icon) => icon == null
-        ? null
-        : IconTheme.merge(
-            data: IconThemeData(size: sizeConfig.iconSize),
-            child: icon,
-          );
-
-    final idleColor = filled
-        ? Colors.transparent
-        : accent?.withValues(alpha: config.idleBorderOpacity) ??
-              _themedBorderColor(
-                decorationTheme.enabledBorder ?? decorationTheme.border,
-                theme.colorScheme.outline,
-              );
-    final focusedColor =
-        accent ??
-        _themedBorderColor(
-          decorationTheme.focusedBorder,
-          theme.colorScheme.primary,
-        );
+    final idleColor = _idleBorderColor(theme, accent, isFilled: isFilled);
     final disabledColor = theme.colorScheme.onSurface.withValues(
       alpha: config.disabledOpacity / 2,
     );
+    final hintColor = accent?.withValues(alpha: config.hintOpacity);
 
-    final baseFill = decorationTheme.fillColor ?? theme.colorScheme.surface;
-
-    final marked = markedLabel(label, required: required);
-
-    final labelInside = filled && mode == AppInputLabelMode.floating;
+    InputBorder border(Color color, double width) => _border(
+      resolvedType,
+      shape ?? config.shape,
+      color,
+      width,
+      labelInside: isFilled && isLabelFloating,
+    );
 
     return InputDecoration(
-      labelText: mode == AppInputLabelMode.floating ? marked : null,
+      labelText: isLabelFloating ? markedLabelText : null,
       floatingLabelBehavior: config.floatingLabelBehavior,
       alignLabelWithHint: alignLabelWithHint,
-      hintText: mode == AppInputLabelMode.placeholder ? (hint ?? marked) : hint,
-      prefixIcon: sized(prefixIcon),
-      suffixIcon: sized(suffixIcon),
+      hintText: isLabelPlaceholder ? (hint ?? markedLabelText) : hint,
+      prefixIcon: _sizedIcon(prefixIcon, sizeConfig.iconSize),
+      suffixIcon: _sizedIcon(suffixIcon, sizeConfig.iconSize),
       enabled: enabled,
-      filled: filled,
-      fillColor: !filled
-          ? Colors.transparent
-          : accent == null
-          ? baseFill
-          : Color.alphaBlend(
-              accent.withValues(alpha: config.fillOpacity),
-              baseFill,
-            ),
-      border: _border(
-        resolvedType,
-        resolvedShape,
-        idleColor,
-        config.idleBorderWidth,
-        labelInside: labelInside,
-      ),
-      enabledBorder: _border(
-        resolvedType,
-        resolvedShape,
-        idleColor,
-        config.idleBorderWidth,
-        labelInside: labelInside,
-      ),
-      focusedBorder: _border(
-        resolvedType,
-        resolvedShape,
-        focusedColor,
+      filled: isFilled,
+      fillColor: isFilled ? _fillColor(theme, accent) : Colors.transparent,
+      border: border(idleColor, config.idleBorderWidth),
+      enabledBorder: border(idleColor, config.idleBorderWidth),
+      focusedBorder: border(
+        _focusedBorderColor(theme, accent),
         config.focusedBorderWidth,
-        labelInside: labelInside,
       ),
-      disabledBorder: _border(
-        resolvedType,
-        resolvedShape,
-        disabledColor,
-        config.idleBorderWidth,
-        labelInside: labelInside,
-      ),
-      errorBorder: _border(
-        resolvedType,
-        resolvedShape,
-        errorColor,
-        config.idleBorderWidth,
-        labelInside: labelInside,
-      ),
-      focusedErrorBorder: _border(
-        resolvedType,
-        resolvedShape,
-        errorColor,
-        config.focusedBorderWidth,
-        labelInside: labelInside,
-      ),
+      disabledBorder: border(disabledColor, config.idleBorderWidth),
+      errorBorder: border(errorColor, config.idleBorderWidth),
+      focusedErrorBorder: border(errorColor, config.focusedBorderWidth),
       prefixIconColor: enabled ? accent : disabledColor,
       suffixIconColor: enabled ? accent : disabledColor,
       labelStyle: (decorationTheme.labelStyle ?? theme.textTheme.bodyMedium)
           ?.copyWith(
-            color: enabled
-                ? accent?.withValues(alpha: config.hintOpacity)
-                : disabledColor,
+            color: enabled ? hintColor : disabledColor,
             fontSize: sizeConfig.fontSize,
           ),
       floatingLabelStyle:
           (decorationTheme.floatingLabelStyle ?? theme.textTheme.bodyMedium)
               ?.copyWith(color: enabled ? accent : disabledColor),
       hintStyle: (decorationTheme.hintStyle ?? theme.textTheme.bodyMedium)
-          ?.copyWith(
-            color: accent?.withValues(alpha: config.hintOpacity),
-            fontSize: sizeConfig.fontSize,
-          ),
+          ?.copyWith(color: hintColor, fontSize: sizeConfig.fontSize),
       counterText: (showCounter ?? config.showCounter) ? null : '',
       contentPadding: EdgeInsets.symmetric(
         vertical: sizeConfig.verticalPadding,
@@ -1180,6 +1119,46 @@ class AppInputStyle {
             ? 0
             : AppDesign.space12,
       ),
+    );
+  }
+
+  static Widget? _sizedIcon(Widget? icon, double iconSize) => icon == null
+      ? null
+      : IconTheme.merge(
+          data: IconThemeData(size: iconSize),
+          child: icon,
+        );
+
+  static Color _idleBorderColor(
+    ThemeData theme,
+    Color? accent, {
+    required bool isFilled,
+  }) {
+    if (isFilled) return Colors.transparent;
+    if (accent != null) {
+      return accent.withValues(alpha: config.idleBorderOpacity);
+    }
+    final decorationTheme = theme.inputDecorationTheme;
+    return _themedBorderColor(
+      decorationTheme.enabledBorder ?? decorationTheme.border,
+      theme.colorScheme.outline,
+    );
+  }
+
+  static Color _focusedBorderColor(ThemeData theme, Color? accent) =>
+      accent ??
+      _themedBorderColor(
+        theme.inputDecorationTheme.focusedBorder,
+        theme.colorScheme.primary,
+      );
+
+  static Color _fillColor(ThemeData theme, Color? accent) {
+    final baseFill =
+        theme.inputDecorationTheme.fillColor ?? theme.colorScheme.surface;
+    if (accent == null) return baseFill;
+    return Color.alphaBlend(
+      accent.withValues(alpha: config.fillOpacity),
+      baseFill,
     );
   }
 }
@@ -2854,11 +2833,11 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
     final filter = widget.filter;
     if (filter != null) return filter(widget.items, _query);
 
-    final needle = _query.trim().toLowerCase();
-    if (needle.isEmpty) return widget.items;
+    final searchText = _query.trim().toLowerCase();
+    if (searchText.isEmpty) return widget.items;
     return [
       for (final item in widget.items)
-        if (widget.labelOf(item).toLowerCase().contains(needle)) item,
+        if (widget.labelOf(item).toLowerCase().contains(searchText)) item,
     ];
   }
 
@@ -2878,7 +2857,6 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
     final theme = context.theme;
     final mediaQuery = MediaQuery.of(context);
     final accent = AppInputStyle.accentOf(context, widget.variant);
-    final rows = _filtered;
 
     return Padding(
       padding: EdgeInsets.only(bottom: mediaQuery.viewInsets.bottom),
@@ -2897,90 +2875,9 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Padding(
-                  padding: AppDesign.padding16,
-                  child: Column(
-                    children: [
-                      Text(
-                        widget.title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: AppDesign.space12),
-                      AppSearchField(
-                        hint: widget.searchHint,
-                        autofocus: true,
-                        variant: widget.variant,
-                        onChanged: _onQueryChanged,
-                      ),
-                    ],
-                  ),
-                ),
+                _header(theme),
                 Divider(height: 1, color: theme.colorScheme.outlineVariant),
-                Flexible(
-                  child: rows.isEmpty
-                      ? Padding(
-                          padding: AppDesign.padding24,
-                          child: Text(
-                            widget.emptyLabel,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        )
-                      : ListView.builder(
-                          controller: _scrollController,
-                          itemExtent: _rowHeight,
-                          padding: EdgeInsets.zero,
-                          itemCount: rows.length,
-                          itemBuilder: (context, index) {
-                            final item = rows[index];
-                            final id = widget.idOf(item);
-                            final selected = widget.multiSelect
-                                ? _picked.contains(id)
-                                : id == widget.selectedId;
-                            final trailing = widget.trailingLabelOf?.call(item);
-                            final enabled =
-                                !widget.multiSelect || selected || !_atLimit;
-
-                            return ListTile(
-                              enabled: enabled,
-                              selected: selected,
-                              selectedColor: accent,
-                              leading: widget.leadingOf?.call(item),
-                              title: Text(
-                                widget.labelOf(item),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: selected
-                                    ? const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                      )
-                                    : null,
-                              ),
-                              trailing: _rowTrailing(
-                                theme: theme,
-                                accent: accent,
-                                trailingLabel: trailing,
-                                selected: selected,
-                                enabled: enabled,
-                                id: id,
-                              ),
-                              onTap: enabled
-                                  ? () {
-                                      if (widget.multiSelect) {
-                                        _toggle(id);
-                                        return;
-                                      }
-                                      HapticFeedback.selectionClick();
-                                      Navigator.pop(context, item);
-                                    }
-                                  : null,
-                            );
-                          },
-                        ),
-                ),
+                Flexible(child: _results(theme, accent)),
                 if (widget.multiSelect) _confirmBar(theme, accent),
               ],
             ),
@@ -2988,6 +2885,88 @@ class _SearchPickerSheetState<T> extends State<SearchPickerSheet<T>> {
         ),
       ),
     );
+  }
+
+  Widget _header(ThemeData theme) => Padding(
+    padding: AppDesign.padding16,
+    child: Column(
+      children: [
+        Text(
+          widget.title,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: AppDesign.space12),
+        AppSearchField(
+          hint: widget.searchHint,
+          autofocus: true,
+          variant: widget.variant,
+          onChanged: _onQueryChanged,
+        ),
+      ],
+    ),
+  );
+
+  Widget _results(ThemeData theme, Color accent) {
+    final matches = _filtered;
+    if (matches.isEmpty) return _emptyMessage(theme);
+    return ListView.builder(
+      controller: _scrollController,
+      itemExtent: _rowHeight,
+      padding: EdgeInsets.zero,
+      itemCount: matches.length,
+      itemBuilder: (context, index) => _row(matches[index], theme, accent),
+    );
+  }
+
+  Widget _emptyMessage(ThemeData theme) => Padding(
+    padding: AppDesign.padding24,
+    child: Text(
+      widget.emptyLabel,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+
+  Widget _row(T item, ThemeData theme, Color accent) {
+    final id = widget.idOf(item);
+    final isSelected = widget.multiSelect
+        ? _picked.contains(id)
+        : id == widget.selectedId;
+    final canTap = !widget.multiSelect || isSelected || !_atLimit;
+
+    return ListTile(
+      enabled: canTap,
+      selected: isSelected,
+      selectedColor: accent,
+      leading: widget.leadingOf?.call(item),
+      title: Text(
+        widget.labelOf(item),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: isSelected ? const TextStyle(fontWeight: FontWeight.bold) : null,
+      ),
+      trailing: _rowTrailing(
+        theme: theme,
+        accent: accent,
+        trailingLabel: widget.trailingLabelOf?.call(item),
+        selected: isSelected,
+        enabled: canTap,
+        id: id,
+      ),
+      onTap: canTap ? () => _pick(item) : null,
+    );
+  }
+
+  void _pick(T item) {
+    if (widget.multiSelect) {
+      _toggle(widget.idOf(item));
+      return;
+    }
+    HapticFeedback.selectionClick();
+    Navigator.pop(context, item);
   }
 
   Widget? _rowTrailing({
@@ -3493,9 +3472,9 @@ class AppCheckbox extends StatelessWidget {
           value: value,
           tristate: tristate,
           onChanged: _live
-              ? (v) {
+              ? (isChecked) {
                   HapticFeedback.selectionClick();
-                  onChanged?.call(v);
+                  onChanged?.call(isChecked);
                 }
               : null,
           activeColor: accent,
@@ -3602,10 +3581,10 @@ class AppCheckboxLabel extends StatelessWidget {
       enabled: live,
       autovalidateMode: autovalidateMode,
       builder: (state) {
-        void toggle(bool next) {
+        void toggle(bool isChecked) {
           HapticFeedback.selectionClick();
-          state.didChange(next);
-          onChanged?.call(next);
+          state.didChange(isChecked);
+          onChanged?.call(isChecked);
         }
 
         return ReadOnlyGate(
@@ -3621,7 +3600,9 @@ class AppCheckboxLabel extends StatelessWidget {
                   children: [
                     AppCheckbox(
                       value: value,
-                      onChanged: live ? (v) => toggle(v ?? false) : null,
+                      onChanged: live
+                          ? (isChecked) => toggle(isChecked ?? false)
+                          : null,
                       variant: variant,
                       size: size,
                       shape: shape,
@@ -3702,9 +3683,9 @@ class AppSwitch extends StatelessWidget {
         activeTrackColor: accent,
         activeThumbColor: AppInputStyle.onAccentOrNull(context, variant),
         onChanged: _live
-            ? (v) {
+            ? (isOn) {
                 HapticFeedback.selectionClick();
-                onChanged?.call(v);
+                onChanged?.call(isOn);
               }
             : null,
       ),
@@ -3921,9 +3902,9 @@ class AppChoiceChip extends StatelessWidget {
         ),
         // Null is what disables a ChoiceChip; there is no `enabled` flag.
         onSelected: _live
-            ? (v) {
+            ? (isSelected) {
                 HapticFeedback.selectionClick();
-                onSelected?.call(v);
+                onSelected?.call(isSelected);
               }
             : null,
       ),
@@ -4183,11 +4164,11 @@ class AppSlider extends StatelessWidget {
                 ? (_) => HapticFeedback.selectionClick()
                 : null,
             onChanged: _live
-                ? (v) {
-                    if (divisions != null && v != value) {
+                ? (newValue) {
+                    if (divisions != null && newValue != value) {
                       HapticFeedback.selectionClick();
                     }
-                    onChanged?.call(v);
+                    onChanged?.call(newValue);
                   }
                 : null,
           ),
@@ -4251,27 +4232,11 @@ class AppListTile extends StatelessWidget {
     final theme = context.theme;
     // Not a ListTile, so it reads `listTileTheme` itself.
     final tileTheme = theme.listTileTheme;
-    final titleColor =
-        AppAccent.orNull(context, danger ? AppVariant.danger : variant) ??
-        theme.colorScheme.onSurface;
-
-    Widget? resolvedTrailing = trailing;
-    if (resolvedTrailing == null && showChevron) {
-      resolvedTrailing = Icon(
-        Icons.chevron_right,
-        color: tileTheme.iconColor ?? theme.colorScheme.onSurfaceVariant,
-        size: AppDesign.iconMedium,
-      );
-    }
+    final trailingWidget = trailing ?? (showChevron ? _chevron(theme) : null);
 
     final row = InkWell(
       borderRadius: shape.radius(),
-      onTap: onTap == null
-          ? null
-          : () {
-              HapticFeedback.selectionClick();
-              onTap!();
-            },
+      onTap: onTap == null ? null : _tap,
       child: Padding(
         padding:
             tileTheme.contentPadding ??
@@ -4285,35 +4250,10 @@ class AppListTile extends StatelessWidget {
               leading!,
               const SizedBox(width: AppDesign.space12),
             ],
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    softWrap: true,
-                    maxLines: 2,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: titleColor,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (resolvedTrailing != null) ...[
+            Expanded(child: _texts(context)),
+            if (trailingWidget != null) ...[
               const SizedBox(width: AppDesign.space12),
-              resolvedTrailing,
+              trailingWidget,
             ],
           ],
         ),
@@ -4322,6 +4262,50 @@ class AppListTile extends StatelessWidget {
 
     return MergeSemantics(
       child: onTap == null ? row : Semantics(button: true, child: row),
+    );
+  }
+
+  void _tap() {
+    HapticFeedback.selectionClick();
+    onTap!();
+  }
+
+  Widget _chevron(ThemeData theme) => Icon(
+    Icons.chevron_right,
+    color: theme.listTileTheme.iconColor ?? theme.colorScheme.onSurfaceVariant,
+    size: AppDesign.iconMedium,
+  );
+
+  Widget _texts(BuildContext context) {
+    final theme = context.theme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          softWrap: true,
+          maxLines: 2,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color:
+                AppAccent.orNull(
+                  context,
+                  danger ? AppVariant.danger : variant,
+                ) ??
+                theme.colorScheme.onSurface,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle!,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -4979,7 +4963,6 @@ class _ToastOverlayState extends State<_ToastOverlay>
     final bottomInset = media.viewInsets.bottom > 0
         ? media.viewInsets.bottom
         : media.viewPadding.bottom;
-    final spec = widget.spec.value;
 
     return Positioned(
       left: 0,
@@ -4995,95 +4978,74 @@ class _ToastOverlayState extends State<_ToastOverlay>
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: AppToast._maxWidth),
-            child: FadeTransition(
-              opacity: _curve,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, AppToast._rise),
-                  end: Offset.zero,
-                ).animate(_curve),
-                child: ScaleTransition(
-                  scale: Tween<double>(
-                    begin: AppToast._enterScale,
-                    end: 1,
-                  ).animate(_curve),
-                  alignment: Alignment.bottomCenter,
-                  child: Dismissible(
-                    // A new key per content, or Dismissible keeps an abandoned swipe offset.
-                    key: ObjectKey(spec),
-                    direction: DismissDirection.horizontal,
-                    resizeDuration: null,
-                    onDismissed: (_) => _handleSwipe(),
-                    child: Semantics(
-                      container: true,
-                      liveRegion: true,
-                      child: Material(
-                        // The overlay is outside the app's Material, which the action button inks into.
-                        type: MaterialType.transparency,
-                        child: _ToastCard(
-                          message: spec.message,
-                          title: spec.title,
-                          type: spec.type,
-                          actionLabel: spec.actionLabel,
-                          onAction: spec.onAction,
-                          showClose: spec.showClose,
-                          shape: spec.shape,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            child: _animatedIn(_swipeableCard(widget.spec.value)),
           ),
         ),
       ),
     );
   }
+
+  Widget _animatedIn(Widget card) => FadeTransition(
+    opacity: _curve,
+    child: SlideTransition(
+      position: Tween<Offset>(
+        begin: const Offset(0, AppToast._rise),
+        end: Offset.zero,
+      ).animate(_curve),
+      child: ScaleTransition(
+        scale: Tween<double>(
+          begin: AppToast._enterScale,
+          end: 1,
+        ).animate(_curve),
+        alignment: Alignment.bottomCenter,
+        child: card,
+      ),
+    ),
+  );
+
+  Widget _swipeableCard(_ToastSpec spec) => Dismissible(
+    // A new key per content, or Dismissible keeps an abandoned swipe offset.
+    key: ObjectKey(spec),
+    direction: DismissDirection.horizontal,
+    resizeDuration: null,
+    onDismissed: (_) => _handleSwipe(),
+    child: Semantics(
+      container: true,
+      liveRegion: true,
+      child: Material(
+        // The overlay is outside the app's Material, which the action button inks into.
+        type: MaterialType.transparency,
+        child: _ToastCard(spec),
+      ),
+    ),
+  );
 }
 
 class _ToastCard extends StatelessWidget {
-  const _ToastCard({
-    required this.message,
-    required this.title,
-    required this.type,
-    required this.actionLabel,
-    required this.onAction,
-    required this.showClose,
-    required this.shape,
-  });
+  const _ToastCard(this.spec);
 
-  final String message;
-  final String? title;
-  final AppToastType type;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-  final bool showClose;
-  final AppShape shape;
+  final _ToastSpec spec;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
     final (accent, icon) = AppToast._resolve(
-      type,
+      spec.type,
       context.statusColors,
       colorScheme.error,
     );
-    final heading = title;
-    final hasAction = actionLabel != null && onAction != null;
 
     return Container(
       padding: const EdgeInsets.all(AppDesign.space12),
       decoration: BoxDecoration(
         color: Color.alphaBlend(
           accent.withValues(alpha: AppToast._surfaceTint),
-          isDark
+          theme.brightness == Brightness.dark
               ? colorScheme.surfaceContainerHighest
               : colorScheme.surfaceContainerLowest,
         ),
-        borderRadius: shape.radius(rounded: AppDesign.borderRadius16),
+        borderRadius: spec.shape.radius(rounded: AppDesign.borderRadius16),
         border: Border.all(
           color: accent.withValues(alpha: AppToast._borderOpacity),
         ),
@@ -5092,74 +5054,14 @@ class _ToastCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(AppDesign.space8),
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: AppDesign.tonalOpacity),
-              borderRadius: AppDesign.borderRadius8,
-            ),
-            child: Icon(icon, color: accent, size: AppDesign.iconSmall),
-          ),
+          _statusIcon(icon, accent),
           const SizedBox(width: AppDesign.space12),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                vertical: AppDesign.space4,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (heading != null)
-                    Text(
-                      heading,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: colorScheme.onSurface,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  Text(
-                    message,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: heading == null
-                          ? colorScheme.onSurface
-                          : colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (hasAction) ...[
+          Expanded(child: _texts(theme)),
+          if (spec.actionLabel != null && spec.onAction != null) ...[
             const SizedBox(width: AppDesign.space8),
-            TextButton(
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                AppToast.dismiss();
-                onAction!();
-              },
-              style: TextButton.styleFrom(
-                foregroundColor: accent,
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDesign.space12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppDesign.borderRadius8,
-                ),
-              ),
-              child: Text(
-                actionLabel!,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: accent,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+            _actionButton(theme, accent),
           ],
-          if (showClose)
+          if (spec.showClose)
             IconButton(
               onPressed: AppToast.dismiss,
               icon: const Icon(Icons.close, size: AppDesign.iconSmall),
@@ -5170,6 +5072,69 @@ class _ToastCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Widget _statusIcon(IconData icon, Color accent) => Container(
+    padding: const EdgeInsets.all(AppDesign.space8),
+    decoration: BoxDecoration(
+      color: accent.withValues(alpha: AppDesign.tonalOpacity),
+      borderRadius: AppDesign.borderRadius8,
+    ),
+    child: Icon(icon, color: accent, size: AppDesign.iconSmall),
+  );
+
+  Widget _texts(ThemeData theme) {
+    final title = spec.title;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppDesign.space4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (title != null)
+            Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.onSurface,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          Text(
+            spec.message,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: title == null
+                  ? theme.colorScheme.onSurface
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _actionButton(ThemeData theme, Color accent) => TextButton(
+    onPressed: _runAction,
+    style: TextButton.styleFrom(
+      foregroundColor: accent,
+      visualDensity: VisualDensity.compact,
+      padding: const EdgeInsets.symmetric(horizontal: AppDesign.space12),
+      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius8),
+    ),
+    child: Text(
+      spec.actionLabel!,
+      style: theme.textTheme.labelLarge?.copyWith(
+        color: accent,
+        fontWeight: FontWeight.bold,
+      ),
+    ),
+  );
+
+  void _runAction() {
+    HapticFeedback.selectionClick();
+    AppToast.dismiss();
+    spec.onAction!();
   }
 }
 ''');
@@ -5543,7 +5508,7 @@ class _OtpFieldState extends FormFieldState<String> {
 
   _OtpField get _field => widget as _OtpField;
 
-  String get _code => _cells.map((c) => c.text).join();
+  String get _code => _cells.map((cell) => cell.text).join();
 
   @override
   void initState() {
@@ -5559,12 +5524,12 @@ class _OtpFieldState extends FormFieldState<String> {
   @override
   void didUpdateWidget(covariant FormField<String> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final old = oldWidget as _OtpField;
-    if (_field.controller != old.controller) {
-      old.controller?.removeListener(_onControllerChanged);
+    final oldField = oldWidget as _OtpField;
+    if (_field.controller != oldField.controller) {
+      oldField.controller?.removeListener(_onControllerChanged);
       _field.controller?.addListener(_onControllerChanged);
     }
-    if (_field.length != old.length) {
+    if (_field.length != oldField.length) {
       final code = _code;
       _disposeCells();
       _createCells();
@@ -5695,7 +5660,7 @@ class _OtpFieldState extends FormFieldState<String> {
     }
 
     if (moveFocus) {
-      final firstEmpty = _cells.indexWhere((c) => c.text.isEmpty);
+      final firstEmpty = _cells.indexWhere((cell) => cell.text.isEmpty);
       if (firstEmpty == -1) {
         FocusManager.instance.primaryFocus?.unfocus();
       } else {
@@ -5717,7 +5682,7 @@ class _OtpFieldState extends FormFieldState<String> {
   void _onControllerChanged() {
     final code = _field.controller!.code;
     if (code == _code) return;
-    final hadFocus = _nodes.any((n) => n.hasFocus);
+    final hadFocus = _nodes.any((node) => node.hasFocus);
     _applyCode(code, moveFocus: hadFocus);
   }
 
@@ -6331,13 +6296,51 @@ class AppIconButton extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final sizeConfig = _sizeConfig();
-    final (accent, onAccent) = _colorsOf(theme);
-    final enabled = onPressed != null && !isLoading;
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: _isEnabled,
+    label: semanticLabel ?? tooltip,
+    child: _withTapTarget(_withTooltip(_button(context.theme))),
+  );
 
-    final (backgroundColor, foregroundColor) = switch (type) {
+  bool get _isEnabled => onPressed != null && !isLoading;
+
+  void _press() {
+    HapticFeedback.selectionClick();
+    onPressed!();
+  }
+
+  Widget _button(ThemeData theme) {
+    final sizeConfig = _sizeConfig();
+    final (background, foreground) = _fillOf(theme);
+
+    return Material(
+      color: background,
+      clipBehavior: Clip.antiAlias,
+      shape: _outlineOf(foreground),
+      child: InkWell(
+        onTap: _isEnabled ? _press : null,
+        child: SizedBox.square(
+          dimension: sizeConfig.container,
+          child: isLoading
+              ? Center(
+                  child: SizedBox.square(
+                    dimension: sizeConfig.icon,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: foreground,
+                    ),
+                  ),
+                )
+              : Icon(icon, size: sizeConfig.icon, color: foreground),
+        ),
+      ),
+    );
+  }
+
+  (Color background, Color foreground) _fillOf(ThemeData theme) {
+    final (accent, onAccent) = _colorsOf(theme);
+    final (background, foreground) = switch (type) {
       AppIconButtonType.filled => (accent, onAccent),
       AppIconButtonType.tonal => (
         Color.alphaBlend(
@@ -6349,88 +6352,49 @@ class AppIconButton extends StatelessWidget {
       AppIconButtonType.outlined ||
       AppIconButtonType.ghost => (Colors.transparent, accent),
     };
-
-    final resolvedForeground = enabled
-        ? foregroundColor
-        : foregroundColor.withValues(alpha: AppDesign.disabledOpacity);
-    final resolvedBackground = enabled
-        ? backgroundColor
-        // Scaled, not set: setting an alpha on Colors.transparent paints black.
-        : backgroundColor.withValues(
-            alpha: backgroundColor.a * AppDesign.disabledOpacity,
-          );
-
-    final border = type == AppIconButtonType.outlined
-        ? BorderSide(color: resolvedForeground, width: _outlinedBorderWidth)
-        : BorderSide.none;
-
-    final label = semanticLabel ?? tooltip;
-
-    final VoidCallback? handleTap = enabled
-        ? () {
-            HapticFeedback.selectionClick();
-            onPressed!();
-          }
-        : null;
-
-    final painted = Material(
-      color: resolvedBackground,
-      clipBehavior: Clip.antiAlias,
-      shape: switch (_shape) {
-        AppIconButtonShape.circle => CircleBorder(side: border),
-        AppIconButtonShape.square => RoundedRectangleBorder(side: border),
-        AppIconButtonShape.rounded => RoundedRectangleBorder(
-          borderRadius: AppDesign.borderRadius12,
-          side: border,
-        ),
-      },
-      child: InkWell(
-        onTap: handleTap,
-        child: SizedBox.square(
-          dimension: sizeConfig.container,
-          child: isLoading
-              ? Center(
-                  child: SizedBox.square(
-                    dimension: sizeConfig.icon,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: resolvedForeground,
-                    ),
-                  ),
-                )
-              : Icon(icon, size: sizeConfig.icon, color: resolvedForeground),
-        ),
-      ),
+    if (_isEnabled) return (background, foreground);
+    return (
+      // Scaled, not set: setting an alpha on Colors.transparent paints black.
+      background.withValues(alpha: background.a * AppDesign.disabledOpacity),
+      foreground.withValues(alpha: AppDesign.disabledOpacity),
     );
+  }
 
-    // Tooltip adds semantics of its own; excluded so the name is not read twice.
-    final tooltipped = tooltip == null
-        ? painted
-        : Tooltip(
-            message: tooltip!,
-            excludeFromSemantics: true,
-            child: painted,
-          );
+  ShapeBorder _outlineOf(Color foreground) {
+    final side = type == AppIconButtonType.outlined
+        ? BorderSide(color: foreground, width: _outlinedBorderWidth)
+        : BorderSide.none;
+    return switch (_shape) {
+      AppIconButtonShape.circle => CircleBorder(side: side),
+      AppIconButtonShape.square => RoundedRectangleBorder(side: side),
+      AppIconButtonShape.rounded => RoundedRectangleBorder(
+        borderRadius: AppDesign.borderRadius12,
+        side: side,
+      ),
+    };
+  }
 
+  Widget _withTooltip(Widget button) => tooltip == null
+      ? button
+      : Tooltip(
+          message: tooltip!,
+          // The name is already read from Semantics.
+          excludeFromSemantics: true,
+          child: button,
+        );
+
+  /// Grows a small button's touch area without growing the button.
+  Widget _withTapTarget(Widget button) {
     final target = tapTargetOf(size);
-
-    final sized = target == sizeConfig.container
-        ? tooltipped
-        : SizedBox.square(
-            dimension: target,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              excludeFromSemantics: true,
-              onTap: handleTap,
-              child: Center(child: tooltipped),
-            ),
-          );
-
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: label,
-      child: sized,
+    if (target == _sizeConfig().container) return button;
+    return SizedBox.square(
+      dimension: target,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: _isEnabled ? _press : null,
+        child: Center(child: button),
+      ),
     );
   }
 }
@@ -6786,11 +6750,7 @@ class AppBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.theme;
     final color = _colorOf(theme);
-    final isFilled = type == AppTagType.filled;
-    final onFill = color.computeLuminance() > 0.179
-        ? Colors.black
-        : Colors.white;
-    final foreground = isFilled ? onFill : color;
+    final foreground = type == AppTagType.filled ? _onFill(color) : color;
 
     return Container(
       padding: AppDesign.padding12,
@@ -6816,46 +6776,7 @@ class AppBanner extends StatelessWidget {
             size: AppDesign.iconMedium,
           ),
           const SizedBox(width: AppDesign.space12),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (title != null) ...[
-                  Text(
-                    title!,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: foreground,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                ],
-                Text(
-                  message,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: isFilled ? onFill : theme.colorScheme.onSurface,
-                  ),
-                ),
-                if (actionLabel != null && onAction != null) ...[
-                  const SizedBox(height: AppDesign.space4),
-                  TextButton(
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      onAction!();
-                    },
-                    style: TextButton.styleFrom(
-                      foregroundColor: foreground,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppDesign.space8,
-                      ),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    child: Text(actionLabel!),
-                  ),
-                ],
-              ],
-            ),
-          ),
+          Expanded(child: _texts(theme, foreground)),
           if (onDismiss != null) ...[
             const SizedBox(width: AppDesign.space4),
             AppIconButton(
@@ -6872,6 +6793,48 @@ class AppBanner extends StatelessWidget {
       ),
     );
   }
+
+  static Color _onFill(Color fill) =>
+      fill.computeLuminance() > 0.179 ? Colors.black : Colors.white;
+
+  Widget _texts(ThemeData theme, Color foreground) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (title != null) ...[
+        Text(
+          title!,
+          style: theme.textTheme.titleSmall?.copyWith(color: foreground),
+        ),
+        const SizedBox(height: 2),
+      ],
+      Text(
+        message,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: type == AppTagType.filled
+              ? foreground
+              : theme.colorScheme.onSurface,
+        ),
+      ),
+      if (actionLabel != null && onAction != null) ...[
+        const SizedBox(height: AppDesign.space4),
+        _actionButton(foreground),
+      ],
+    ],
+  );
+
+  Widget _actionButton(Color foreground) => TextButton(
+    onPressed: () {
+      HapticFeedback.selectionClick();
+      onAction!();
+    },
+    style: TextButton.styleFrom(
+      foregroundColor: foreground,
+      padding: const EdgeInsets.symmetric(horizontal: AppDesign.space8),
+      visualDensity: VisualDensity.compact,
+    ),
+    child: Text(actionLabel!),
+  );
 }
 ''';
 
@@ -7905,8 +7868,10 @@ class _NumberedStep extends StatelessWidget {
     _ => const AsyncValue<List<String>>.data(['One', 'Two', 'Three']),
   };''';
 
-    final asyncViewSection = isBloc
-        ? r"""              _Section(
+    final asyncSection = isBloc
+        ? r"""
+
+  Widget _asyncSection() => _Section(
                 title: 'AppStatusView',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -7914,9 +7879,9 @@ class _NumberedStep extends StatelessWidget {
                     AppSegmented<int>(
                       segments: const [0, 1, 2, 3],
                       selected: _asyncState,
-                      labelOf: (i) =>
-                          const ['data', 'loading', 'error', 'empty'][i],
-                      onChanged: (i) => setState(() => _asyncState = i),
+                      labelOf: (index) =>
+                          const ['data', 'loading', 'error', 'empty'][index],
+                      onChanged: (index) => setState(() => _asyncState = index),
                     ),
                     const SizedBox(height: AppDesign.space12),
                     SizedBox(
@@ -7947,10 +7912,11 @@ class _NumberedStep extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-
+  );
 """
-        : r"""              _Section(
+        : r"""
+
+  Widget _asyncSection() => _Section(
                 title: 'AppAsyncView',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -7958,9 +7924,9 @@ class _NumberedStep extends StatelessWidget {
                     AppSegmented<int>(
                       segments: const [0, 1, 2, 3],
                       selected: _asyncState,
-                      labelOf: (i) =>
-                          const ['data', 'loading', 'error', 'empty'][i],
-                      onChanged: (i) => setState(() => _asyncState = i),
+                      labelOf: (index) =>
+                          const ['data', 'loading', 'error', 'empty'][index],
+                      onChanged: (index) => setState(() => _asyncState = index),
                     ),
                     const SizedBox(height: AppDesign.space12),
                     SizedBox(
@@ -7990,8 +7956,7 @@ class _NumberedStep extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-
+  );
 """;
 
     return DartSource.format('''
@@ -8201,60 +8166,143 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
           body: ListView(
             padding: AppDesign.paddingPage,
             children: [
-              _Section(
+              _colorSchemeSection(context),
+              _typographySection(context),
+              _spacingSection(),
+              _radiusSection(),
+              _buttonSection(),
+              _inputLabelsSection(),
+              _inputFormatsSection(),
+              _inputTypesSection(),
+              _inputVariantsSection(),
+              _inputSizesSection(),
+              _inputAlignmentSection(),
+              _dropdownSection(),
+              _checkboxSection(),
+              _leadingIconSection(),
+              _confirmDialogSection(context),
+              _actionSheetSection(context),
+              _loadingDataSection(),
+              _errorViewSection(),
+              _materialCardsSection(context),
+              _materialChipsSection(),
+              _dialogsSection(context),
+              _bottomSheetSection(context),
+              _buttonStatesSection(),
+              _switchSection(),
+              _segmentedSection(),
+              _choiceChipSection(),
+              _radioGroupSection(),
+              _sliderSection(),
+              _listTileSection(),
+              _pagedListSection(context),
+              _cardSection(),
+              _singleScrollViewSection(),
+              _tagsAndBadgesSection(),
+              _otpInputSection(),
+              _signaturePadSection(),
+              _toastSection(context),
+              _skeletonListSection(),
+              _screenLockSection(context),
+              _bottomNavSection(context),
+              _bottomSheetScaffoldSection(context),
+              _iconButtonSection(),
+              _textButtonSection(),
+              _headingSizesSection(),
+              _headingVariantsSection(),
+              _richTextSection(context),
+              _searchFieldSection(context),
+              _stepperSection(),
+              _checkboxShapesSection(),
+              _dateAndTimeSection(),
+              _sectionHeaderSection(),
+              _cardTileSection(),
+              _expansionTileSection(),
+              _bannerSection(),
+              _progressBarSection(),
+              _stepIndicatorSection(),
+              _avatarAndImageSection(),
+              _emptyViewSection(),
+              _loadingActionOverlaySection(context),
+              _shapesSection(),
+              _asyncSection(),
+              _phoneInputSection(),
+              _multiSelectInputSection(),
+              _dateRangeInputSection(),
+              _calendarSection(context),
+              _countryPickerSection(),
+              _tableSection(),
+              _dragSection(),
+              _audioPlayerSection(),
+              _ratingSection(),
+              _filePickerFieldSection(),
+              _fabSection(),
+              _tabsSection(),
+              _timelineSection(),
+              _carouselSection(context),
+              _sideNavigationSection(),
+              const SizedBox(height: AppDesign.space48),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _colorSchemeSection(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    return _Section(
                 title: 'Color Scheme',
-                child: Builder(builder: (context) {
-                  final cs = context.colorScheme;
-                  return Wrap(
+                child: Wrap(
                     spacing: AppDesign.space8,
                     runSpacing: AppDesign.space8,
                     children: [
-                      _ColorChip(label: '60 · surface', color: cs.surface, onColor: cs.onSurface),
-                      _ColorChip(label: '30 · containerLowest', color: cs.surfaceContainerLowest, onColor: cs.onSurface),
-                      _ColorChip(label: '30 · containerLow', color: cs.surfaceContainerLow, onColor: cs.onSurface),
-                      _ColorChip(label: '30 · containerHighest', color: cs.surfaceContainerHighest, onColor: cs.onSurface),
-                      _ColorChip(label: '30 · onSurfaceVariant', color: cs.surface, onColor: cs.onSurfaceVariant),
-                      _ColorChip(label: '10 · primary', color: cs.primary, onColor: cs.onPrimary),
-                      _ColorChip(label: 'error', color: cs.error, onColor: cs.onError),
-                      _ColorChip(label: 'secondary', color: cs.secondary, onColor: cs.onSecondary),
-                      _ColorChip(label: 'tertiary', color: cs.tertiary, onColor: cs.onTertiary),
+                      _ColorChip(label: '60 · surface', color: colorScheme.surface, onColor: colorScheme.onSurface),
+                      _ColorChip(label: '30 · containerLowest', color: colorScheme.surfaceContainerLowest, onColor: colorScheme.onSurface),
+                      _ColorChip(label: '30 · containerLow', color: colorScheme.surfaceContainerLow, onColor: colorScheme.onSurface),
+                      _ColorChip(label: '30 · containerHighest', color: colorScheme.surfaceContainerHighest, onColor: colorScheme.onSurface),
+                      _ColorChip(label: '30 · onSurfaceVariant', color: colorScheme.surface, onColor: colorScheme.onSurfaceVariant),
+                      _ColorChip(label: '10 · primary', color: colorScheme.primary, onColor: colorScheme.onPrimary),
+                      _ColorChip(label: 'error', color: colorScheme.error, onColor: colorScheme.onError),
+                      _ColorChip(label: 'secondary', color: colorScheme.secondary, onColor: colorScheme.onSecondary),
+                      _ColorChip(label: 'tertiary', color: colorScheme.tertiary, onColor: colorScheme.onTertiary),
                     ],
-                  );
-                }),
-              ),
+                  ),
+              );
+  }
 
-              _Section(
+  Widget _typographySection(BuildContext context) {
+    final textTheme = context.textTheme;
+    return _Section(
                 title: 'Typography',
-                child: Builder(builder: (context) {
-                  final tt = context.textTheme;
-                  return Column(
+                child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('displayLarge', style: tt.displayLarge),
-                      Text('displayMedium', style: tt.displayMedium),
-                      Text('displaySmall', style: tt.displaySmall),
+                      Text('displayLarge', style: textTheme.displayLarge),
+                      Text('displayMedium', style: textTheme.displayMedium),
+                      Text('displaySmall', style: textTheme.displaySmall),
                       const SizedBox(height: AppDesign.space8),
-                      Text('headlineLarge', style: tt.headlineLarge),
-                      Text('headlineMedium', style: tt.headlineMedium),
-                      Text('headlineSmall', style: tt.headlineSmall),
+                      Text('headlineLarge', style: textTheme.headlineLarge),
+                      Text('headlineMedium', style: textTheme.headlineMedium),
+                      Text('headlineSmall', style: textTheme.headlineSmall),
                       const SizedBox(height: AppDesign.space8),
-                      Text('titleLarge', style: tt.titleLarge),
-                      Text('titleMedium', style: tt.titleMedium),
-                      Text('titleSmall', style: tt.titleSmall),
+                      Text('titleLarge', style: textTheme.titleLarge),
+                      Text('titleMedium', style: textTheme.titleMedium),
+                      Text('titleSmall', style: textTheme.titleSmall),
                       const SizedBox(height: AppDesign.space8),
-                      Text('bodyLarge', style: tt.bodyLarge),
-                      Text('bodyMedium', style: tt.bodyMedium),
-                      Text('bodySmall', style: tt.bodySmall),
+                      Text('bodyLarge', style: textTheme.bodyLarge),
+                      Text('bodyMedium', style: textTheme.bodyMedium),
+                      Text('bodySmall', style: textTheme.bodySmall),
                       const SizedBox(height: AppDesign.space8),
-                      Text('labelLarge', style: tt.labelLarge),
-                      Text('labelMedium', style: tt.labelMedium),
-                      Text('labelSmall', style: tt.labelSmall),
+                      Text('labelLarge', style: textTheme.labelLarge),
+                      Text('labelMedium', style: textTheme.labelMedium),
+                      Text('labelSmall', style: textTheme.labelSmall),
                     ],
-                  );
-                }),
-              ),
+                  ),
+              );
+  }
 
-              const _Section(
+  Widget _spacingSection() => const _Section(
                 title: 'Spacing Scale',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -8268,9 +8316,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     _SpacingRow(label: 'space48', value: AppDesign.space48),
                   ],
                 ),
-              ),
+              );
 
-              const _Section(
+  Widget _radiusSection() => const _Section(
                 title: 'Border Radius',
                 child: Wrap(
                   spacing: AppDesign.space12,
@@ -8283,9 +8331,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     _RadiusChip(label: 'radiusFull', radius: AppDesign.radiusFull),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _buttonSection() => _Section(
                 title: 'AppButton',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -8338,9 +8386,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _inputLabelsSection() => _Section(
                 title: 'AppInput — label modes',
                 child: Column(
                   children: [
@@ -8355,9 +8403,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ],
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _inputFormatsSection() => _Section(
                 title: 'AppInput — formats',
                 child: Column(
                   children: [
@@ -8371,9 +8419,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ],
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _inputTypesSection() => _Section(
                 title: 'AppInput — types',
                 child: Column(
                   children: [
@@ -8388,9 +8436,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ],
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _inputVariantsSection() => _Section(
                 title: 'AppInput — variants',
                 child: Column(
                   children: [
@@ -8427,9 +8475,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _inputSizesSection() => _Section(
                 title: 'AppInput — sizes',
                 child: Column(
                   children: [
@@ -8444,9 +8492,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ],
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _inputAlignmentSection() => _Section(
                 title: 'AppInput — text alignment',
                 child: Column(
                   children: [
@@ -8465,9 +8513,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ],
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _dropdownSection() => _Section(
                 title: 'AppDropdownInput',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -8479,7 +8527,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                       labelOf: (item) => 'Option \${item.toUpperCase()}',
                       selectedId: _selectedDropdown,
                       variant: AppVariant.secondary,
-                      onChanged: (v) => setState(() => _selectedDropdown = v),
+                      onChanged: (value) => setState(() => _selectedDropdown = value),
                       onCleared: () => setState(() => _selectedDropdown = null),
                     ),
                     const SizedBox(height: AppDesign.space12),
@@ -8492,14 +8540,14 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                       trailingLabelOf: (item) => '#\$item',
                       selectedId: _selectedRow,
                       variant: AppVariant.secondary,
-                      onChanged: (v) => setState(() => _selectedRow = v),
+                      onChanged: (value) => setState(() => _selectedRow = value),
                       onCleared: () => setState(() => _selectedRow = null),
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _checkboxSection() => _Section(
                 title: 'AppCheckbox / AppCheckboxLabel',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -8512,15 +8560,15 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                             : null,
                         value: _checkboxValues[variant] ?? false,
                         variant: variant,
-                        onChanged: (v) =>
-                            setState(() => _checkboxValues[variant] = v),
+                        onChanged: (value) =>
+                            setState(() => _checkboxValues[variant] = value),
                       ),
                     AppCheckboxLabel(
                       label: 'Accept the terms (required)',
                       value: _accepted,
                       required: true,
                       autovalidateMode: AutovalidateMode.onUserInteraction,
-                      onChanged: (v) => setState(() => _accepted = v),
+                      onChanged: (value) => setState(() => _accepted = value),
                     ),
                     const AppCheckboxLabel(
                       label: 'Disabled row',
@@ -8534,9 +8582,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _leadingIconSection() => _Section(
                 title: 'AppLeadingIcon',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -8586,9 +8634,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _confirmDialogSection(BuildContext context) => _Section(
                 title: 'AppConfirmDialog',
                 child: AppButton(
                   variant: AppVariant.danger,
@@ -8611,9 +8659,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     }
                   },
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _actionSheetSection(BuildContext context) => _Section(
                 title: 'AppActionSheet',
                 child: Wrap(
                   spacing: AppDesign.space8,
@@ -8639,17 +8687,17 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              const _Section(
+  Widget _loadingDataSection() => const _Section(
                 title: 'AppLoadingData',
                 child: SizedBox(
                   height: 80,
                   child: AppLoadingData(),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _errorViewSection() => _Section(
                 title: 'ErrorView',
                 child: SizedBox(
                   height: 320,
@@ -8658,9 +8706,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     onRetry: () {},
                   ),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _materialCardsSection(BuildContext context) => _Section(
                 title: 'Cards',
                 child: Column(
                   children: [
@@ -8691,9 +8739,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _materialChipsSection() => _Section(
                 title: 'Chips',
                 child: Wrap(
                   spacing: AppDesign.space8,
@@ -8705,9 +8753,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     InputChip(label: const Text('Input'), onDeleted: () {}),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _dialogsSection(BuildContext context) => _Section(
                 title: 'Dialogs & Snackbars',
                 child: Wrap(
                   spacing: AppDesign.space8,
@@ -8746,9 +8794,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _bottomSheetSection(BuildContext context) => _Section(
                 title: 'Bottom Sheet',
                 child: OutlinedButton(
                   onPressed: () => showModalBottomSheet<void>(
@@ -8780,9 +8828,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                   ),
                   child: const Text('Show Bottom Sheet'),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _buttonStatesSection() => _Section(
                 title: 'AppButton — loading & disabled',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -8819,9 +8867,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _switchSection() => _Section(
                 title: 'AppSwitch',
                 child: Column(
                   children: [
@@ -8831,7 +8879,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                         const Text('Enable notifications'),
                         AppSwitch(
                           value: _switchValue,
-                          onChanged: (v) => setState(() => _switchValue = v),
+                          onChanged: (value) => setState(() => _switchValue = value),
                         ),
                       ],
                     ),
@@ -8844,19 +8892,19 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _segmentedSection() => _Section(
                 title: 'AppSegmented',
                 child: AppSegmented<int>(
                   segments: const [0, 1, 2],
                   selected: _segment,
-                  labelOf: (i) => const ['Day', 'Week', 'Month'][i],
-                  onChanged: (i) => setState(() => _segment = i),
+                  labelOf: (index) => const ['Day', 'Week', 'Month'][index],
+                  onChanged: (index) => setState(() => _segment = index),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _choiceChipSection() => _Section(
                 title: 'AppChoiceChip',
                 child: Wrap(
                   spacing: AppDesign.space8,
@@ -8866,8 +8914,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                       AppChoiceChip(
                         label: const ['All', 'Food', 'Travel', 'Bills'][i],
                         selected: _choices.contains(i),
-                        onSelected: (sel) => setState(() {
-                          if (sel) {
+                        onSelected: (isSelected) => setState(() {
+                          if (isSelected) {
                             _choices.add(i);
                           } else {
                             _choices.remove(i);
@@ -8876,30 +8924,30 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                       ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _radioGroupSection() => _Section(
                 title: 'AppRadioGroup',
                 child: AppRadioGroup<int>(
                   values: const [0, 1, 2],
                   groupValue: _radioValue,
-                  labelOf: (i) => const ['Card', 'Bank transfer', 'Cash'][i],
-                  subtitleOf: (i) => i == 0 ? 'Visa ending 4242' : null,
-                  onChanged: (i) => setState(() => _radioValue = i),
+                  labelOf: (index) => const ['Card', 'Bank transfer', 'Cash'][index],
+                  subtitleOf: (index) => index == 0 ? 'Visa ending 4242' : null,
+                  onChanged: (index) => setState(() => _radioValue = index),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _sliderSection() => _Section(
                 title: 'AppSlider',
                 child: AppSlider(
                   value: _sliderValue,
                   divisions: 10,
                   label: '\${(_sliderValue * 100).round()}%',
-                  onChanged: (v) => setState(() => _sliderValue = v),
+                  onChanged: (value) => setState(() => _sliderValue = value),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _listTileSection() => _Section(
                 title: 'AppListTile',
                 child: Column(
                   children: [
@@ -8918,7 +8966,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                       title: 'Notifications',
                       trailing: AppSwitch(
                         value: _switchValue,
-                        onChanged: (v) => setState(() => _switchValue = v),
+                        onChanged: (value) => setState(() => _switchValue = value),
                       ),
                     ),
                     AppListTile(
@@ -8932,14 +8980,14 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _pagedListSection(BuildContext context) => _Section(
                 title: 'AppPagedList',
                 child: SizedBox(
                   height: 260,
                   child: AppPagedList<int>(
-                    items: List.generate(_pagedCount, (i) => i + 1),
+                    items: List.generate(_pagedCount, (index) => index + 1),
                     hasMore: _pagedCount < 36,
                     isLoadingMore: _pagedLoading,
                     error: _pagedError,
@@ -8949,15 +8997,15 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                       _pagedError = null;
                       _pagedFailedOnce = false;
                     }),
-                    itemBuilder: (context, n) => AppListTile(
-                      title: 'Row \$n',
-                      subtitle: 'Page \${(n - 1) ~/ 12 + 1}',
+                    itemBuilder: (context, number) => AppListTile(
+                      title: 'Row \$number',
+                      subtitle: 'Page \${(number - 1) ~/ 12 + 1}',
                     ),
                   ),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _cardSection() => _Section(
                 title: 'AppCard',
                 child: Column(
                   children: [
@@ -8975,9 +9023,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ],
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _singleScrollViewSection() => _Section(
                 title: 'AppSingleScrollView',
                 child: SizedBox(
                   height: 160,
@@ -8994,9 +9042,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ),
                 ),
-              ),
+              );
 
-              const _Section(
+  Widget _tagsAndBadgesSection() => const _Section(
                 title: 'AppTag & AppBadge',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -9034,9 +9082,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _otpInputSection() => _Section(
                 title: 'AppOtpInput',
                 child: AppOtpInput(
                   label: 'Verification code',
@@ -9044,9 +9092,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                   autoFocus: false,
                   onCompleted: (code) {},
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _signaturePadSection() => _Section(
                 title: 'AppSignaturePad',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -9058,9 +9106,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _toastSection(BuildContext context) => _Section(
                 title: 'AppToast',
                 child: Wrap(
                   spacing: AppDesign.space8,
@@ -9111,9 +9159,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              const _Section(
+  Widget _skeletonListSection() => const _Section(
                 title: 'AppSkeletonList',
                 child: SizedBox(
                   height: 240,
@@ -9122,9 +9170,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     padding: EdgeInsets.zero,
                   ),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _screenLockSection(BuildContext context) => _Section(
                 title: 'AppScreenLock (PopScope + AbsorbPointer)',
                 child: AppScreenLock(
                   locked: _locked,
@@ -9150,21 +9198,38 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _bottomNavSection(BuildContext context) => _Section(
                 title: 'AppBottomNav',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    ..._dockedBottomNavs(),
+                    ..._floatingBottomNavs(context),
+                    const Text('classic / docked / border:'),
+                    const SizedBox(height: AppDesign.space8),
+                    AppBottomNav(
+                      index: _navIndex,
+                      style: AppBottomNavStyle.classic,
+                      borderColor: context.colorScheme.primary,
+                      onDestinationSelected: (index) =>
+                          setState(() => _navIndex = index),
+                      destinations: _navDestinations,
+                    ),
+                  ],
+                ),
+              );
+
+  List<Widget> _dockedBottomNavs() => [
                     for (final style in AppBottomNavStyle.values) ...[
                       Text('\${style.name}:'),
                       const SizedBox(height: AppDesign.space8),
                       AppBottomNav(
                         index: _navIndex,
                         style: style,
-                        onDestinationSelected: (i) =>
-                            setState(() => _navIndex = i),
+                        onDestinationSelected: (index) =>
+                            setState(() => _navIndex = index),
                         destinations: _navDestinations,
                       ),
                       const SizedBox(height: AppDesign.space16),
@@ -9175,8 +9240,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                       index: _navIndex,
                       style: AppBottomNavStyle.pill,
                       labels: AppBottomNavLabels.below,
-                      onDestinationSelected: (i) =>
-                          setState(() => _navIndex = i),
+                      onDestinationSelected: (index) =>
+                          setState(() => _navIndex = index),
                       destinations: _navDestinations,
                     ),
                     const SizedBox(height: AppDesign.space16),
@@ -9186,8 +9251,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                       index: _navIndex,
                       style: AppBottomNavStyle.dot,
                       labels: AppBottomNavLabels.below,
-                      onDestinationSelected: (i) =>
-                          setState(() => _navIndex = i),
+                      onDestinationSelected: (index) =>
+                          setState(() => _navIndex = index),
                       destinations: _navDestinations,
                     ),
                     const SizedBox(height: AppDesign.space16),
@@ -9198,8 +9263,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                       style: AppBottomNavStyle.pill,
                       labels: AppBottomNavLabels.below,
                       pillShape: AppBottomNavShape.square,
-                      onDestinationSelected: (i) =>
-                          setState(() => _navIndex = i),
+                      onDestinationSelected: (index) =>
+                          setState(() => _navIndex = index),
                       destinations: _navDestinations,
                     ),
                     const SizedBox(height: AppDesign.space16),
@@ -9209,11 +9274,14 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                       index: _navIndex,
                       style: AppBottomNavStyle.classic,
                       labels: AppBottomNavLabels.none,
-                      onDestinationSelected: (i) =>
-                          setState(() => _navIndex = i),
+                      onDestinationSelected: (index) =>
+                          setState(() => _navIndex = index),
                       destinations: _navDestinations,
                     ),
                     const SizedBox(height: AppDesign.space16),
+  ];
+
+  List<Widget> _floatingBottomNavs(BuildContext context) => [
                     for (final shape in AppBottomNavShape.values) ...[
                       Text('pill / floating / \${shape.name}:'),
                       const SizedBox(height: AppDesign.space8),
@@ -9225,8 +9293,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                           style: AppBottomNavStyle.pill,
                           floating: true,
                           floatingShape: shape,
-                          onDestinationSelected: (i) =>
-                              setState(() => _navIndex = i),
+                          onDestinationSelected: (index) =>
+                              setState(() => _navIndex = index),
                           destinations: _navDestinations,
                         ),
                       ),
@@ -9244,8 +9312,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                         floatingWidth: AppBottomNavWidth.hug,
                         borderColor:
                             context.colorScheme.outlineVariant,
-                        onDestinationSelected: (i) =>
-                            setState(() => _navIndex = i),
+                        onDestinationSelected: (index) =>
+                            setState(() => _navIndex = index),
                         destinations: _navDestinations,
                       ),
                     ),
@@ -9260,8 +9328,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                         floating: true,
                         floatingShape: AppBottomNavShape.rounded,
                         floatingWidth: AppBottomNavWidth.hug,
-                        onDestinationSelected: (i) =>
-                            setState(() => _navIndex = i),
+                        onDestinationSelected: (index) =>
+                            setState(() => _navIndex = index),
                         destinations: _navDestinations,
                       ),
                     ),
@@ -9276,8 +9344,8 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                         floating: true,
                         floatingShape: AppBottomNavShape.rounded,
                         floatingMaxWidth: 320,
-                        onDestinationSelected: (i) =>
-                            setState(() => _navIndex = i),
+                        onDestinationSelected: (index) =>
+                            setState(() => _navIndex = index),
                         destinations: _navDestinations,
                       ),
                     ),
@@ -9298,28 +9366,16 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                           borderColor:
                               context.colorScheme.outlineVariant,
                           labelsCollapsed: collapsed,
-                          onDestinationSelected: (i) =>
-                              setState(() => _navIndex = i),
+                          onDestinationSelected: (index) =>
+                              setState(() => _navIndex = index),
                           destinations: _navDestinations,
                         ),
                       ),
                       const SizedBox(height: AppDesign.space16),
                     ],
-                    const Text('classic / docked / border:'),
-                    const SizedBox(height: AppDesign.space8),
-                    AppBottomNav(
-                      index: _navIndex,
-                      style: AppBottomNavStyle.classic,
-                      borderColor: context.colorScheme.primary,
-                      onDestinationSelected: (i) =>
-                          setState(() => _navIndex = i),
-                      destinations: _navDestinations,
-                    ),
-                  ],
-                ),
-              ),
+  ];
 
-              _Section(
+  Widget _bottomSheetScaffoldSection(BuildContext context) => _Section(
                 title: 'AppBottomSheetScaffold',
                 child: OutlinedButton(
                   onPressed: () => showModalBottomSheet<void>(
@@ -9348,9 +9404,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                   ),
                   child: const Text('Show sheet with handle'),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _iconButtonSection() => _Section(
                 title: 'AppIconButton',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -9425,9 +9481,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _textButtonSection() => _Section(
                 title: 'AppTextButton',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -9531,9 +9587,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _headingSizesSection() => _Section(
                 title: 'AppHeading — sizes',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -9546,9 +9602,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                       ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _headingVariantsSection() => _Section(
                 title: 'AppHeading — variants, align & extras',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -9591,9 +9647,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _richTextSection(BuildContext context) => _Section(
                 title: 'AppRichText',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -9672,20 +9728,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     const Text('A sentence from {placeholders}:'),
                     const SizedBox(height: AppDesign.space8),
                     AppRichText(
-                      spans: AppSpan.template(
-                        'Signed in as {email}. {action} at any time.',
-                        {
-                          'email': const AppSpan.bold(
-                            'ana@example.com',
-                            variant: AppSpanVariant.neutral,
-                          ),
-                          'action': AppSpan.link(
-                            'Switch account',
-                            onTap: () =>
-                                AppToast.info(context, 'Switch account'),
-                          ),
-                        },
-                      ),
+                      spans: _signedInSpans(context),
                     ),
                     const SizedBox(height: AppDesign.space16),
                     const Text('Search highlighting:'),
@@ -9706,16 +9749,28 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  List<AppSpan> _signedInSpans(BuildContext context) =>
+      AppSpan.template('Signed in as {email}. {action} at any time.', {
+        'email': const AppSpan.bold(
+          'ana@example.com',
+          variant: AppSpanVariant.neutral,
+        ),
+        'action': AppSpan.link(
+          'Switch account',
+          onTap: () => AppToast.info(context, 'Switch account'),
+        ),
+      });
+
+  Widget _searchFieldSection(BuildContext context) => _Section(
                 title: 'AppSearchField',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     AppSearchField(
                       hint: 'Search transactions',
-                      onChanged: (v) => setState(() => _query = v),
+                      onChanged: (value) => setState(() => _query = value),
                     ),
                     const SizedBox(height: AppDesign.space8),
                     Text(
@@ -9731,9 +9786,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _stepperSection() => _Section(
                 title: 'AppStepper',
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -9743,34 +9798,34 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                       value: _quantity,
                       min: 1,
                       max: 10,
-                      onChanged: (v) => setState(() => _quantity = v),
+                      onChanged: (value) => setState(() => _quantity = value),
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _checkboxShapesSection() => _Section(
                 title: 'AppCheckbox — shapes',
                 child: Row(
                   children: [
                     AppCheckbox(
                       value: _plainCheckbox,
-                      onChanged: (v) =>
-                          setState(() => _plainCheckbox = v ?? false),
+                      onChanged: (value) =>
+                          setState(() => _plainCheckbox = value ?? false),
                     ),
                     const SizedBox(width: AppDesign.space16),
                     AppCheckbox(
                       value: _plainCheckbox,
                       shape: AppShape.pill,
                       variant: AppVariant.tertiary,
-                      onChanged: (v) =>
-                          setState(() => _plainCheckbox = v ?? false),
+                      onChanged: (value) =>
+                          setState(() => _plainCheckbox = value ?? false),
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _dateAndTimeSection() => _Section(
                 title: 'AppDateInput / AppTimeInput',
                 child: Column(
                   children: [
@@ -9789,9 +9844,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _sectionHeaderSection() => _Section(
                 title: 'AppSectionHeader',
                 child: AppSectionHeader(
                   title: 'Recent activity',
@@ -9799,9 +9854,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                   actionLabel: 'See all',
                   onAction: () {},
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _cardTileSection() => _Section(
                 title: 'AppCardTile',
                 child: Column(
                   children: [
@@ -9827,9 +9882,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              const _Section(
+  Widget _expansionTileSection() => const _Section(
                 title: 'AppExpansionTile',
                 child: AppCard(
                   padding: EdgeInsets.zero,
@@ -9855,9 +9910,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ],
                   ),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _bannerSection() => _Section(
                 title: 'AppBanner',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -9900,9 +9955,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _progressBarSection() => _Section(
                 title: 'AppProgressBar',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -9916,7 +9971,7 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     AppSlider(
                       value: _progress,
                       label: 'Drag to change progress',
-                      onChanged: (v) => setState(() => _progress = v),
+                      onChanged: (value) => setState(() => _progress = value),
                     ),
                     const SizedBox(height: AppDesign.space8),
                     for (final size in AppSize.values) ...[
@@ -9929,9 +9984,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _stepIndicatorSection() => _Section(
                 title: 'AppStepIndicator',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -9975,9 +10030,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              const _Section(
+  Widget _avatarAndImageSection() => const _Section(
                 title: 'AppAvatar & AppImage',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -10022,9 +10077,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _emptyViewSection() => _Section(
                 title: 'EmptyView',
                 child: SizedBox(
                   height: 320,
@@ -10035,9 +10090,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     onAction: () {},
                   ),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _loadingActionOverlaySection(BuildContext context) => _Section(
                 title: 'AppLoadingActionOverlay',
                 child: AppLoadingActionOverlay(
                   isLoading: _overlayLoading,
@@ -10061,9 +10116,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ),
                   ),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _shapesSection() => _Section(
                 title: 'AppShape — one word across the kit',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -10104,8 +10159,9 @@ $toggleAction              ${withDark ? 'const ' : ''}SizedBox(width: AppDesign.
                     ],
                   ],
                 ),
-              ),
-$asyncViewSection              _Section(
+              );
+
+  Widget _phoneInputSection() => _Section(
                 title: 'AppPhoneInput',
                 child: AppPhoneInput(
                   label: 'Phone',
@@ -10113,9 +10169,9 @@ $asyncViewSection              _Section(
                   initialCountry: 'PT',
                   onChanged: (_) {},
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _multiSelectInputSection() => _Section(
                 title: 'AppMultiSelectInput',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -10143,9 +10199,9 @@ $asyncViewSection              _Section(
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _dateRangeInputSection() => _Section(
                 title: 'AppDateRangeInput',
                 child: AppDateRangeInput(
                   label: 'Period',
@@ -10155,9 +10211,9 @@ $asyncViewSection              _Section(
                   onChanged: (range) => setState(() => _period = range),
                   onCleared: () => setState(() => _period = null),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _calendarSection(BuildContext context) => _Section(
                 title: 'AppCalendar',
                 child: AppCalendar(
                   selected: _calendarDay,
@@ -10176,9 +10232,9 @@ $asyncViewSection              _Section(
                   },
                   onSelected: (day) => setState(() => _calendarDay = day),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _countryPickerSection() => _Section(
                 title: 'AppCountryPicker',
                 child: AppCountryPicker(
                   selectedIso: _countryIso,
@@ -10187,9 +10243,9 @@ $asyncViewSection              _Section(
                       setState(() => _countryIso = country.iso),
                   onCleared: () => setState(() => _countryIso = null),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _tableSection() => _Section(
                 title: 'AppTable',
                 child: AppTable(
                   striped: true,
@@ -10212,9 +10268,9 @@ $asyncViewSection              _Section(
                   ],
                   footer: const AppTableRow(cells: ['Total', '6', '19.00']),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _dragSection() => _Section(
                 title: 'AppDragSection (hold an item to move it)',
                 child: AppDragSection(
                   items: [
@@ -10244,9 +10300,9 @@ $asyncViewSection              _Section(
                         AppDragSection.reorder(_dragCards, from, to),
                   ),
                 ),
-              ),
+              );
 
-              const _Section(
+  Widget _audioPlayerSection() => const _Section(
                 title: 'AppAudioPlayer',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -10273,9 +10329,9 @@ $asyncViewSection              _Section(
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _ratingSection() => _Section(
                 title: 'AppRating',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -10287,7 +10343,7 @@ $asyncViewSection              _Section(
                       allowHalf: true,
                       allowClear: true,
                       showValueLabel: true,
-                      onChanged: (v) => setState(() => _rating = v),
+                      onChanged: (value) => setState(() => _rating = value),
                     ),
                     const SizedBox(height: AppDesign.space12),
                     AppRating(
@@ -10298,9 +10354,9 @@ $asyncViewSection              _Section(
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _filePickerFieldSection() => _Section(
                 title: 'AppFilePickerField',
                 child: AppFilePickerField(
                   label: 'Attachments',
@@ -10311,9 +10367,9 @@ $asyncViewSection              _Section(
                   ],
                   onChanged: (files) => setState(() => _attachments = files),
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _fabSection() => _Section(
                 title: 'AppFab',
                 child: Wrap(
                   spacing: AppDesign.space16,
@@ -10351,9 +10407,9 @@ $asyncViewSection              _Section(
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _tabsSection() => _Section(
                 title: 'AppTabs',
                 child: SizedBox(
                   height: 180,
@@ -10369,9 +10425,9 @@ $asyncViewSection              _Section(
                     ],
                   ),
                 ),
-              ),
+              );
 
-              const _Section(
+  Widget _timelineSection() => const _Section(
                 title: 'AppTimeline',
                 child: AppTimeline(
                   entries: [
@@ -10392,9 +10448,9 @@ $asyncViewSection              _Section(
                     ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _carouselSection(BuildContext context) => _Section(
                 title: 'AppCarousel',
                 child: AppCarousel(
                   aspectRatio: 16 / 9,
@@ -10413,9 +10469,9 @@ $asyncViewSection              _Section(
                       ),
                   ],
                 ),
-              ),
+              );
 
-              _Section(
+  Widget _sideNavigationSection() => _Section(
                 title: 'AppNavRail / AppDrawer',
                 child: SizedBox(
                   height: 300,
@@ -10424,16 +10480,16 @@ $asyncViewSection              _Section(
                       AppNavRail(
                         destinations: _navDestinations,
                         index: _railIndex,
-                        onDestinationSelected: (i) =>
-                            setState(() => _railIndex = i),
+                        onDestinationSelected: (index) =>
+                            setState(() => _railIndex = index),
                       ),
                       const VerticalDivider(width: 1),
                       Expanded(
                         child: AppDrawer(
                           destinations: _navDestinations,
                           selectedIndex: _railIndex,
-                          onDestinationSelected: (i) =>
-                              setState(() => _railIndex = i),
+                          onDestinationSelected: (index) =>
+                              setState(() => _railIndex = index),
                           header: const AppDrawerHeader(
                             title: 'Acme',
                             subtitle: 'Signed in',
@@ -10443,16 +10499,8 @@ $asyncViewSection              _Section(
                     ],
                   ),
                 ),
-              ),
-
-              const SizedBox(height: AppDesign.space48),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+              );
+$asyncSection}
 
 class _Section extends StatelessWidget {
   const _Section({required this.title, required this.child});

@@ -142,7 +142,7 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
         : '';
 
     final crashlyticsUncaught = withCrashlytics
-        ? '\n    FirebaseCrashlytics.instance.recordError(error, st, fatal: true);'
+        ? '\n    FirebaseCrashlytics.instance.recordError(error, stackTrace, fatal: true);'
         : '';
 
     final crashlyticsFlutterError = withCrashlytics
@@ -168,7 +168,7 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
 '''
         : '';
     final sentryUncaught = withSentry
-        ? '\n    Sentry.captureException(error, stackTrace: st);'
+        ? '\n    Sentry.captureException(error, stackTrace: stackTrace);'
         : '';
     final sentryFlutterError = withSentry
         ? '\n    Sentry.captureException(details.exception, stackTrace: details.stack);'
@@ -293,12 +293,23 @@ import 'config/theme/app_theme.dart';
 import 'config/router/app_router.dart';
 
 Future<void> main() async {
-  WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
+  final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 $easyLocalizationInit$firebaseInit$sentryInit
   // Installed first, so nothing on the way to runApp() dies unreported.
-  PlatformDispatcher.instance.onError = (error, st) {
-    appLogger.e('[Uncaught error]', error: error, stackTrace: st);$crashlyticsUncaught$sentryUncaught
+  _installErrorHandlers();
+
+  await setupInjector();
+$notificationInit$reconnectHook$syncStart
+  $runAppCall
+
+  // After runApp, so the splash gives way to a painted first frame.
+  FlutterNativeSplash.remove();
+}
+
+void _installErrorHandlers() {
+  PlatformDispatcher.instance.onError = (error, stackTrace) {
+    appLogger.e('[Uncaught error]', error: error, stackTrace: stackTrace);$crashlyticsUncaught$sentryUncaught
     if (kDebugMode) return false; // false = let Flutter crash normally in dev
     return true; // true = swallow in prod, app stays alive
   };
@@ -314,13 +325,6 @@ $easyLocalizationInit$firebaseInit$sentryInit
     if (kDebugMode) return ErrorWidget(details.exception);
     return const Scaffold(body: ErrorView());
   };
-
-  await setupInjector();
-$notificationInit$reconnectHook$syncStart
-  $runAppCall
-
-  // After runApp, so the splash gives way to a painted first frame.
-  FlutterNativeSplash.remove();
 }
 
 ${notificationsBootstrap}class App extends ConsumerWidget {
@@ -333,7 +337,7 @@ ${notificationsBootstrap}class App extends ConsumerWidget {
 
     // To reset ALL app state on logout, key a ProviderScope by your session:
     // final sessionKey = ref.watch(
-    //   authNotifierProvider.select((s) => s.value?.authenticated ?? ''),
+    //   authNotifierProvider.select((auth) => auth.value?.authenticated ?? ''),
     // );
 
     return MaterialApp.router(
@@ -370,12 +374,23 @@ import 'shared/widgets/error_view.dart';$maintenanceImport$moAdaptImport
 import 'config/theme/app_theme.dart';
 
 Future<void> main() async {
-  WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
+  final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 $easyLocalizationInit$firebaseInit$sentryInit
   // Installed first, so nothing on the way to runApp() dies unreported.
-  PlatformDispatcher.instance.onError = (error, st) {
-    appLogger.e('[Uncaught error]', error: error, stackTrace: st);$crashlyticsUncaught$sentryUncaught
+  _installErrorHandlers();
+
+  await setupInjector();
+$notificationInit$reconnectHook$syncStart
+  $runAppCall
+
+  // After runApp, so the splash gives way to a painted first frame.
+  FlutterNativeSplash.remove();
+}
+
+void _installErrorHandlers() {
+  PlatformDispatcher.instance.onError = (error, stackTrace) {
+    appLogger.e('[Uncaught error]', error: error, stackTrace: stackTrace);$crashlyticsUncaught$sentryUncaught
     if (kDebugMode) return false; // false = let Flutter crash normally in dev
     return true; // true = swallow in prod, app stays alive
   };
@@ -391,13 +406,6 @@ $easyLocalizationInit$firebaseInit$sentryInit
     if (kDebugMode) return ErrorWidget(details.exception);
     return const Scaffold(body: ErrorView());
   };
-
-  await setupInjector();
-$notificationInit$reconnectHook$syncStart
-  $runAppCall
-
-  // After runApp, so the splash gives way to a painted first frame.
-  FlutterNativeSplash.remove();
 }
 
 ${notificationsBootstrap}class App extends ConsumerWidget {
@@ -409,7 +417,7 @@ ${notificationsBootstrap}class App extends ConsumerWidget {
 
     // To reset ALL app state on logout, key a ProviderScope by your session:
     // final sessionKey = ref.watch(
-    //   authNotifierProvider.select((s) => s.value?.authenticated ?? ''),
+    //   authNotifierProvider.select((auth) => auth.value?.authenticated ?? ''),
     // );
 
     return MaterialApp(

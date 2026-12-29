@@ -228,7 +228,7 @@ class CreateScopeCommand extends Command<int> {
     ];
 
     FileUtils.beginSession();
-    await FileUtils.writeFile(
+    await FileUtils.writeDartFile(
       scopeFile,
       templates.scope(name: stem, blocs: blocs, parent: parent),
     );

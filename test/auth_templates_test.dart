@@ -395,7 +395,10 @@ void main() {
         ),
       );
 
-      expect(out, contains("_dio.post<dynamic>('/auth/device-token'"));
+      expect(
+        out,
+        contains("_dio.post<dynamic>(\n          '/auth/device-token',"),
+      );
       expect(out, isNot(contains('ApiConstants.authDeviceToken')));
       // Still used by the other calls.
       expect(out, contains('core/constants/api_constants.dart'));

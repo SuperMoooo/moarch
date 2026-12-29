@@ -155,9 +155,9 @@ class AppBottomNav extends StatelessWidget {
 
   bool get _hug => floating && floatingWidth == AppBottomNavWidth.hug;
 
-  void _select(int i) {
+  void _select(int itemIndex) {
     HapticFeedback.selectionClick();
-    onDestinationSelected(i);
+    onDestinationSelected(itemIndex);
   }
 
   @override
@@ -300,9 +300,9 @@ class AppBottomNav extends StatelessWidget {
     );
   }
 
-  Widget _item(int i) => _AppNavItem(
-    destination: destinations[i],
-    selected: i == index,
+  Widget _item(int itemIndex) => _AppNavItem(
+    destination: destinations[itemIndex],
+    isSelected: itemIndex == index,
     style: style,
     labels: labels,
     pillRadius:
@@ -310,10 +310,10 @@ class AppBottomNav extends StatelessWidget {
         (_opens || style == AppBottomNavStyle.tonal
             ? AppDesign.borderRadiusFull
             : AppDesign.borderRadius16),
-    hug: _hug,
-    collapsed: _collapsed,
+    hugsContent: _hug,
+    isCollapsed: _collapsed,
     variant: variant,
-    onTap: () => _select(i),
+    onTap: () => _select(itemIndex),
   );
 
   static Duration _durationOf(BuildContext context) =>
@@ -322,21 +322,53 @@ class AppBottomNav extends StatelessWidget {
       : AppDesign.duration200;
 
   Widget _floated(BuildContext context, Widget bar) {
-    final inset = MediaQuery.paddingOf(context).bottom;
-    final bottomMargin =
-        inset + (inset > 0 ? AppDesign.space8 : AppDesign.space16);
-    final radius = _radius;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final gapBelow = bottomInset > 0 ? AppDesign.space8 : AppDesign.space16;
+    return Stack(
+      children: [
+        Positioned.fill(child: _fadeBehindCard(context)),
+        Padding(
+          padding: EdgeInsets.only(
+            left: AppDesign.space16,
+            right: AppDesign.space16,
+            top: AppDesign.space8,
+            bottom: bottomInset + gapBelow,
+          ),
+          child: _sizedCard(context, _floatingCard(context, bar)),
+        ),
+      ],
+    );
+  }
+
+  Widget _fadeBehindCard(BuildContext context) {
+    final surface = context.colorScheme.surface;
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              surface.withValues(alpha: 0),
+              surface.withValues(alpha: 0.85),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  double get _cornerClearance => switch (_radius.topLeft.x) {
+    >= AppDesign.radius24 => AppDesign.space8,
+    > 0 => AppDesign.space4,
+    _ => 0,
+  };
+
+  Widget _floatingCard(BuildContext context, Widget bar) {
     final border = borderColor;
-
-    final clearance = switch (radius.topLeft.x) {
-      >= AppDesign.radius24 => AppDesign.space8,
-      > 0 => AppDesign.space4,
-      _ => 0.0,
-    };
-
-    Widget card = DecoratedBox(
+    return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: radius,
+        borderRadius: _radius,
         boxShadow: context.shadows.card,
       ),
       child: Material(
@@ -344,7 +376,7 @@ class AppBottomNav extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         // Material asserts against both a borderRadius and a shape.
         shape: RoundedRectangleBorder(
-          borderRadius: radius,
+          borderRadius: _radius,
           side: border == null ? BorderSide.none : BorderSide(color: border),
         ),
         // NavigationBar wraps itself in a SafeArea, which here would pad the inside of the card.
@@ -352,65 +384,34 @@ class AppBottomNav extends StatelessWidget {
           context: context,
           removeBottom: true,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: clearance),
+            padding: EdgeInsets.symmetric(horizontal: _cornerClearance),
             child: bar,
           ),
         ),
       ),
     );
+  }
 
-    if (_hug) {
-      card = AnimatedSize(
-        duration: _durationOf(context),
-        curve: Curves.easeOut,
-        child: card,
-      );
-    }
-
+  Widget _sizedCard(BuildContext context, Widget card) {
     final maxWidth = floatingMaxWidth;
-    if (maxWidth != null) {
-      card = ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: card,
-      );
-    }
+    if (!_hug && maxWidth == null) return card;
 
-    // Without `heightFactor` an Align in the bottom bar's loose slot takes the whole screen.
-    final placed = _hug || maxWidth != null
-        ? Align(heightFactor: 1, child: card)
+    final resizingCard = _hug
+        ? AnimatedSize(
+            duration: _durationOf(context),
+            curve: Curves.easeOut,
+            child: card,
+          )
         : card;
-
-    final padded = Padding(
-      padding: EdgeInsets.only(
-        left: AppDesign.space16,
-        right: AppDesign.space16,
-        top: AppDesign.space8,
-        bottom: bottomMargin,
-      ),
-      child: placed,
-    );
-
-    final surface = context.colorScheme.surface;
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    surface.withValues(alpha: 0),
-                    surface.withValues(alpha: 0.85),
-                  ],
-                ),
-              ),
+    // Without `heightFactor` an Align in the bottom bar's loose slot takes the whole screen.
+    return Align(
+      heightFactor: 1,
+      child: maxWidth == null
+          ? resizingCard
+          : ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              child: resizingCard,
             ),
-          ),
-        ),
-        padded,
-      ],
     );
   }
 }
@@ -418,18 +419,18 @@ class AppBottomNav extends StatelessWidget {
 class _AppNavItem extends StatelessWidget {
   const _AppNavItem({
     required this.destination,
-    required this.selected,
+    required this.isSelected,
     required this.style,
     required this.labels,
     required this.pillRadius,
-    required this.hug,
-    required this.collapsed,
+    required this.hugsContent,
+    required this.isCollapsed,
     required this.variant,
     required this.onTap,
   });
 
   final AppNavDestination destination;
-  final bool selected;
+  final bool isSelected;
   final AppBottomNavStyle style;
   final AppBottomNavLabels labels;
 
@@ -438,10 +439,10 @@ class _AppNavItem extends StatelessWidget {
 
   /// Whether the bar is sized by its items, so this one is as wide as its
   /// content rather than its share of the screen.
-  final bool hug;
+  final bool hugsContent;
 
   /// Whether the bar has folded its labels away.
-  final bool collapsed;
+  final bool isCollapsed;
 
   final AppVariant? variant;
   final VoidCallback onTap;
@@ -450,161 +451,51 @@ class _AppNavItem extends StatelessWidget {
 
   static const double _badgeOverhang = 4;
 
-  bool get _writes => switch (labels) {
+  bool get _hasLabel => switch (labels) {
     AppBottomNavLabels.none => false,
     AppBottomNavLabels.below => true,
     AppBottomNavLabels.auto => switch (style) {
       AppBottomNavStyle.material ||
       AppBottomNavStyle.classic ||
       AppBottomNavStyle.tonal => true,
-      AppBottomNavStyle.pill => selected,
+      AppBottomNavStyle.pill => isSelected,
       AppBottomNavStyle.dot => false,
     },
   };
 
-  bool get _labelled => _writes && !collapsed;
+  bool get _showsLabel => _hasLabel && !isCollapsed;
 
-  bool get _opens =>
+  bool get _opensWhenSelected =>
       style == AppBottomNavStyle.pill && labels == AppBottomNavLabels.auto;
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppAccent.of(context, variant);
-    final idle = context.colorScheme.onSurfaceVariant;
-    final pill = style == AppBottomNavStyle.pill;
-    final tonal = style == AppBottomNavStyle.tonal;
-
-    final selectedColor = pill ? AppAccent.onOf(context, variant) : accent;
-
-    final duration = AppBottomNav._durationOf(context);
-
-    final icon = destination.badged(
-      Icon(
-        selected ? destination.selectedIcon : destination.icon,
-        size: AppDesign.iconMedium,
-        color: selected ? selectedColor : idle,
-      ),
-    );
-
-    // The opening pill's AnimatedSize clips to its own box, which would cut the badge's overhang.
-    final overhang = destination.hasBadge ? _badgeOverhang : 0.0;
-    final pillHorizontal = _opens && selected
-        ? AppDesign.space16
-        : AppDesign.space12;
-    final pillVertical = _labelled && !_opens
-        ? AppDesign.space4
-        : AppDesign.space8;
-
-    final label = Text(
-      destination.label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: context.textTheme.labelMedium?.copyWith(
-        color: selected ? selectedColor : idle,
-        fontWeight: selected ? FontWeight.bold : null,
-      ),
-    );
-
-    final stacked = <Widget>[
-      icon,
-      if (_writes)
-        _AppNavFold(
-          folded: collapsed,
-          duration: duration,
-          child: Padding(
-            padding: const EdgeInsets.only(top: AppDesign.space4),
-            child: label,
+    return MergeSemantics(
+      child: Semantics(
+        selected: isSelected,
+        label: destination.label,
+        value: (destination.badgeCount ?? 0) > 0
+            ? '${destination.badgeCount}'
+            : null,
+        child: _tooltipped(
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: _hasFill ? pillRadius : AppDesign.borderRadiusFull,
+            child: _touchTarget(context),
           ),
         ),
-    ];
+      ),
+    );
+  }
 
-    final Widget content = switch (style) {
-      AppBottomNavStyle.classic || AppBottomNavStyle.material => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: stacked,
-      ),
-      AppBottomNavStyle.dot => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ...stacked,
-          SizedBox(height: _labelled ? AppDesign.space4 : AppDesign.space8),
-          SizedBox(
-            width: _dotSize,
-            height: _dotSize,
-            child: AnimatedOpacity(
-              duration: duration,
-              opacity: selected ? 1 : 0,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      AppBottomNavStyle.pill => AnimatedContainer(
-        duration: duration,
-        curve: Curves.easeOut,
-        padding: _opens
-            ? EdgeInsetsDirectional.fromSTEB(
-                pillHorizontal,
-                pillVertical - overhang,
-                pillHorizontal - overhang,
-                pillVertical,
-              )
-            : EdgeInsets.symmetric(
-                horizontal: pillHorizontal,
-                vertical: pillVertical,
-              ),
-        decoration: BoxDecoration(
-          color: selected ? accent : Colors.transparent,
-          borderRadius: pillRadius,
-        ),
-        child: _opens
-            ? AnimatedSize(
-                duration: duration,
-                curve: Curves.easeOut,
-                child: Padding(
-                  padding: EdgeInsetsDirectional.only(
-                    top: overhang,
-                    end: overhang,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      icon,
-                      if (selected && !collapsed) ...[
-                        const SizedBox(width: AppDesign.space8),
-                        Flexible(child: label),
-                      ],
-                    ],
-                  ),
-                ),
-              )
-            : Column(mainAxisSize: MainAxisSize.min, children: stacked),
-      ),
-      AppBottomNavStyle.tonal => AnimatedContainer(
-        duration: duration,
-        curve: Curves.easeOut,
-        padding: EdgeInsets.symmetric(
-          horizontal: AppDesign.space16,
-          vertical: _labelled ? AppDesign.space4 : AppDesign.space8,
-        ),
-        decoration: BoxDecoration(
-          color: selected
-              ? context.colorScheme.surfaceContainerHighest
-              : Colors.transparent,
-          borderRadius: pillRadius,
-        ),
-        child: Column(mainAxisSize: MainAxisSize.min, children: stacked),
-      ),
-    };
+  bool get _hasFill =>
+      style == AppBottomNavStyle.pill || style == AppBottomNavStyle.tonal;
 
-    final gutter = hug && _labelled && !pill && !tonal ? AppDesign.space8 : 0.0;
-
-    final target = ConstrainedBox(
+  Widget _touchTarget(BuildContext context) {
+    final gutter = hugsContent && _showsLabel && !_hasFill
+        ? AppDesign.space8
+        : 0.0;
+    return ConstrainedBox(
       constraints: const BoxConstraints(
         minWidth: AppDesign.touchTarget,
         minHeight: AppDesign.touchTarget,
@@ -613,36 +504,163 @@ class _AppNavItem extends StatelessWidget {
         widthFactor: 1,
         heightFactor: 1,
         child: AnimatedPadding(
-          duration: duration,
+          duration: AppBottomNav._durationOf(context),
           curve: Curves.easeOut,
           padding: EdgeInsets.symmetric(horizontal: gutter),
-          child: ExcludeSemantics(child: content),
+          child: ExcludeSemantics(child: _content(context)),
         ),
       ),
     );
+  }
 
-    return MergeSemantics(
-      child: Semantics(
-        selected: selected,
-        label: destination.label,
-        value: (destination.badgeCount ?? 0) > 0
-            ? '${destination.badgeCount}'
-            : null,
-        child: _tooltipped(
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: pill || tonal
-                ? pillRadius
-                : AppDesign.borderRadiusFull,
-            child: target,
+  Widget _content(BuildContext context) => switch (style) {
+    AppBottomNavStyle.classic || AppBottomNavStyle.material => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: _iconAndLabel(context),
+    ),
+    AppBottomNavStyle.dot => _dotted(context),
+    AppBottomNavStyle.pill =>
+      _opensWhenSelected ? _openingPill(context) : _labelledPill(context),
+    AppBottomNavStyle.tonal => _tonalPill(context),
+  };
+
+  Color _foreground(BuildContext context) {
+    if (!isSelected) return context.colorScheme.onSurfaceVariant;
+    return style == AppBottomNavStyle.pill
+        ? AppAccent.onOf(context, variant)
+        : AppAccent.of(context, variant);
+  }
+
+  Widget _icon(BuildContext context) => destination.badged(
+    Icon(
+      isSelected ? destination.selectedIcon : destination.icon,
+      size: AppDesign.iconMedium,
+      color: _foreground(context),
+    ),
+  );
+
+  Widget _label(BuildContext context) => Text(
+    destination.label,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: context.textTheme.labelMedium?.copyWith(
+      color: _foreground(context),
+      fontWeight: isSelected ? FontWeight.bold : null,
+    ),
+  );
+
+  List<Widget> _iconAndLabel(BuildContext context) => [
+    _icon(context),
+    if (_hasLabel)
+      _AppNavFold(
+        folded: isCollapsed,
+        duration: AppBottomNav._durationOf(context),
+        child: Padding(
+          padding: const EdgeInsets.only(top: AppDesign.space4),
+          child: _label(context),
+        ),
+      ),
+  ];
+
+  Widget _dotted(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      ..._iconAndLabel(context),
+      SizedBox(height: _showsLabel ? AppDesign.space4 : AppDesign.space8),
+      SizedBox(
+        width: _dotSize,
+        height: _dotSize,
+        child: AnimatedOpacity(
+          duration: AppBottomNav._durationOf(context),
+          opacity: isSelected ? 1 : 0,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppAccent.of(context, variant),
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _openingPill(BuildContext context) {
+    // AnimatedSize clips to its own box, which would cut the badge's overhang.
+    final overhang = destination.hasBadge ? _badgeOverhang : 0.0;
+    final horizontal = isSelected ? AppDesign.space16 : AppDesign.space12;
+    return _fill(
+      context,
+      color: AppAccent.of(context, variant),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        horizontal,
+        AppDesign.space8 - overhang,
+        horizontal - overhang,
+        AppDesign.space8,
+      ),
+      child: AnimatedSize(
+        duration: AppBottomNav._durationOf(context),
+        curve: Curves.easeOut,
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(top: overhang, end: overhang),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _icon(context),
+              if (isSelected && !isCollapsed) ...[
+                const SizedBox(width: AppDesign.space8),
+                Flexible(child: _label(context)),
+              ],
+            ],
           ),
         ),
       ),
     );
   }
 
+  Widget _labelledPill(BuildContext context) => _fill(
+    context,
+    color: AppAccent.of(context, variant),
+    padding: EdgeInsets.symmetric(
+      horizontal: AppDesign.space12,
+      vertical: _showsLabel ? AppDesign.space4 : AppDesign.space8,
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: _iconAndLabel(context),
+    ),
+  );
+
+  Widget _tonalPill(BuildContext context) => _fill(
+    context,
+    color: context.colorScheme.surfaceContainerHighest,
+    padding: EdgeInsets.symmetric(
+      horizontal: AppDesign.space16,
+      vertical: _showsLabel ? AppDesign.space4 : AppDesign.space8,
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: _iconAndLabel(context),
+    ),
+  );
+
+  Widget _fill(
+    BuildContext context, {
+    required Color color,
+    required EdgeInsetsGeometry padding,
+    required Widget child,
+  }) => AnimatedContainer(
+    duration: AppBottomNav._durationOf(context),
+    curve: Curves.easeOut,
+    padding: padding,
+    decoration: BoxDecoration(
+      color: isSelected ? color : Colors.transparent,
+      borderRadius: pillRadius,
+    ),
+    child: child,
+  );
+
   Widget _tooltipped({required Widget child}) {
-    if (_labelled) return child;
+    if (_showsLabel) return child;
     return Tooltip(message: destination.label, child: child);
   }
 }
@@ -1131,9 +1149,9 @@ class AppNavRail extends StatelessWidget {
           : Expanded(
               child: Align(alignment: Alignment.bottomCenter, child: trailing),
             ),
-      onDestinationSelected: (i) {
+      onDestinationSelected: (destinationIndex) {
         HapticFeedback.selectionClick();
-        onDestinationSelected(i);
+        onDestinationSelected(destinationIndex);
       },
       destinations: [
         for (final destination in destinations)

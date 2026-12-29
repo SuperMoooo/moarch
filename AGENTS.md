@@ -402,7 +402,9 @@ easy_localization's own delegate is added beside them). There is no
 `MaterialUiCompatibilityBridge`: material_ui deprecates it, and the two
 dependencies still on the framework copies need nothing from the theme
 (table_calendar reads only `Theme.of(context).platform`, sign_in_with_apple
-draws a `CupertinoButton`). A new dependency with widgets must be on
+draws a `CupertinoButton`). `table_calendar`'s own header does need the
+framework's `Material` and throws without it, so `AppCalendar` hides it and
+draws its own. A new dependency with widgets must be on
 material_ui, or it falls back to the framework's default theme.
 `PackageVersions` holds both packages; the two constants in
 `lib/src/utils/package_versions.dart` are where a Flutter floor moves.
@@ -428,6 +430,9 @@ gets a one-line `///` doc comment, and nothing more.
 
 Tests mirror this: one `test/<thing>_test.dart` per template group or util,
 asserting against the generated source text.
+`test/generated_format_options_test.dart` runs the real `dart format` over the
+templates that take options, with none, each, each pair and all of them. A new
+template with options goes in its list.
 
 ## Generated project shape
 

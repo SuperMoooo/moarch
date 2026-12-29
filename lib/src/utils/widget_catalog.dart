@@ -479,7 +479,7 @@ abstract final class WidgetCatalog {
       template: CalendarTemplates.appCalendar,
       category: 'Inputs',
       deps: ['variants'],
-      packages: ['table_calendar: '],
+      packages: ['table_calendar: ', 'intl: '],
       description:
           'Inline month grid — the sibling of AppDateInput, for when the month itself is the content: event dots per day, a range callback to load them by, and month/2-week/week formats.',
     ),

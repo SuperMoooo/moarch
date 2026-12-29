@@ -312,19 +312,19 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
   }
 
   Widget _buildFull(BuildContext context, ThemeData theme, Color accent) {
-    final heading = widget.title;
-    final note = widget.subtitle;
-    final art = widget.artwork;
+    final title = widget.title;
+    final subtitle = widget.subtitle;
+    final artwork = widget.artwork;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (heading != null || note != null || art != null) ...[
+        if (title != null || subtitle != null || artwork != null) ...[
           Row(
             children: [
-              if (art != null) ...[
-                SizedBox.square(dimension: _artworkSize, child: art),
+              if (artwork != null) ...[
+                SizedBox.square(dimension: _artworkSize, child: artwork),
                 const SizedBox(width: AppDesign.space12),
               ],
               Expanded(
@@ -332,16 +332,16 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (heading != null)
+                    if (title != null)
                       Text(
-                        heading,
+                        title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium,
                       ),
-                    if (note != null)
+                    if (subtitle != null)
                       Text(
-                        note,
+                        subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -441,11 +441,14 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
                     .toDouble()
                     .clamp(0, maxMs <= 0 ? 1 : maxMs),
                 onChanged: widget.allowScrub && maxMs > 0
-                    ? (v) => setState(() => _scrubbing = v)
+                    ? (milliseconds) =>
+                          setState(() => _scrubbing = milliseconds)
                     : null,
                 onChangeEnd: widget.allowScrub && maxMs > 0
-                    ? (v) {
-                        _player.seek(Duration(milliseconds: v.round()));
+                    ? (milliseconds) {
+                        _player.seek(
+                          Duration(milliseconds: milliseconds.round()),
+                        );
                         setState(() => _scrubbing = null);
                       }
                     : null,

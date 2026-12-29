@@ -847,11 +847,11 @@ Future<void> setupInjector() async {
 
       // A locator or a plugin that throws is reported rather than lost.
       expect(
-        output.indexOf('PlatformDispatcher.instance.onError'),
+        output.indexOf('  _installErrorHandlers();'),
         lessThan(output.indexOf('await setupInjector();')),
       );
       expect(
-        output.indexOf('ErrorWidget.builder'),
+        output.indexOf('  _installErrorHandlers();'),
         lessThan(output.indexOf('await _initNotifications();')),
       );
     });
@@ -1064,7 +1064,7 @@ Future<void> setupInjector() async {
 
       expect(
         output,
-        contains('AuthFailure(this.message, {this.session}) : id = ++_seq;'),
+        contains('AuthFailure(this.message, {this.session}) : id = ++_lastId;'),
       );
       expect(output, contains('bool get authenticated => session != null;'));
       expect(output, contains('UserModel? get user => session?.user;'));

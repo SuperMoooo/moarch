@@ -113,7 +113,7 @@ void main() {
         expect(output, contains('..captureFailedRequests = false;'));
         expect(
           output,
-          contains('Sentry.captureException(error, stackTrace: st);'),
+          contains('Sentry.captureException(error, stackTrace: stackTrace);'),
         );
         expect(
           output,
@@ -124,7 +124,7 @@ void main() {
         // Started before the handlers that replace its own are installed.
         expect(
           output.indexOf('SentryFlutter.init'),
-          lessThan(output.indexOf('PlatformDispatcher.instance.onError')),
+          lessThan(output.indexOf('  _installErrorHandlers();')),
         );
       });
 

@@ -50,16 +50,14 @@ abstract final class AppEnv {
   /// `AppDesign`. Without it the file holds the one brand theme the app
   /// ships — `moarch create theme --dark` adds the other later.
   static String appTheme({bool withDark = false}) {
-    String registered(String brightness) =>
-        '\n    extensions: const '
-        '[AppShadows.$brightness, AppStatusColors.$brightness],';
-    final darkGetter = withDark
-        ? _darkThemeGetter.replaceFirst(
-            '    brightness: Brightness.dark,',
-            '    brightness: Brightness.dark,${registered('dark')}',
-          )
-        : '';
-    final lightExtensions = registered('light');
+    final darkGetter = withDark ? _darkThemeGetter : '';
+
+    // A dark dialog has to be lighter than the page it covers.
+    final dialogBackground = withDark
+        ? '''colors.brightness == Brightness.dark
+          ? colors.surfaceContainerLow
+          : colors.surfaceContainerLowest'''
+        : 'colors.surfaceContainerLowest';
 
     return '''
 import 'package:material_ui/material_ui.dart';
@@ -189,21 +187,14 @@ abstract final class AppTheme {
     ),
   );
 
-  static ThemeData get light => ThemeData(
-    useMaterial3: true,
-    brightness: Brightness.light,$lightExtensions
-    textTheme: _textTheme,
-    fontFamily: AppDesign.bodyFont,
-    colorScheme: ColorScheme.light(
+  static ThemeData get light => _themeFor(
+    ColorScheme.light(
       primary: AppDesign.primary,
       onPrimary: AppDesign.onPrimary,
-
       secondary: AppDesign.secondary,
       onSecondary: AppDesign.onSecondary,
-
       tertiary: AppDesign.tertiary,
       onTertiary: AppDesign.onTertiary,
-
       surface: AppDesign.surface,
       onSurface: AppDesign.onSurface,
       onSurfaceVariant: AppDesign.onSurfaceMuted,
@@ -214,290 +205,287 @@ abstract final class AppTheme {
       surfaceContainerHighest: AppDesign.surfaceContainerHighest,
       error: AppDesign.error,
       onError: AppDesign.surface,
-
       // A control's edge needs 3:1 contrast; dividers do not.
       outline: AppDesign.outline.withValues(alpha: 0.5),
       outlineVariant: AppDesign.outline.withValues(alpha: 0.3),
     ),
+    outline: AppDesign.outline,
+    extensions: const [AppShadows.light, AppStatusColors.light],
+  );
+$darkGetter
+  /// [outline] is the opaque color that [colors] holds only as tints.
+  static ThemeData _themeFor(
+    ColorScheme colors, {
+    required Color outline,
+    required List<ThemeExtension> extensions,
+  }) => ThemeData(
+    useMaterial3: true,
+    brightness: colors.brightness,
+    extensions: extensions,
+    textTheme: _textTheme,
+    fontFamily: AppDesign.bodyFont,
+    colorScheme: colors,
+    scaffoldBackgroundColor: colors.surface,
+    iconTheme: IconThemeData(color: outline, size: AppDesign.iconMedium),
+    dividerTheme: DividerThemeData(color: colors.outlineVariant),
 
-    scaffoldBackgroundColor: AppDesign.surface,
-
-    iconTheme: const IconThemeData(
-      color: AppDesign.outline,
-      size: AppDesign.iconMedium,
-    ),
-
-    searchBarTheme: SearchBarThemeData(
-      elevation: const WidgetStatePropertyAll(0),
-      backgroundColor: const WidgetStatePropertyAll(
-        AppDesign.surfaceContainerLowest,
-      ),
-      surfaceTintColor: const WidgetStatePropertyAll(
-        AppDesign.surfaceContainerLowest,
-      ),
-      shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
-      ),
-      side: const WidgetStatePropertyAll(BorderSide.none),
-      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-      shadowColor: const WidgetStatePropertyAll(Colors.transparent),
-      padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(
-          horizontal: AppDesign.space12,
-          vertical: (AppDesign.touchTarget - AppDesign.fontSize16) / 2,
-        ),
-      ),
-      textStyle: WidgetStatePropertyAll(
-        _textTheme.bodyLarge?.copyWith(color: AppDesign.onSurface),
-      ),
-      hintStyle: WidgetStatePropertyAll(
-        _textTheme.bodyLarge?.copyWith(color: AppDesign.onSurfaceMuted),
-      ),
-    ),
-
-    appBarTheme: const AppBarTheme(
-      backgroundColor: AppDesign.surface,
-      foregroundColor: AppDesign.onSurface,
+    appBarTheme: AppBarTheme(
+      backgroundColor: colors.surface,
+      foregroundColor: colors.onSurface,
       elevation: 0,
       scrolledUnderElevation: 0,
     ),
-
-    cardTheme: CardThemeData(
-      color: AppDesign.surfaceContainerLow,
-      shadowColor: Colors.black,
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius16),
-    ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: AppDesign.surface,
-      indicatorColor: AppDesign.primary.withValues(
-        alpha: AppDesign.tonalOpacity,
-      ),
+      backgroundColor: colors.surface,
+      indicatorColor: colors.primary.withValues(alpha: AppDesign.tonalOpacity),
     ),
-
-    tabBarTheme: TabBarThemeData(
-      indicatorColor: AppDesign.primary,
-      tabAlignment: TabAlignment.fill,
-      indicatorSize: TabBarIndicatorSize.tab,
-      indicatorAnimation: TabIndicatorAnimation.elastic,
-      labelColor: AppDesign.onSurface,
-      labelStyle: _textTheme.labelLarge?.copyWith(fontWeight: FontWeight.bold),
-      unselectedLabelColor: AppDesign.onSurfaceMuted,
-      unselectedLabelStyle: _textTheme.labelLarge,
-    ),
-
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: AppDesign.surfaceContainerHighest,
-      border: OutlineInputBorder(
-        borderRadius: AppDesign.borderRadius12,
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: AppDesign.borderRadius12,
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: AppDesign.borderRadius12,
-        borderSide: const BorderSide(color: AppDesign.primary, width: 1.5),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: AppDesign.borderRadius12,
-        borderSide: const BorderSide(color: AppDesign.error, width: 1.5),
-      ),
-      prefixIconColor: AppDesign.onSurfaceMuted,
-      suffixIconColor: AppDesign.onSurfaceMuted,
-      contentPadding: const EdgeInsets.symmetric(
-        vertical: (AppDesign.touchTarget - AppDesign.fontSize16) / 2,
-        horizontal: AppDesign.space12,
-      ),
-
-      hintStyle: _textTheme.bodyLarge?.copyWith(
-        color: AppDesign.onSurfaceMuted,
-      ),
-    ),
-
-    datePickerTheme: DatePickerThemeData(
-      backgroundColor: AppDesign.surface,
-      headerBackgroundColor: AppDesign.primary,
-      headerForegroundColor: AppDesign.onPrimary,
-      rangePickerBackgroundColor: AppDesign.surface,
-      rangePickerHeaderBackgroundColor: AppDesign.primary,
-      rangePickerHeaderForegroundColor: AppDesign.onPrimary,
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
-    ),
-
-    timePickerTheme: TimePickerThemeData(
-      backgroundColor: AppDesign.surface,
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
-      dialBackgroundColor: AppDesign.surfaceContainerLowest,
-      dialHandColor: AppDesign.primary,
-      hourMinuteColor: WidgetStateColor.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) {
-          return AppDesign.primary; // Color when selected
-        }
-        return AppDesign.surfaceContainerHighest;
-      }),
-    ),
-
-    checkboxTheme: CheckboxThemeData(
-      fillColor: WidgetStateProperty.resolveWith<Color>((
-        Set<WidgetState> states,
-      ) {
-        if (!states.contains(WidgetState.selected)) return Colors.transparent;
-        return states.contains(WidgetState.disabled)
-            ? AppDesign.onSurface.withValues(alpha: AppDesign.disabledOpacity)
-            : AppDesign.primary;
-      }),
-      checkColor: const WidgetStatePropertyAll(AppDesign.onPrimary),
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius4),
-      side: WidgetStateBorderSide.resolveWith(
-        (s) => s.contains(WidgetState.selected)
-            ? null
-            : BorderSide(
-                color: s.contains(WidgetState.disabled)
-                    ? AppDesign.onSurface.withValues(
-                        alpha: AppDesign.disabledOpacity,
-                      )
-                    : AppDesign.outline,
-                width: 1.5,
-              ),
-      ),
-    ),
-
-    textSelectionTheme: TextSelectionThemeData(
-      cursorColor: AppDesign.primary,
-      selectionColor: AppDesign.primary.withValues(alpha: 0.25),
-      selectionHandleColor: AppDesign.primary,
-    ),
-
-    dividerTheme: DividerThemeData(
-      color: AppDesign.outline.withValues(alpha: 0.3),
-    ),
-
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: AppDesign.primary,
-      foregroundColor: AppDesign.onPrimary,
-    ),
+    tabBarTheme: _tabBarTheme(colors),
 
     filledButtonTheme: FilledButtonThemeData(style: _buttonStyle),
     elevatedButtonTheme: ElevatedButtonThemeData(style: _buttonStyle),
     outlinedButtonTheme: OutlinedButtonThemeData(style: _buttonStyle),
     textButtonTheme: TextButtonThemeData(style: _textButtonStyle),
-
-    dialogTheme: DialogThemeData(
-      backgroundColor: AppDesign.surfaceContainerLowest,
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: colors.primary,
+      foregroundColor: colors.onPrimary,
     ),
+    segmentedButtonTheme: _segmentedButtonTheme(colors),
 
-    chipTheme: ChipThemeData(
-      backgroundColor: AppDesign.surfaceContainerLow,
-      selectedColor: AppDesign.primary.withValues(alpha: 0.25),
-      // Unset, a picked chip's label falls back to onSecondary, unreadable on that tint.
-      labelStyle: _textTheme.labelLarge?.copyWith(
-        color: WidgetStateColor.resolveWith(
-          (s) => s.contains(WidgetState.disabled)
-              ? AppDesign.onSurface.withValues(alpha: AppDesign.disabledOpacity)
-              : AppDesign.onSurface,
-        ),
-      ),
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadiusFull),
-      side: BorderSide.none,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDesign.space12,
-        vertical: AppDesign.space8,
-      ),
+    inputDecorationTheme: _inputTheme(colors),
+    searchBarTheme: _searchBarTheme(colors),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: colors.primary,
+      selectionColor: colors.primary.withValues(alpha: 0.25),
+      selectionHandleColor: colors.primary,
     ),
-
-    switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected)
-            ? AppDesign.surface
-            : s.contains(WidgetState.disabled)
-            ? AppDesign.onSurface.withValues(alpha: AppDesign.disabledOpacity)
-            : AppDesign.outline,
-      ),
-      trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.disabled)
-            ? AppDesign.onSurface.withValues(alpha: AppDesign.tonalOpacity)
-            : s.contains(WidgetState.selected)
-            ? AppDesign.primary
-            : AppDesign.surfaceContainerHighest,
-      ),
-      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
-    ),
-
-    radioTheme: RadioThemeData(
-      fillColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected)
-            ? AppDesign.primary
-            : AppDesign.outline,
-      ),
-    ),
-
+    checkboxTheme: _checkboxTheme(colors, outline),
+    radioTheme: _radioTheme(colors, outline),
+    switchTheme: _switchTheme(colors, outline),
     sliderTheme: SliderThemeData(
-      activeTrackColor: AppDesign.primary,
-      inactiveTrackColor: AppDesign.primary.withValues(alpha: 0.15),
-      thumbColor: AppDesign.primary,
-      overlayColor: AppDesign.primary.withValues(alpha: AppDesign.tonalOpacity),
+      activeTrackColor: colors.primary,
+      inactiveTrackColor: colors.primary.withValues(alpha: 0.15),
+      thumbColor: colors.primary,
+      overlayColor: colors.primary.withValues(alpha: AppDesign.tonalOpacity),
       trackHeight: 4,
     ),
+    datePickerTheme: _datePickerTheme(colors),
+    timePickerTheme: _timePickerTheme(colors),
 
-    progressIndicatorTheme: ProgressIndicatorThemeData(
-      color: AppDesign.primary,
-      linearTrackColor: AppDesign.primary.withValues(alpha: 0.15),
-      linearMinHeight: 6,
+    cardTheme: CardThemeData(
+      color: colors.surfaceContainerLow,
+      shadowColor: Colors.black,
+      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius16),
     ),
-
-    listTileTheme: const ListTileThemeData(
-      iconColor: AppDesign.onSurface,
-      contentPadding: EdgeInsets.symmetric(
+    chipTheme: _chipTheme(colors),
+    listTileTheme: ListTileThemeData(
+      iconColor: colors.onSurface,
+      contentPadding: const EdgeInsets.symmetric(
         horizontal: AppDesign.space12,
         vertical: AppDesign.space12,
       ),
     ),
-
-    badgeTheme: const BadgeThemeData(
-      backgroundColor: AppDesign.error,
-      textColor: AppDesign.surface,
+    badgeTheme: BadgeThemeData(
+      backgroundColor: colors.error,
+      textColor: colors.onError,
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: colors.primary,
+      linearTrackColor: colors.primary.withValues(alpha: 0.15),
+      linearMinHeight: 6,
     ),
 
-    segmentedButtonTheme: SegmentedButtonThemeData(
-      style: ButtonStyle(
-        side: const WidgetStatePropertyAll(BorderSide.none),
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? AppDesign.primary
-              : AppDesign.surfaceContainerHighest,
-        ),
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? AppDesign.onPrimary
-              : AppDesign.onSurface,
-        ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: AppDesign.borderRadius8),
-        ),
-      ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: $dialogBackground,
+      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
     ),
-
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: AppDesign.surfaceContainerHighest,
+      backgroundColor: colors.surfaceContainerHighest,
       contentTextStyle: _textTheme.bodyMedium?.copyWith(
-        color: AppDesign.onSurface,
+        color: colors.onSurface,
       ),
       shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
       insetPadding: AppDesign.padding16,
       elevation: 0,
     ),
-
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
     ),
   );
-$darkGetter}
+
+  static const EdgeInsets _fieldPadding = EdgeInsets.symmetric(
+    horizontal: AppDesign.space12,
+    vertical: (AppDesign.touchTarget - AppDesign.fontSize16) / 2,
+  );
+
+  static Color _disabledColor(ColorScheme colors) =>
+      colors.onSurface.withValues(alpha: AppDesign.disabledOpacity);
+
+  static TabBarThemeData _tabBarTheme(ColorScheme colors) => TabBarThemeData(
+    indicatorColor: colors.primary,
+    tabAlignment: TabAlignment.fill,
+    indicatorSize: TabBarIndicatorSize.tab,
+    indicatorAnimation: TabIndicatorAnimation.elastic,
+    labelColor: colors.onSurface,
+    labelStyle: _textTheme.labelLarge?.copyWith(fontWeight: FontWeight.bold),
+    unselectedLabelColor: colors.onSurfaceVariant,
+    unselectedLabelStyle: _textTheme.labelLarge,
+  );
+
+  static SegmentedButtonThemeData _segmentedButtonTheme(ColorScheme colors) =>
+      SegmentedButtonThemeData(
+        style: ButtonStyle(
+          side: const WidgetStatePropertyAll(BorderSide.none),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? colors.primary
+                : colors.surfaceContainerHighest,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? colors.onPrimary
+                : colors.onSurface,
+          ),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: AppDesign.borderRadius8),
+          ),
+        ),
+      );
+
+  static InputDecorationTheme _inputTheme(ColorScheme colors) {
+    OutlineInputBorder border([BorderSide side = BorderSide.none]) =>
+        OutlineInputBorder(
+          borderRadius: AppDesign.borderRadius12,
+          borderSide: side,
+        );
+
+    return InputDecorationTheme(
+      filled: true,
+      fillColor: colors.surfaceContainerHighest,
+      border: border(),
+      enabledBorder: border(),
+      focusedBorder: border(BorderSide(color: colors.primary, width: 1.5)),
+      errorBorder: border(BorderSide(color: colors.error, width: 1.5)),
+      prefixIconColor: colors.onSurfaceVariant,
+      suffixIconColor: colors.onSurfaceVariant,
+      contentPadding: _fieldPadding,
+      hintStyle: _textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
+    );
+  }
+
+  static SearchBarThemeData _searchBarTheme(ColorScheme colors) =>
+      SearchBarThemeData(
+        elevation: const WidgetStatePropertyAll(0),
+        backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerLowest),
+        surfaceTintColor: WidgetStatePropertyAll(colors.surfaceContainerLowest),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
+        ),
+        side: const WidgetStatePropertyAll(BorderSide.none),
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        shadowColor: const WidgetStatePropertyAll(Colors.transparent),
+        padding: const WidgetStatePropertyAll(_fieldPadding),
+        textStyle: WidgetStatePropertyAll(
+          _textTheme.bodyLarge?.copyWith(color: colors.onSurface),
+        ),
+        hintStyle: WidgetStatePropertyAll(
+          _textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
+        ),
+      );
+
+  static CheckboxThemeData _checkboxTheme(ColorScheme colors, Color outline) =>
+      CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (!states.contains(WidgetState.selected)) return Colors.transparent;
+          return states.contains(WidgetState.disabled)
+              ? _disabledColor(colors)
+              : colors.primary;
+        }),
+        checkColor: WidgetStatePropertyAll(colors.onPrimary),
+        shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius4),
+        side: WidgetStateBorderSide.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return null;
+          return BorderSide(
+            color: states.contains(WidgetState.disabled)
+                ? _disabledColor(colors)
+                : outline,
+            width: 1.5,
+          );
+        }),
+      );
+
+  static RadioThemeData _radioTheme(ColorScheme colors, Color outline) =>
+      RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? colors.primary : outline,
+        ),
+      );
+
+  static SwitchThemeData _switchTheme(ColorScheme colors, Color outline) =>
+      SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return colors.surface;
+          return states.contains(WidgetState.disabled)
+              ? _disabledColor(colors)
+              : outline;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return colors.onSurface.withValues(alpha: AppDesign.tonalOpacity);
+          }
+          return states.contains(WidgetState.selected)
+              ? colors.primary
+              : colors.surfaceContainerHighest;
+        }),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      );
+
+  static DatePickerThemeData _datePickerTheme(ColorScheme colors) =>
+      DatePickerThemeData(
+        backgroundColor: colors.surface,
+        headerBackgroundColor: colors.primary,
+        headerForegroundColor: colors.onPrimary,
+        rangePickerBackgroundColor: colors.surface,
+        rangePickerHeaderBackgroundColor: colors.primary,
+        rangePickerHeaderForegroundColor: colors.onPrimary,
+        shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
+      );
+
+  static TimePickerThemeData _timePickerTheme(ColorScheme colors) =>
+      TimePickerThemeData(
+        backgroundColor: colors.surface,
+        shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
+        dialBackgroundColor: colors.surfaceContainerLowest,
+        dialHandColor: colors.primary,
+        hourMinuteColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? colors.primary
+              : colors.surfaceContainerHighest,
+        ),
+      );
+
+  static ChipThemeData _chipTheme(ColorScheme colors) => ChipThemeData(
+    backgroundColor: colors.surfaceContainerLow,
+    selectedColor: colors.primary.withValues(alpha: 0.25),
+    // Unset, a picked chip's label falls back to onSecondary, unreadable on that tint.
+    labelStyle: _textTheme.labelLarge?.copyWith(
+      color: WidgetStateColor.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? _disabledColor(colors)
+            : colors.onSurface,
+      ),
+    ),
+    shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadiusFull),
+    side: BorderSide.none,
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppDesign.space12,
+      vertical: AppDesign.space8,
+    ),
+  );
+}
 ''';
   }
 
@@ -651,21 +639,14 @@ extension ShadowsX on BuildContext {
   /// neither compiles without the other.
   static const String _darkThemeGetter = r'''
 
-  static ThemeData get dark => ThemeData(
-    useMaterial3: true,
-    brightness: Brightness.dark,
-    textTheme: _textTheme,
-    fontFamily: AppDesign.bodyFont,
-    colorScheme: ColorScheme.dark(
+  static ThemeData get dark => _themeFor(
+    ColorScheme.dark(
       primary: AppDesign.primaryDark,
       onPrimary: AppDesign.onPrimaryDark,
-
       secondary: AppDesign.secondaryDark,
       onSecondary: AppDesign.onSecondaryDark,
-
       tertiary: AppDesign.tertiaryDark,
       onTertiary: AppDesign.onTertiaryDark,
-
       surface: AppDesign.surfaceDark,
       onSurface: AppDesign.onSurfaceDark,
       onSurfaceVariant: AppDesign.onSurfaceMutedDark,
@@ -676,296 +657,12 @@ extension ShadowsX on BuildContext {
       surfaceContainerHighest: AppDesign.surfaceContainerHighestDark,
       error: AppDesign.errorDark,
       onError: AppDesign.surfaceDark,
-
       // A control's edge needs 3:1 contrast; dividers do not.
       outline: AppDesign.outlineDark.withValues(alpha: 0.5),
       outlineVariant: AppDesign.outlineDark.withValues(alpha: 0.3),
     ),
-
-    scaffoldBackgroundColor: AppDesign.surfaceDark,
-
-    iconTheme: const IconThemeData(
-      color: AppDesign.outlineDark,
-      size: AppDesign.iconMedium,
-    ),
-
-    searchBarTheme: SearchBarThemeData(
-      elevation: const WidgetStatePropertyAll(0),
-      backgroundColor: const WidgetStatePropertyAll(
-        AppDesign.surfaceContainerLowestDark,
-      ),
-      surfaceTintColor: const WidgetStatePropertyAll(
-        AppDesign.surfaceContainerLowestDark,
-      ),
-      shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
-      ),
-      side: const WidgetStatePropertyAll(BorderSide.none),
-      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-      shadowColor: const WidgetStatePropertyAll(Colors.transparent),
-      padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(
-          horizontal: AppDesign.space12,
-          vertical: (AppDesign.touchTarget - AppDesign.fontSize16) / 2,
-        ),
-      ),
-      textStyle: WidgetStatePropertyAll(
-        _textTheme.bodyLarge?.copyWith(color: AppDesign.onSurfaceDark),
-      ),
-      hintStyle: WidgetStatePropertyAll(
-        _textTheme.bodyLarge?.copyWith(color: AppDesign.onSurfaceMutedDark),
-      ),
-    ),
-
-    appBarTheme: const AppBarTheme(
-      backgroundColor: AppDesign.surfaceDark,
-      foregroundColor: AppDesign.onSurfaceDark,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-    ),
-
-    cardTheme: CardThemeData(
-      color: AppDesign.surfaceContainerLowDark,
-      shadowColor: Colors.black,
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius16),
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: AppDesign.surfaceDark,
-      indicatorColor: AppDesign.primaryDark.withValues(
-        alpha: AppDesign.tonalOpacity,
-      ),
-    ),
-
-    tabBarTheme: TabBarThemeData(
-      indicatorColor: AppDesign.primaryDark,
-      tabAlignment: TabAlignment.fill,
-      indicatorSize: TabBarIndicatorSize.tab,
-      indicatorAnimation: TabIndicatorAnimation.elastic,
-      labelColor: AppDesign.onSurfaceDark,
-      labelStyle: _textTheme.labelLarge?.copyWith(fontWeight: FontWeight.bold),
-      unselectedLabelColor: AppDesign.onSurfaceMutedDark,
-      unselectedLabelStyle: _textTheme.labelLarge,
-    ),
-
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: AppDesign.surfaceContainerHighestDark,
-      border: OutlineInputBorder(
-        borderRadius: AppDesign.borderRadius12,
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: AppDesign.borderRadius12,
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: AppDesign.borderRadius12,
-        borderSide: const BorderSide(color: AppDesign.primaryDark, width: 1.5),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: AppDesign.borderRadius12,
-        borderSide: const BorderSide(color: AppDesign.errorDark, width: 1.5),
-      ),
-      prefixIconColor: AppDesign.onSurfaceMutedDark,
-      suffixIconColor: AppDesign.onSurfaceMutedDark,
-      contentPadding: const EdgeInsets.symmetric(
-        vertical: (AppDesign.touchTarget - AppDesign.fontSize16) / 2,
-        horizontal: AppDesign.space12,
-      ),
-
-      hintStyle: _textTheme.bodyLarge?.copyWith(
-        color: AppDesign.onSurfaceMutedDark,
-      ),
-    ),
-
-    datePickerTheme: DatePickerThemeData(
-      backgroundColor: AppDesign.surfaceDark,
-      headerBackgroundColor: AppDesign.primaryDark,
-      headerForegroundColor: AppDesign.onPrimaryDark,
-      rangePickerBackgroundColor: AppDesign.surfaceDark,
-      rangePickerHeaderBackgroundColor: AppDesign.primaryDark,
-      rangePickerHeaderForegroundColor: AppDesign.onPrimaryDark,
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
-    ),
-
-    timePickerTheme: TimePickerThemeData(
-      backgroundColor: AppDesign.surfaceDark,
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
-      dialBackgroundColor: AppDesign.surfaceContainerLowestDark,
-      dialHandColor: AppDesign.primaryDark,
-      hourMinuteColor: WidgetStateColor.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) {
-          return AppDesign.primaryDark; // Color when selected
-        }
-        return AppDesign.surfaceContainerHighestDark;
-      }),
-    ),
-
-    checkboxTheme: CheckboxThemeData(
-      fillColor: WidgetStateProperty.resolveWith<Color>((
-        Set<WidgetState> states,
-      ) {
-        if (!states.contains(WidgetState.selected)) return Colors.transparent;
-        return states.contains(WidgetState.disabled)
-            ? AppDesign.onSurfaceDark.withValues(
-                alpha: AppDesign.disabledOpacity,
-              )
-            : AppDesign.primaryDark;
-      }),
-      checkColor: const WidgetStatePropertyAll(AppDesign.onPrimaryDark),
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius4),
-      side: WidgetStateBorderSide.resolveWith(
-        (s) => s.contains(WidgetState.selected)
-            ? null
-            : BorderSide(
-                color: s.contains(WidgetState.disabled)
-                    ? AppDesign.onSurfaceDark.withValues(
-                        alpha: AppDesign.disabledOpacity,
-                      )
-                    : AppDesign.outlineDark,
-                width: 1.5,
-              ),
-      ),
-    ),
-
-    textSelectionTheme: TextSelectionThemeData(
-      cursorColor: AppDesign.primaryDark,
-      selectionColor: AppDesign.primaryDark.withValues(alpha: 0.25),
-      selectionHandleColor: AppDesign.primaryDark,
-    ),
-
-    dividerTheme: DividerThemeData(
-      color: AppDesign.outlineDark.withValues(alpha: 0.3),
-    ),
-
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: AppDesign.primaryDark,
-      foregroundColor: AppDesign.onPrimaryDark,
-    ),
-
-    filledButtonTheme: FilledButtonThemeData(style: _buttonStyle),
-    elevatedButtonTheme: ElevatedButtonThemeData(style: _buttonStyle),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: _buttonStyle),
-    textButtonTheme: TextButtonThemeData(style: _textButtonStyle),
-
-    dialogTheme: DialogThemeData(
-      backgroundColor: AppDesign.surfaceContainerLowDark,
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
-    ),
-
-    chipTheme: ChipThemeData(
-      backgroundColor: AppDesign.surfaceContainerLowDark,
-      selectedColor: AppDesign.primaryDark.withValues(alpha: 0.25),
-      // Unset, a picked chip's label falls back to onSecondary, unreadable on that tint.
-      labelStyle: _textTheme.labelLarge?.copyWith(
-        color: WidgetStateColor.resolveWith(
-          (s) => s.contains(WidgetState.disabled)
-              ? AppDesign.onSurfaceDark.withValues(
-                  alpha: AppDesign.disabledOpacity,
-                )
-              : AppDesign.onSurfaceDark,
-        ),
-      ),
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadiusFull),
-      side: BorderSide.none,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDesign.space12,
-        vertical: AppDesign.space8,
-      ),
-    ),
-
-    switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected)
-            ? AppDesign.surfaceDark
-            : s.contains(WidgetState.disabled)
-            ? AppDesign.onSurfaceDark.withValues(
-                alpha: AppDesign.disabledOpacity,
-              )
-            : AppDesign.outlineDark,
-      ),
-      trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.disabled)
-            ? AppDesign.onSurfaceDark.withValues(alpha: AppDesign.tonalOpacity)
-            : s.contains(WidgetState.selected)
-            ? AppDesign.primaryDark
-            : AppDesign.surfaceContainerHighestDark,
-      ),
-      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
-    ),
-
-    radioTheme: RadioThemeData(
-      fillColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected)
-            ? AppDesign.primaryDark
-            : AppDesign.outlineDark,
-      ),
-    ),
-
-    sliderTheme: SliderThemeData(
-      activeTrackColor: AppDesign.primaryDark,
-      inactiveTrackColor: AppDesign.primaryDark.withValues(alpha: 0.15),
-      thumbColor: AppDesign.primaryDark,
-      overlayColor: AppDesign.primaryDark.withValues(
-        alpha: AppDesign.tonalOpacity,
-      ),
-      trackHeight: 4,
-    ),
-
-    progressIndicatorTheme: ProgressIndicatorThemeData(
-      color: AppDesign.primaryDark,
-      linearTrackColor: AppDesign.primaryDark.withValues(alpha: 0.15),
-      linearMinHeight: 6,
-    ),
-
-    listTileTheme: const ListTileThemeData(
-      iconColor: AppDesign.onSurfaceDark,
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: AppDesign.space12,
-        vertical: AppDesign.space12,
-      ),
-    ),
-
-    badgeTheme: const BadgeThemeData(
-      backgroundColor: AppDesign.errorDark,
-      textColor: AppDesign.surfaceDark,
-    ),
-
-    segmentedButtonTheme: SegmentedButtonThemeData(
-      style: ButtonStyle(
-        side: const WidgetStatePropertyAll(BorderSide.none),
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? AppDesign.primaryDark
-              : AppDesign.surfaceContainerHighestDark,
-        ),
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? AppDesign.onPrimaryDark
-              : AppDesign.onSurfaceDark,
-        ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: AppDesign.borderRadius8),
-        ),
-      ),
-    ),
-
-    snackBarTheme: SnackBarThemeData(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: AppDesign.surfaceContainerHighestDark,
-      contentTextStyle: _textTheme.bodyMedium?.copyWith(
-        color: AppDesign.onSurfaceDark,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: AppDesign.borderRadius12),
-      insetPadding: AppDesign.padding16,
-      elevation: 0,
-    ),
-
-    bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Colors.transparent,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-    ),
+    outline: AppDesign.outlineDark,
+    extensions: const [AppShadows.dark, AppStatusColors.dark],
   );
 ''';
 

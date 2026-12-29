@@ -36,7 +36,9 @@ void main() {
       expect(source, contains('LiteRtLmModels.gemma4E2bIt.generic'));
       expect(
         source,
-        contains('installModelFromCatalog(model, foreground: true)'),
+        contains(
+          'installModelFromCatalog(\n      model,\n      foreground: true,\n    )',
+        ),
       );
       expect(source, contains('isModelInstalled(model.file.installFilename)'));
     });

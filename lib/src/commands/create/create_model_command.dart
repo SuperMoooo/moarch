@@ -164,7 +164,7 @@ class CreateModelCommand extends Command<int> {
     FileUtils.beginSession();
 
     try {
-      await FileUtils.writeFile(
+      await FileUtils.writeDartFile(
         modelFile,
         fields == null
             ? FeatureTemplates.model(

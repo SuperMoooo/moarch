@@ -28,7 +28,7 @@ abstract interface class AnalyticsService {
 /// [AnalyticsService] on Firebase Analytics.
 class FirebaseAnalyticsService implements AnalyticsService {
   FirebaseAnalyticsService([FirebaseAnalytics? analytics])
-      : _analytics = analytics ?? FirebaseAnalytics.instance;
+    : _analytics = analytics ?? FirebaseAnalytics.instance;
 
   final FirebaseAnalytics _analytics;
 

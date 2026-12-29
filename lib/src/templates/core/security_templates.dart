@@ -395,7 +395,7 @@ class ValidationService {
 
   /// The Luhn checksum of a card number.
   static bool luhnCheck(String cardNumber) {
-    var sum = 0;
+    var checksum = 0;
     var isEven = false;
 
     for (var i = cardNumber.length - 1; i >= 0; i--) {
@@ -407,11 +407,11 @@ class ValidationService {
         if (digit > 9) digit -= 9;
       }
 
-      sum += digit;
+      checksum += digit;
       isEven = !isEven;
     }
 
-    return sum % 10 == 0;
+    return checksum % 10 == 0;
   }
 
   /// Escapes the five HTML-significant characters.

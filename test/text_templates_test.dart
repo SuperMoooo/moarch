@@ -37,8 +37,7 @@ void main() {
       expect(
         output,
         contains(
-          'AppTextButtonType.plain ||\n'
-          '      AppTextButtonType.underlined => Colors.transparent,',
+          'if (type != AppTextButtonType.tonal) return Colors.transparent;',
         ),
       );
     });
@@ -48,8 +47,8 @@ void main() {
         output,
         contains(
           'decoration: type == AppTextButtonType.underlined\n'
-          '              ? TextDecoration.underline\n'
-          '              : TextDecoration.none,',
+          '                  ? TextDecoration.underline\n'
+          '                  : TextDecoration.none,',
         ),
       );
     });
@@ -58,7 +57,7 @@ void main() {
       expect(
         output,
         contains(
-          'final foreground = enabled\n'
+          'return _isEnabled\n'
           '        ? accent\n'
           '        : accent.withValues(alpha: AppDesign.disabledOpacity);',
         ),
@@ -93,14 +92,14 @@ void main() {
     test('bare leaves the label and the tap, and nothing else', () {
       // No TextButton means no padding, no minimum size, no ripple and no
       // shape — what an underlined link inside a sentence needs.
-      expect(output, contains('if (bare) {'));
+      expect(output, contains('bare ? _bareButton(child) : _button('));
       expect(output, contains('GestureDetector('));
-      expect(output, contains('onTap: handleTap,'));
+      expect(output, contains('onTap: _isEnabled ? _press : null,'));
       // The tap area is the label, not the width a stretched parent hands down.
       expect(output, contains('behavior: HitTestBehavior.deferToChild,'));
       // Both paths tap the same way, so bare keeps the haptic.
-      expect(output, contains('final handleTap = enabled'));
-      expect(output, contains('onPressed: handleTap,'));
+      expect(output, contains('  void _press() {\n    HapticFeedback.'));
+      expect(output, contains('onPressed: _isEnabled ? _press : null,'));
     });
 
     test('the alignment reaches the row and the label, not just the box', () {
@@ -108,11 +107,11 @@ void main() {
       // stretched button, whatever the button style's alignment says.
       expect(output, contains('mainAxisAlignment: rowAlignment,'));
       expect(output, contains('textAlign: textAlign,'));
-      expect(output, contains('alignment: resolvedAlignment,'));
+      expect(output, contains('alignment: _contentAlignment,'));
       expect(
         output,
         contains(
-          'final (rowAlignment, textAlign) = switch (resolvedAlignment.x) {\n'
+          'final (rowAlignment, textAlign) = switch (_contentAlignment.x) {\n'
           '      < 0 => (MainAxisAlignment.start, TextAlign.left),\n'
           '      > 0 => (MainAxisAlignment.end, TextAlign.right),',
         ),
@@ -376,8 +375,13 @@ void main() {
     test(
       'only the label size capitalizes, and caps can be forced either way',
       () {
-        expect(output, contains('final caps = uppercase ?? config.uppercase;'));
-        expect(output, contains('caps ? title.toUpperCase() : title,'));
+        expect(
+          output,
+          contains(
+            'bool get _isUppercase => uppercase ?? _sizeConfig().uppercase;',
+          ),
+        );
+        expect(output, contains('_isUppercase ? title.toUpperCase() : title,'));
       },
     );
 
@@ -387,7 +391,7 @@ void main() {
       expect(
         output,
         contains(
-          'letterSpacing: caps && config.letterSpacing < _capsLetterSpacing\n'
+          'letterSpacing: _isUppercase && config.letterSpacing < _capsLetterSpacing\n'
           '          ? _capsLetterSpacing\n'
           '          : config.letterSpacing,',
         ),
@@ -401,10 +405,7 @@ void main() {
         contains('CrossAxisAlignment get _crossAlign => switch (align)'),
       );
       // And it can only act because the heading claims the full width.
-      expect(
-        output,
-        contains('SizedBox(width: double.infinity, child: content)'),
-      );
+      expect(output, contains('SizedBox(\n          width: double.infinity,'));
     });
 
     test('the subtitle stays quiet whatever the variant says', () {
@@ -423,7 +424,7 @@ void main() {
     });
 
     test('a long title next to an icon truncates instead of overflowing', () {
-      expect(output, contains('Flexible(child: titleLine),'));
+      expect(output, contains('Flexible(child: titleText),'));
     });
 
     test('it is announced as a heading, not as more text', () {

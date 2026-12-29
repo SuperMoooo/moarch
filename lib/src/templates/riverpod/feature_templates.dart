@@ -546,7 +546,7 @@ class ${cls}View extends StatelessWidget {
 ''';
     }
 
-    return '''
+    return DartSource.format('''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -603,6 +603,6 @@ ${useFirestore ? '''
     return const SizedBox.shrink();
   }'''}
 }
-''';
+''');
   }
 }

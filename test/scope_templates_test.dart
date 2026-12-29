@@ -135,7 +135,10 @@ void main() {
     test('carries the feature\'s own blocs by default', () async {
       expect(await run(['orders', 'orders']), 0);
       final source = scope('orders', 'orders');
-      expect(source, contains('orders: context.read<OrdersBloc>(),'));
+      expect(
+        source,
+        contains('OrdersScope(orders: context.read<OrdersBloc>());'),
+      );
       expect(source, isNot(contains('AuthBloc')));
       expect(source, contains("import '../blocs/orders_bloc.dart';"));
     });

@@ -175,11 +175,11 @@ $_notificationsMethods
   /// Ask for notification permission — call it after onboarding, not on boot.
   Future<bool> requestPermissions() async {
     if (Platform.isIOS) {
-      final ios = _plugin
+      final iosPlugin = _plugin
           .resolvePlatformSpecificImplementation<
             IOSFlutterLocalNotificationsPlugin
           >();
-      return await ios?.requestPermissions(
+      return await iosPlugin?.requestPermissions(
             alert: true,
             badge: true,
             sound: true,
@@ -468,6 +468,7 @@ import '../../core/utils/app_logger.dart';
   }
 
   static const String _firebaseNotificationsPreamble = r'''
+
 // Setup:
 // 1. Run `flutterfire configure`.
 // 2. iOS: enable the Push Notifications and Background Modes (remote
@@ -530,17 +531,13 @@ Future<void> _showLocally(RemoteMessage message) async {
 
   static const String _foregroundLogOnly = r'''
   void _onForegroundMessage(RemoteMessage message) {
-    _log.i(
-      'Foreground message | title: ${message.notification?.title}',
-    );
+    _log.i('Foreground message | title: ${message.notification?.title}');
     // Android shows no system notification for foreground messages.
   }''';
 
   static const String _foregroundShowsLocally = r'''
   void _onForegroundMessage(RemoteMessage message) {
-    _log.i(
-      'Foreground message | title: ${message.notification?.title}',
-    );
+    _log.i('Foreground message | title: ${message.notification?.title}');
     // With the app open, Android shows no system notification, and iOS only for a `notification` block.
     if (!_isApplePlatform || message.notification == null) {
       _showLocally(message);
@@ -691,9 +688,7 @@ Future<void> _showLocally(RemoteMessage message) async {
       _messaging.unsubscribeFromTopic(topic);
 
   void _onForegroundMessage(RemoteMessage message) {
-    _log.i(
-      'Foreground message | title: ${message.notification?.title}',
-    );
+    _log.i('Foreground message | title: ${message.notification?.title}');
     // Android shows no system notification for foreground messages.
   }
 
@@ -850,14 +845,14 @@ $_launchUrlServiceBody''';
 
   /// Launch a URL string.
   Future<void> launch(String url, {LaunchMode? mode}) async {
-    final ValidationResult res = ValidationService.validate(
+    final validation = ValidationService.validate(
       url,
       inputType: InputType.url,
     );
 
-    if (!res.isValid) return;
+    if (!validation.isValid) return;
 
-    final uri = Uri.parse(res.sanitizedValue);
+    final uri = Uri.parse(validation.sanitizedValue);
     try {
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: mode ?? LaunchMode.externalApplication);
@@ -1155,9 +1150,10 @@ class LlmService {
   /// Downloads the model, reporting 0–100 to [onProgress].
   Future<void> install({void Function(int percent)? onProgress}) async {
     await ensureEdgeAi();
-    await FlutterEdgeAi.installModelFromCatalog(model, foreground: true)
-        .withProgress((percent) => onProgress?.call(percent))
-        .install();
+    await FlutterEdgeAi.installModelFromCatalog(
+      model,
+      foreground: true,
+    ).withProgress((percent) => onProgress?.call(percent)).install();
   }
 
   /// Starts a conversation.

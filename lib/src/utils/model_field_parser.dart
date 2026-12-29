@@ -1,3 +1,5 @@
+import 'dart_source.dart';
+
 /// Parses a Dart model file and builds an `.empty()` factory.
 class ModelFieldParser {
   /// Locates the body of `class [className]` in [source].
@@ -357,12 +359,14 @@ class ModelFieldParser {
     final args = fields
         .map((f) => '    ${f.name}: ${_defaultFor(f, enums)},')
         .join('\n');
-    return '''
+    final factory =
+        '''
 
   factory $className.empty() => $className(
 $args
   );
 ''';
+    return '\n${DartSource.formatMember(factory.trim())}\n';
   }
 
   static String _defaultFor(ModelField f, Set<String> enums) {

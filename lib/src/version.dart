@@ -3,7 +3,7 @@
 /// Keep this in sync with the `version:` field in `pubspec.yaml` — it can't
 /// be read from the pubspec at runtime once the package is globally
 /// activated, so it's duplicated here.
-const packageVersion = '12.0.0';
+const packageVersion = '12.0.1';
 
 /// The oldest moarch whose projects `create`, `update` and `doctor` still
 /// know, the major this release belongs to.

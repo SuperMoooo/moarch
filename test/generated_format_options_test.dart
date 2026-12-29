@@ -1,0 +1,211 @@
+import 'dart:io';
+
+import 'package:moarch/src/templates/config/config_templates.dart';
+import 'package:moarch/src/templates/core/cache_templates.dart';
+import 'package:moarch/src/templates/core/core_templates.dart';
+import 'package:moarch/src/templates/core/feature_flags_templates.dart';
+import 'package:moarch/src/templates/core/services_templates.dart';
+import 'package:moarch/src/templates/core/sync_templates.dart';
+import 'package:moarch/src/templates/stack_templates.dart';
+import 'package:moarch/src/utils/service_options.dart';
+import 'package:moarch/src/utils/state_management.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+/// `generated_format_test.dart` scaffolds with every default option at once,
+/// and a blank line can be right with two options on and missing with one. So
+/// each template that takes options is rendered with none of them, each one
+/// alone, each pair and all of them, then checked with the real `dart format`.
+void main() {
+  for (final stateManagement in StateManagement.values) {
+    test(
+      'every mix of options is formatted: ${stateManagement.name}',
+      () async {
+        final stack = StackTemplates(stateManagement);
+        final sources = <String, String>{
+          ..._mixes('main', stack.mainDart, [
+            #withLocalization,
+            #withEasyLocalization,
+            #withNotificationsService,
+            #withFirebaseNotifications,
+            #withCrashlytics,
+            #withSentry,
+            #withFirebase,
+            #withMaintenanceGate,
+            #withUpdateGate,
+            #withOnboarding,
+            #withMoAdapt,
+            #withDarkTheme,
+            #withThemeMode,
+            #withOfflineGate,
+            #withSync,
+          ]),
+          ..._mixes('dio_client', stack.dioClient, [
+            #withAuthFeature,
+            #withAppleSignIn,
+            #withGoogleSignIn,
+            #withPinning,
+            #withRequestId,
+            #withSentry,
+          ]),
+          ..._mixes('auth_remote_datasource', stack.authRemoteDatasource, [
+            #withPushNotifications,
+            #withAppleSignIn,
+            #withGoogleSignIn,
+          ]),
+          ..._mixes('auth_repository', stack.authRepository, [
+            #withPushNotifications,
+            #withLocalCache,
+            #withAppleSignIn,
+            #withGoogleSignIn,
+          ]),
+          ..._mixes('auth_event', stack.authEvent, [
+            #withAppleSignIn,
+            #withGoogleSignIn,
+          ]),
+          ..._mixes('auth_state', stack.authState, [#withEmailVerification]),
+          ..._mixes('auth_holder', stack.authHolder, [
+            #withPushNotifications,
+            #withConcurrency,
+            #withAppleSignIn,
+            #withGoogleSignIn,
+          ]),
+          ..._mixes(
+            'firebase_auth_remote_datasource',
+            stack.firebaseAuthRemoteDatasource,
+            [#withFirestore, #withPushNotifications],
+          ),
+          ..._mixes('firebase_auth_repository', stack.firebaseAuthRepository, [
+            #withFirestore,
+            #withPushNotifications,
+            #withLocalCache,
+          ]),
+          ..._mixes('firebase_auth_holder', stack.firebaseAuthHolder, [
+            #withPushNotifications,
+            #withConcurrency,
+          ]),
+          ..._mixes('maintenance_gate', stack.maintenanceGate, [
+            #withFirestore,
+            #withDio,
+          ]),
+          ..._mixes('update_gate', stack.updateGate, [
+            #withFirestore,
+            #withDio,
+          ]),
+          for (final withFirestore in [false, true])
+            'feature_flags_$withFirestore': FeatureFlagsTemplates.featureFlags(
+              stateManagement: stateManagement,
+              withFirestore: withFirestore,
+            ),
+          for (final useFirestore in [false, true])
+            for (final offlineFirst in [false, true])
+              'orders_view_${useFirestore}_$offlineFirst': stack.featureView(
+                'orders',
+                'Orders',
+                'orders',
+                hasHolder: true,
+                useFirestore: useFirestore,
+                offlineFirst: offlineFirst,
+              ),
+        };
+
+        await _expectFormatted(sources);
+      },
+    );
+  }
+
+  test('every mix of options is formatted: files both stacks share', () async {
+    final sources = <String, String>{
+      ..._mixes('app_theme', ConfigTemplates.appTheme, [#withDark]),
+      ..._mixes('app_design', CoreTemplates.appDesign, [#withDark]),
+      ..._mixes('api_constants', CoreTemplates.apiConstants, [
+        #withAuthFeature,
+        #withAppleSignIn,
+        #withGoogleSignIn,
+        #withDeviceToken,
+        #withMaintenanceGate,
+        #withUpdateGate,
+        #withFeatureFlags,
+      ]),
+      ..._mixes('app_database', CacheTemplates.appDatabase, [
+        #withSync,
+        #encrypted,
+        #keepRecords,
+      ]),
+      ..._mixes('local_cache', CacheTemplates.localCache, [#withSync]),
+      ..._mixes('safe_firebase_call', CoreTemplates.safeFirebaseCall, [
+        #withAuth,
+      ]),
+      ..._mixes('background_sync', SyncTemplates.backgroundSync, [
+        #withRestAuth,
+      ]),
+      ..._mixes(
+        'firebase_notifications',
+        ServicesTemplates.firebaseNotificationsService,
+        [#withLocalNotifications],
+      ),
+      for (final option in ServiceOptions.all)
+        ..._mixes(
+          option.name,
+          ({
+            bool withDio = false,
+            bool withFirestore = false,
+            bool withFirebaseAuth = false,
+            bool withBiometric = false,
+          }) => option.template(
+            ServiceVariant(
+              withDio: withDio,
+              withFirestore: withFirestore,
+              withFirebaseAuth: withFirebaseAuth,
+              withBiometric: withBiometric,
+            ),
+          ),
+          [#withDio, #withFirestore, #withFirebaseAuth, #withBiometric],
+        ),
+    };
+
+    await _expectFormatted(sources);
+  });
+}
+
+/// [template] rendered with none of [flags], each alone, each pair and all.
+Map<String, String> _mixes(String name, Function template, List<Symbol> flags) {
+  final mixes = <Set<Symbol>>[
+    {},
+    for (final (index, flag) in flags.indexed) ...[
+      {flag},
+      for (final other in flags.skip(index + 1)) {flag, other},
+    ],
+    flags.toSet(),
+  ];
+  return {
+    for (final (index, mix) in mixes.indexed)
+      '${name}_$index': _render(template, mix),
+  };
+}
+
+String _render(Function template, Set<Symbol> mix) =>
+    Function.apply(template, const [], {for (final flag in mix) flag: true})
+        as String;
+
+Future<void> _expectFormatted(Map<String, String> sources) async {
+  final directory = await Directory.systemTemp.createTemp('moarch_mixes');
+  addTearDown(() => directory.delete(recursive: true));
+  for (final MapEntry(key: name, value: source) in sources.entries) {
+    await File(p.join(directory.path, '$name.dart')).writeAsString(source);
+  }
+
+  final result = await Process.run(
+    'dart',
+    ['format', '--output=none', '--show=changed', '.'],
+    workingDirectory: directory.path,
+    runInShell: Platform.isWindows,
+  );
+
+  final unformatted = [
+    for (final line in (result.stdout as String).split('\n'))
+      if (line.startsWith('Changed ')) line.trim(),
+  ];
+  expect(unformatted, isEmpty);
+  expect(result.exitCode, 0, reason: '${result.stderr}');
+}

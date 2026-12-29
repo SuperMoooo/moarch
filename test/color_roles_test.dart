@@ -137,35 +137,36 @@ void main() {
 
         test('puts text on the accent in onPrimary, never in a literal', () {
           expect(half, isNot(contains('Colors.white')));
-          expect(half, contains('foregroundColor: AppDesign.onPrimary$s,'));
+          expect(half, contains('foregroundColor: colors.onPrimary,'));
           expect(
             half,
-            contains(
-              'checkColor: const WidgetStatePropertyAll('
-              'AppDesign.onPrimary$s)',
-            ),
+            contains('checkColor: WidgetStatePropertyAll(colors.onPrimary)'),
           );
         });
 
         test('keeps the accent off resting inputs and on focus', () {
+          expect(half, contains('prefixIconColor: colors.onSurfaceVariant,'));
+          expect(half, contains('primary: AppDesign.primary$s,'));
           expect(
             half,
-            contains('prefixIconColor: AppDesign.onSurfaceMuted$s,'),
+            contains(
+              'focusedBorder: '
+              'border(BorderSide(color: colors.primary, width: 1.5)),',
+            ),
           );
-          expect(half, contains('color: AppDesign.primary$s,\n'));
-          expect(half, contains('width: 1.5'));
-          expect(half, contains(': AppDesign.outline$s,\n'));
+          expect(half, contains('    outline: AppDesign.outline$s,\n'));
+          expect(half, contains(': outline,\n'));
           expect(half, contains('side: WidgetStateBorderSide.resolveWith('));
         });
 
         test('greys out a disabled checkbox and switch', () {
           final checkbox = half.substring(
-            half.indexOf('checkboxTheme:'),
-            half.indexOf('textSelectionTheme:'),
+            half.indexOf('CheckboxThemeData _checkboxTheme('),
+            half.indexOf('RadioThemeData _radioTheme('),
           );
           final switches = half.substring(
-            half.indexOf('switchTheme:'),
-            half.indexOf('radioTheme:'),
+            half.indexOf('SwitchThemeData _switchTheme('),
+            half.indexOf('DatePickerThemeData _datePickerTheme('),
           );
           expect(
             CoreTemplates.appDesign(),
@@ -173,16 +174,16 @@ void main() {
           );
           for (final theme in [checkbox, switches]) {
             expect(theme, contains('WidgetState.disabled'));
-            expect(
-              theme,
-              contains(
-                RegExp(
-                  'AppDesign\\.onSurface$s\\.withValues\\(\\s*'
-                  'alpha: AppDesign\\.disabledOpacity',
-                ),
-              ),
-            );
+            expect(theme, contains('? _disabledColor(colors)'));
           }
+          expect(half, contains('onSurface: AppDesign.onSurface$s,'));
+          expect(
+            half,
+            contains(
+              '_disabledColor(ColorScheme colors) =>\n'
+              '      colors.onSurface.withValues(alpha: AppDesign.disabledOpacity)',
+            ),
+          );
         });
 
         test('fills fields and segments from the highest layer', () {
@@ -190,22 +191,24 @@ void main() {
           // field at rest with no edge at all.
           expect(
             half,
-            contains('fillColor: AppDesign.surfaceContainerHighest$s,'),
+            contains(
+              'surfaceContainerHighest: AppDesign.surfaceContainerHighest$s,',
+            ),
           );
+          expect(half, contains('fillColor: colors.surfaceContainerHighest,'));
           final segmented = half.substring(
-            half.indexOf('segmentedButtonTheme:'),
+            half.indexOf('SegmentedButtonThemeData _segmentedButtonTheme('),
           );
-          expect(segmented, contains(': AppDesign.surfaceContainerHighest$s,'));
+          expect(segmented, contains(': colors.surfaceContainerHighest,'));
           expect(
             half,
-            isNot(contains('fillColor: AppDesign.surfaceContainerLowest')),
+            isNot(contains('fillColor: colors.surfaceContainerLowest')),
           );
         });
 
         test('writes a picked chip in onSurface, not onSecondary', () {
           final chip = half.substring(
-            half.indexOf('chipTheme:'),
-            half.indexOf('switchTheme:'),
+            half.indexOf('ChipThemeData _chipTheme('),
           );
           // The theme's labelStyle replaces the chip's default outright, so
           // it has to start from a full text style.
@@ -213,14 +216,14 @@ void main() {
             chip,
             contains('labelStyle: _textTheme.labelLarge?.copyWith('),
           );
-          expect(chip, contains(': AppDesign.onSurface$s,'));
+          expect(chip, contains(': colors.onSurface,'));
         });
 
         test('hints and unselected tabs use the muted tone, not an alpha', () {
           expect(half, isNot(contains('alpha: 0.35')));
           expect(
             half,
-            contains('unselectedLabelColor: AppDesign.onSurfaceMuted$s,'),
+            contains('unselectedLabelColor: colors.onSurfaceVariant,'),
           );
         });
 
@@ -251,8 +254,7 @@ void main() {
           expect(
             half,
             contains(
-              'color: AppDesign.outline$s,\n'
-              '      size: AppDesign.iconMedium,',
+              'IconThemeData(color: outline, size: AppDesign.iconMedium),',
             ),
           );
         });
@@ -261,10 +263,12 @@ void main() {
           expect(
             half,
             contains(
-              'appBarTheme: const AppBarTheme(\n'
-              '      backgroundColor: AppDesign.surface$s,',
+              'appBarTheme: AppBarTheme(\n'
+              '      backgroundColor: colors.surface,',
             ),
           );
+          expect(half, contains('scaffoldBackgroundColor: colors.surface,'));
+          expect(half, contains('      surface: AppDesign.surface$s,'));
         });
       });
     }
@@ -288,7 +292,7 @@ void main() {
       () {
         final button = SharedTemplates.appButton();
         expect(button, contains('AppButtonType.filled when !_isAccented => ('));
-        expect(button, contains('theme.colorScheme.surfaceContainerHighest,'));
+        expect(button, contains('colorScheme.surfaceContainerHighest,'));
         expect(
           button,
           contains(

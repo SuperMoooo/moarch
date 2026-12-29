@@ -132,7 +132,7 @@ abstract class LoginResponseModel with _\$LoginResponseModel {
       // Read off the freezed factory's parameters — a freezed class declares
       // no fields for the old parser to find.
       expect(source, contains('id: 0,'));
-      expect(source, contains('token: null,'));
+      expect(source, contains('token: null);'));
       // The class is LoginResponseModel — a factory named for the feature alone
       // would not compile.
       expect(source, isNot(contains('factory LoginResponse.empty()')));
@@ -213,7 +213,7 @@ class OrderModel {
       expect(code, 0);
       final source = await File(modelPath('orders', 'order')).readAsString();
       expect(source, contains('id: 0,'));
-      expect(source, contains('meta: const {},'));
+      expect(source, contains('meta: const {});'));
     });
 
     test('a second run changes nothing', () async {

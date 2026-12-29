@@ -262,12 +262,12 @@ class AppDragSection extends StatelessWidget {
     return AnimatedBuilder(
       animation: animation,
       builder: (context, _) {
-        final t = Curves.easeInOut.transform(animation.value);
+        final progress = Curves.easeInOut.transform(animation.value);
         return Transform.scale(
-          scale: 1 + _liftScale * t,
+          scale: 1 + _liftScale * progress,
           child: Material(
             color: Colors.transparent,
-            elevation: _liftElevation * t,
+            elevation: _liftElevation * progress,
             borderRadius: shape.radius(),
             child: child,
           ),

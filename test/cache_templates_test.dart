@@ -43,10 +43,10 @@ void main() {
       expect(
         source,
         contains(
-          '          for (final table in allTables) {\n'
-          '            await m.deleteTable(table.actualTableName);\n'
-          '            await m.createTable(table);\n'
-          '          }',
+          '      for (final table in allTables) {\n'
+          '        await migrator.deleteTable(table.actualTableName);\n'
+          '        await migrator.createTable(table);\n'
+          '      }',
         ),
       );
     });
@@ -58,10 +58,10 @@ void main() {
       expect(
         source,
         contains(
-          '          for (final table in allTables) {\n'
-          '            if (await _tableExists(table.actualTableName)) continue;\n'
-          '            await m.createTable(table);\n'
-          '          }',
+          '      for (final table in allTables) {\n'
+          '        if (await _tableExists(table.actualTableName)) continue;\n'
+          '        await migrator.createTable(table);\n'
+          '      }',
         ),
       );
       expect(source, contains('Future<bool> _tableExists(String name)'));
@@ -316,7 +316,7 @@ void main() {
           useFirestore: true,
           offlineFirst: true,
         ),
-        contains(r"title: Text('${order.id}'),"),
+        contains(r"title: Text('${order.id}'))"),
       );
       // A Firestore id is already a String.
       expect(
@@ -327,7 +327,7 @@ void main() {
           hasHolder: true,
           useFirestore: true,
         ),
-        contains('title: Text(order.id),'),
+        contains('title: Text(order.id))'),
       );
     });
   });

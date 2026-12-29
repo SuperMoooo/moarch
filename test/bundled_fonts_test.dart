@@ -97,11 +97,11 @@ void main() {
     ]) {
       expect(styleOf(role), contains('AppDesign.bodyFont'), reason: role);
     }
+    expect(theme, contains('get light => _themeFor('));
+    expect(theme, contains('get dark => _themeFor('));
     expect(
-      '    fontFamily: AppDesign.bodyFont,\n    colorScheme'
-          .allMatches(theme)
-          .length,
-      2,
+      theme.substring(theme.indexOf('ThemeData _themeFor(')),
+      contains('    fontFamily: AppDesign.bodyFont,\n    colorScheme'),
     );
   });
 

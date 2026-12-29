@@ -2,6 +2,39 @@
 
 All notable changes to this package are documented in this file, newest first.
 
+## 12.0.1
+
+### Fixed
+
+- **`AppCalendar` no longer crashes.** The month arrows of `table_calendar`
+  need the framework's own Material, which an app on `material_ui` does not
+  have, so the calendar threw as soon as it was shown. `AppCalendar` now draws
+  its own header. An existing project gets it with `moarch update calendar`.
+- **Generated files are formatted whatever you tick.** Several files (the
+  session lock, the feature flags, the auth repositories, a feature's screen)
+  came out unformatted with some combinations of options.
+- **And whatever you name a feature.** `create feature`, `bloc`, `model`,
+  `scope` and `table`, and the routes, endpoints and registrations they add,
+  came out unformatted when a name was very short or long, so the project's CI
+  failed on `dart format`.
+
+- **`create table` moves the right registration.** It missed one the formatter
+  had wrapped (a long feature name), and `create table item` could move
+  `order_item`'s instead. Either way the project stopped compiling.
+
+### Changed
+
+- **The generated code is easier to read.** Variables have full names
+  (`stackTrace`, `colorScheme`, `isSelected`) in place of `st`, `cs` and `sel`,
+  and the long functions in the theme, the UI kit, `main.dart` and the
+  design-system preview are split into small named ones. No public widget
+  parameter changed.
+- `AppDesign.fontSize13` is gone, because only the old calendar header read
+  it. If your own code uses it, keep the constant when you refresh
+  `app_design.dart`.
+- To take the new versions of files you have not edited, run
+  `moarch update all`. Edited files are left as they are.
+
 ## 12.0.0
 
 **Breaking**

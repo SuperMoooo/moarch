@@ -39,7 +39,7 @@ Size limit: each feature has at most 8 acceptance criteria and 6 tasks, in one p
 | # | Brief | Depends on | Attack | Status |
 |---|---|---|---|---|
 | B1 | core-features | — | done (4 rounds) | shipped 2026-12-03 as 11.7.0 |
-| B2 | project-file-reads | B1 | yes | waiting |
+| B2 | [project-file-reads](../project-file-reads/) | B1 | yes | on the line |
 | B3 | create-table-safe-edits | B2 | yes | waiting |
 | B4 | keep-records-refusal | B3 | yes | waiting |
 | B5 | create-table-fields | B1 | no | built 2026-12-29 for 12.0.0, outside the factory |
@@ -70,13 +70,16 @@ A project file that is not UTF-8 stops commands with a raw error, in four places
 Add one helper for reading project files that reports a file it cannot decode. Use it in each of those places. Each command then either skips the file with a report or stops cleanly, saying which file it is. A file the command must change stops it before anything is written.
 This brief may be too big for one feature. If the plan station finds it over the size limit, split it by command.
 Done when: a Latin-1 or UTF-16 file causes no raw error in `package-name`, `doctor`, `update`, `create table` or `create theme`; each run names the file; and nothing is half-written.
-Findings: P9, P12, D8, C10. No proof tests: each was proved by a CLI run, so the brief writes its own failing tests first.
+`create table`'s part of C10 moved to B3 on 2026-12-29, to keep this brief within the size limit.
+Findings: P9, P12, D8, C10 (part). No proof tests: each was proved by a CLI run, so the brief writes its own failing tests first.
 
 ### B3 create-table-safe-edits
 `create table` edits the developer's files in ways that can break the project:
-- It matches the datasource registration as a substring, so it moves another feature's registration (C1).
+- It matches the datasource registration as a substring, so it moves another feature's registration (C1). Fixed for 12.0.1 on 2026-12-29, outside the factory; its proof is now `test/create_table_moves_only_its_own_feature_registration_test.dart`.
 - It has no rollback, so a failed write leaves the project half-moved (C9).
 - It decides the `schemaVersion` bump from whether the table file changed in this run. A re-run after a failed run therefore registers the table without the bump, and the bump must instead be decided from the tables `AppDatabase` already lists (C9's proof).
+- It writes the table before it reads `app_database.dart`, `local_cache.dart`, the datasource and `config/di/`, so one of those not being UTF-8 leaves the project half-moved (C10, from B2).
+- Its scan for names skips a file it cannot decode without naming it (C10, from B2).
 - It patches `_row` with a regex that can run on and delete the method after it, and it adds no to-do when the regex misses (C12).
 
 The fix:
@@ -92,7 +95,7 @@ Done when:
 - `item` and `order_item` each move only their own registration.
 - A re-run never deletes the developer's code.
 - The three proofs pass.
-Findings: C1, C9, C12. Proofs in `proofs/create-commands/`: `create_table_moves_only_its_own_feature_registration_test.dart`, `create_table_bumps_schema_when_database_lacks_table_test.dart` and `create_table_updates_row_mapping_in_crlf_checkout_test.dart`.
+Findings: C1, C9, C10 (part), C12. Proofs in `proofs/create-commands/`: `create_table_moves_only_its_own_feature_registration_test.dart`, `create_table_bumps_schema_when_database_lacks_table_test.dart` and `create_table_updates_row_mapping_in_crlf_checkout_test.dart`.
 
 ### B4 keep-records-refusal
 A keep-records project is one where a feature has a local datasource and no remote one. There, `create table` breaks the user's data in two ways:
@@ -211,6 +214,9 @@ Done when: each of the three has a test that failed before and passes after; U17
 Findings: U17, U18, U19 (rest).
 
 ## Later
+- 2026-12-29, from checking 12.0.1: on a Firebase auth project, `create tests` writes auth tests that fail as generated (19 on Riverpod, 5 on bloc). The same tests fail with 12.0.0.
+- 2026-12-29, from checking 12.0.1: `create empty-factories` writes `XModel(...)` without `const`, so `flutter analyze` reports `prefer_const_constructors` on models whose defaults are all constants. Same in 12.0.0.
+- 2026-12-29, from planning B2 (project-file-reads): an unreadable `.moarch.yaml` switches off the version check, so `create`, `update` and `api` run on a project from an older major. Decide whether they should refuse.
 - 2026-12-03, from the plan review: `AGENTS.md` and `.agents/skills/release/SKILL.md` say "every push that carries a new version publishes it", but no CI job publishes. Correct both.
 - 2026-12-03, from the plan review: no CI job proves the SDK floor (Dart 3.9.0), macOS or Windows. Consider a CI matrix.
 - 2026-12-03, from the initiative station: "generated_with" is stamped by commands other than `init` (D6, C5). Take both together if they are taken up.

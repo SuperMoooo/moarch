@@ -39,6 +39,25 @@ abstract final class DartSource {
     }
   }
 
+  /// Formats one class [member], indented two spaces, the way `dart format`
+  /// would.
+  static String formatMember(String member) {
+    final lines = format('class _ {\n$member\n}\n').trimRight().split('\n');
+    return lines.length < 3
+        ? member
+        : lines.sublist(1, lines.length - 1).join('\n');
+  }
+
+  /// Formats [expression] as one entry of a list, [indent] spaces in and with
+  /// its trailing comma.
+  static String formatListEntry(String expression, {required int indent}) {
+    final statement = DartFormatter(
+      languageVersion: DartFormatter.latestLanguageVersion,
+      indent: indent,
+    ).formatStatement('$expression;').trimRight();
+    return '${statement.substring(0, statement.length - 1)},';
+  }
+
   /// Puts a blank line wherever two neighbouring directives change kind —
   /// `dart:`, `package:`, relative.
   ///
@@ -89,9 +108,11 @@ abstract final class DartSource {
     final matches = importPattern.allMatches(source).toList();
     if (matches.isEmpty) return '${missing.join('\n')}\n$source';
 
-    final last = matches.last.end;
-    return '${source.substring(0, last)}\n${missing.join('\n')}'
-        '${source.substring(last)}';
+    final lastImport = matches.last;
+    final withMissing = _separateImportGroups(
+      [lastImport.group(0)!, ...missing].join('\n'),
+    );
+    return source.replaceRange(lastImport.start, lastImport.end, withMissing);
   }
 
   /// Inserts [block] on its own lines directly above the line holding

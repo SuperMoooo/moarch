@@ -42,7 +42,7 @@ void main() {
       expect(
         output,
         contains(
-          'final colors = markers[DateTime.utc(day.year, day.month, day.day)];',
+          '_dotsFor(markers[DateTime.utc(day.year, day.month, day.day)]),',
         ),
       );
     });
@@ -184,7 +184,26 @@ void main() {
           '          : AvailableGestures.horizontalSwipe,',
         ),
       );
-      expect(output, contains('formatButtonVisible: widget.canChangeFormat,'));
+      expect(
+        output,
+        contains(
+          'formatLabel: widget.canChangeFormat\n'
+          '              ? _formatLabels[_tableFormat]\n'
+          '              : null,',
+        ),
+      );
+      expect(
+        output,
+        contains('if (formatLabel != null)\n          TextButton('),
+      );
+    });
+
+    test('draws its own header buttons', () {
+      // table_calendar's need the framework's Material and crash without it.
+      expect(output, contains('formatButtonVisible: false,'));
+      expect(output, contains('leftChevronVisible: false,'));
+      expect(output, contains('rightChevronVisible: false,'));
+      expect(output, contains('=> _CalendarHeader('));
     });
 
     test('the format list always contains the format in use', () {
@@ -194,8 +213,14 @@ void main() {
     });
 
     test('no onSelected makes it a read-only display', () {
-      expect(output, contains('final enabled = widget.onSelected != null;'));
-      expect(output, contains('onDaySelected: enabled'));
+      expect(
+        output,
+        contains(
+          'onDaySelected: widget.onSelected == null || widget.readOnly\n'
+          '          ? null\n'
+          '          : _select,',
+        ),
+      );
     });
 
     test('turning the page does not fight the page animation', () {
@@ -203,7 +228,7 @@ void main() {
       // setState here rebuilds it mid-animation.
       expect(
         output,
-        contains('_focused = focusedDay;\n        _reportRange();'),
+        contains('    _focused = focusedDay;\n    _reportRange();'),
       );
     });
 
@@ -211,7 +236,7 @@ void main() {
       final spec = WidgetCatalog.all.firstWhere((s) => s.name == 'calendar');
       expect(spec.file, 'calendar/app_calendar.dart');
       expect(spec.category, 'Inputs');
-      expect(spec.packages, ['table_calendar: ']);
+      expect(spec.packages, ['table_calendar: ', 'intl: ']);
       expect(spec.deps, ['variants']);
       expect(spec.needsRouter, isFalse);
     });

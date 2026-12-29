@@ -39,7 +39,10 @@ void main() {
       expect(source, contains('ApiConstants.configFlags,'));
       expect(source, contains('Timer.periodic(pollInterval'));
       expect(source, contains('AppLifecycleListener(onResume:'));
-      expect(source, contains("_log.w('Not read, keeping the last flags'"));
+      expect(
+        source,
+        contains("_log.w(\n        'Not read, keeping the last flags',"),
+      );
       expect(source, isNot(contains('cloud_firestore')));
     });
 
