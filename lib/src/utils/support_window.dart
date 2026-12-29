@@ -18,10 +18,20 @@ abstract final class SupportWindow {
 
   /// Whether a project scaffolded by [version] is covered. A version that
   /// does not parse is not.
-  static bool covers(String version) {
+  static bool covers(String version) => _isAtLeast(version, supportedSince);
+
+  /// Whether the project in [projectRoot] was scaffolded before [release],
+  /// and so never offered what that release added. A project without a
+  /// manifest cannot say, so it counts as not.
+  static bool predates(String projectRoot, String release) {
+    final version = ProjectManifest.load(projectRoot)?.generatedWith;
+    return version != null && !_isAtLeast(version, release);
+  }
+
+  static bool _isAtLeast(String version, String release) {
     final parts = _partsOf(version);
     if (parts == null) return false;
-    final floor = _partsOf(supportedSince)!;
+    final floor = _partsOf(release)!;
     for (var i = 0; i < floor.length; i++) {
       if (parts[i] != floor[i]) return parts[i] > floor[i];
     }

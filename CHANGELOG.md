@@ -2,6 +2,47 @@
 
 All notable changes to this package are documented in this file, newest first.
 
+## 12.2.0
+
+From April 2027 Google Play requires an app with sign-in to open signed in after
+the user moves to a new Android phone
+([the requirement](https://support.google.com/googleplay/android-developer/answer/17492799)).
+The REST auth feature now does it. Flutter's stable native interop gets a guide.
+
+### Added
+
+- **Zero-tap sign-in on a new Android phone**, a `moarch init` option for the
+  REST auth feature, on by default. Untick it for a permanently private app,
+  which Google exempts. It keeps an Android restore key in step with the
+  session: made at sign-in, used on the first launch of the next phone, deleted
+  at sign-out. A failure is logged and never stops a normal sign-in.
+- **Your backend needs four endpoints for it** (`/auth/restore-key/options`,
+  `/auth/restore-key`, `/auth/restore/options`, `/auth/restore`). `docs/AUTH.md`
+  has their payloads, what the server must check and how to test a transfer.
+  Until they exist the app works as before.
+- **`docs/NATIVE.md` and the `moarch-native-code` skill**: calling Kotlin, Swift
+  or a platform SDK with Pigeon, JNIgen or FFIgen, with a full example of each
+  and where the code goes in the project.
+
+### Existing projects
+
+- `moarch doctor` offers a REST project zero-tap sign-in, and `--fix` adds the
+  new files, the Gradle dependencies and the `MainActivity` registration. Then
+  run `moarch update api-constants` and
+  `moarch update auth auth-doc di-core di-data dio-client`. An auth repository
+  you edited is left alone: `docs/AUTH.md` lists the lines to add, and `doctor`
+  warns until it has them.
+- `moarch doctor --fix` also adds the native guide and the skill.
+
+### Docs
+
+- `docs/AUTH.md` of a Firebase Auth project explains the same rule. Google plans
+  to build it into Firebase Authentication in the first quarter of 2027, so
+  there is nothing to write, only an upgrade before April. The release checklist
+  has a line for it.
+- The device integrity option says that `app_device_integrity` still needs
+  CocoaPods on iOS, whose registry is now read-only.
+
 ## 12.1.0
 
 An editor or a script sometimes saves a project file as UTF-16 or Latin-1.

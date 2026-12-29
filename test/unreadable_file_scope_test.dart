@@ -34,7 +34,7 @@ const Map<String, List<String>> _findingsAllowedToGo = {
   _vscode: ['flutterSdkPath'],
   _apiConstants: ['api_constants.dart has no'],
   _theme: [],
-  _gradle: ['compiles against', 'com.example'],
+  _gradle: ['compiles against', 'com.example', 'Zero-tap sign-in'],
   _androidManifest: ['platform declarations', 'data_module.dart has no'],
   _infoPlist: ['platform declarations'],
   _xcodeProject: ['com.example'],

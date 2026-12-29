@@ -80,6 +80,14 @@ abstract final class SkillsTemplates {
           'committed.',
     ),
     AgentSkill._(
+      'native-code',
+      'Call Android or iOS code from this moarch project: your own Kotlin and '
+          'Swift through Pigeon, or a platform SDK straight from Dart with '
+          'JNIgen and FFIgen. Picks the tool, generates the bindings and '
+          'wraps them in a service. Use when a feature needs something only '
+          'the platform has and no maintained package covers it.',
+    ),
+    AgentSkill._(
       'write-tests',
       'Write or update tests in this moarch project: generate them with '
           '`moarch create tests`, then complete them. Use when asked for '
@@ -165,6 +173,7 @@ abstract final class SkillsTemplates {
       'build-screen' => _buildScreen(o),
       'preview-widget' => _previewWidget(o),
       'add-env-key' => _addEnvKey(o),
+      'native-code' => _nativeCode(o),
       'write-tests' => _writeTests(o),
       'fix-bug' => _fixBug(o),
       'update-scaffold' => _updateScaffold(),
@@ -1366,6 +1375,45 @@ never hard-code the value, never log it.
    the secret.''' : ''}
 
 ${_done(o)}''';
+
+  // ── native-code ────────────────────────────────────────────────────────────
+
+  static String _nativeCode(SkillOptions o) =>
+      '''
+${_intro('Call native code')}
+`docs/NATIVE.md` has a complete example of each tool. Read the one you need
+before writing anything.
+
+## Steps
+
+1. **Look for a package first** on pub.dev: maintained, Android and iOS. If
+   one does the job, use it and stop here.
+2. **Pick the tool.** Pigeon by default: a little Kotlin and Swift of your own,
+   called with types. JNIgen (Android) or FFIgen (iOS, on a Mac) to call an
+   existing SDK from Dart, for a large API, heavy data or a call that cannot
+   be async. Do not write a `MethodChannel` by hand.
+3. **Generate the bindings** into `lib/core/services/`, named `*.pigeon.dart`,
+   `*.jni.dart` or `*.objc.dart`. Never `*.g.dart`: it is gitignored and CI
+   only runs build_runner. Commit them, and never edit them: change the
+   declaration and generate again.
+4. **Write the native side** for both platforms, or say which one lacks it.
+   Register it in `MainActivity.kt` and `AppDelegate.swift`. A new Swift file
+   has to be added to the Runner target in Xcode: tell the user, a file only
+   in the folder is not compiled.
+5. **Wrap it in a service** in `lib/core/services/`, the only file that imports
+   the bindings. Check `Platform.isAndroid` / `Platform.isIOS` there, catch
+   `PlatformException` there, and register it in
+   `lib/config/di/core_module.dart`.
+6. **Permissions** go in `AndroidManifest.xml` and `Info.plist`.
+7. **Test** the code that uses the service with a mock of the service. The
+   native side itself needs a device: run the app (a full restart, hot reload
+   does not reload Kotlin or Swift) and say so if you could not.
+
+${_done(o)}
+
+and the app builds for each platform you changed: `fvm flutter build apk
+--debug`, and `fvm flutter build ios --debug --no-codesign` on a Mac.
+''';
 
   // ── write-tests ────────────────────────────────────────────────────────────
 

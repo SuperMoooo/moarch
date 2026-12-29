@@ -1,6 +1,8 @@
 import '../../utils/service_options.dart';
 import '../../utils/state_management.dart';
+import 'native_docs_templates.dart';
 import 'readme_templates.dart';
+import 'zero_tap_docs_templates.dart';
 
 /// What the generated project's documentation varies with: the stack and
 /// every option that adds files a guide would describe.
@@ -47,6 +49,7 @@ class DocsOptions {
     this.withAppLifecycle = false,
     this.withPreferences = false,
     this.withAppleSignIn = false,
+    this.withZeroTapSignIn = false,
     this.withApiClient = false,
   });
 
@@ -161,6 +164,9 @@ class DocsOptions {
 
   /// Sign in with Apple: always with Firebase auth, opt-in with REST.
   final bool withAppleSignIn;
+
+  /// The REST auth feature restores the session on a new Android phone.
+  final bool withZeroTapSignIn;
 
   /// Whether the project is on bloc.
   bool get bloc => stateManagement.isBloc;
@@ -317,6 +323,16 @@ abstract final class ProjectDocsTemplates {
       title: 'Deep links',
       answers: 'The domain files and checks that make https links open the app',
       applies: _hasDeepLinks,
+    ),
+    const ProjectDoc(
+      slug: 'native-doc',
+      file: 'NATIVE.md',
+      title: 'Native code',
+      answers:
+          'Calling Kotlin, Swift or a platform SDK: which tool, and an example '
+          'of each',
+      applies: _always,
+      render: NativeDocsTemplates.guide,
     ),
     ProjectDoc(
       slug: 'testing-doc',
@@ -730,6 +746,11 @@ datasource and the fields of `UserModel`, to match your API.
 Tokens only ever live in `TokenStorage`, never in `SharedPreferences` or in
 state.
 ''';
+    final zeroTap = o.withFirebaseAuthFeature
+        ? ZeroTapDocsTemplates.firebase()
+        : o.withZeroTapSignIn
+        ? ZeroTapDocsTemplates.rest()
+        : ZeroTapDocsTemplates.notGenerated();
     return '''
 ${header('Authentication', 'How a user signs in, and how the session is kept.')}
 The auth feature lives in `lib/features/auth/`, built like any other feature
@@ -738,7 +759,7 @@ The auth feature lives in `lib/features/auth/`, built like any other feature
 ```dart
 $call
 ```
-$backend$cache$redirect
+$backend$cache$redirect$zeroTap
 ## Changing it
 
 - **A field on the user** → add it to the model, run `build_runner`.

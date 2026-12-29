@@ -28,6 +28,18 @@ The ID one call to the backend carries, the same across its retries, that
 ties the app's error for it to every line the backend logged for it.
 _Avoid_: Correlation ID, trace ID
 
+## Sign-in
+
+**Zero-tap sign-in**:
+An app opening already signed in on the user's new Android phone, with nothing
+to tap or type.
+_Avoid_: Auto login, silent sign-in, session transfer
+
+**Restore key**:
+The key pair Android keeps for one app and copies to the user's next phone,
+which proves to the backend who was signed in.
+_Avoid_: Passkey, restore token, backup key
+
 ## Backend API
 
 **API spec**:

@@ -239,6 +239,7 @@ class StackTemplates {
     bool withAuthFeature = false,
     bool withAppleSignIn = false,
     bool withGoogleSignIn = false,
+    bool withZeroTapSignIn = false,
     bool withPinning = false,
     bool withRequestId = false,
     bool withSentry = false,
@@ -246,6 +247,7 @@ class StackTemplates {
     withAuthFeature: withAuthFeature,
     withAppleSignIn: withAppleSignIn,
     withGoogleSignIn: withGoogleSignIn,
+    withZeroTapSignIn: withZeroTapSignIn,
     withPinning: withPinning,
     withRequestId: withRequestId,
     withSentry: withSentry,
@@ -309,6 +311,7 @@ class StackTemplates {
     bool withFirebaseNotifications = false,
     bool withDebouncer = false,
     bool withBiometric = false,
+    bool withZeroTapSignIn = false,
     bool withConnectivity = false,
     bool withAppLifecycle = false,
     bool withPreferences = false,
@@ -335,6 +338,7 @@ class StackTemplates {
     withFirebaseNotifications: withFirebaseNotifications,
     withDebouncer: withDebouncer,
     withBiometric: withBiometric,
+    withZeroTapSignIn: withZeroTapSignIn,
     withConnectivity: withConnectivity,
     withAppLifecycle: withAppLifecycle,
     withPreferences: withPreferences,
@@ -353,9 +357,11 @@ class StackTemplates {
     bool withFirebaseAuthFeature = false,
     bool withFirebaseNotifications = false,
     bool withLocalCache = false,
+    bool withZeroTapSignIn = false,
   }) => InjectorTemplates.dataModule(
     withDio: withDio,
     withLocalCache: withLocalCache,
+    withZeroTapSignIn: withZeroTapSignIn,
     withFirestore: withFirestore,
     withAuthFeature: withAuthFeature,
     withFirebaseAuthFeature: withFirebaseAuthFeature,
@@ -662,18 +668,21 @@ class StackTemplates {
     bool withLocalCache = false,
     bool withAppleSignIn = false,
     bool withGoogleSignIn = false,
+    bool withZeroTapSignIn = false,
   }) => isBloc
       ? bloc.AuthTemplates.repository(
           withPushNotifications: withPushNotifications,
           withLocalCache: withLocalCache,
           withAppleSignIn: withAppleSignIn,
           withGoogleSignIn: withGoogleSignIn,
+          withZeroTapSignIn: withZeroTapSignIn,
         )
       : riverpod.AuthTemplates.repository(
           withPushNotifications: withPushNotifications,
           withLocalCache: withLocalCache,
           withAppleSignIn: withAppleSignIn,
           withGoogleSignIn: withGoogleSignIn,
+          withZeroTapSignIn: withZeroTapSignIn,
         );
 
   /// The auth state. [withEmailVerification] reads `UserModel.emailVerified`.

@@ -66,6 +66,9 @@ as it has run.
 - [ ] Correct `versionName` / `versionCode` (or a `version:` in `pubspec.yaml`
       that produces them)
 - [ ] `targetSdk` meets the current Play requirement
+- [ ] If users sign in: the app opens signed in after a move to a new phone.
+      Google Play requires it from April 2027, except of permanently private
+      apps — `docs/AUTH.md`, "Zero-tap sign-in on a new phone"
 - [ ] Release keystore created, and stored where you will not lose it — losing
       it means never updating the app on Play again. `GENERATE_JKS_FILE.md`
 - [ ] Signing config reading `key.properties` — `GENERATE_JKS_FILE.md`

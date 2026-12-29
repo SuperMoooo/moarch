@@ -99,7 +99,7 @@ class GradleUtils {
   static String ensureCoreLibraryDesugaring(String content) {
     if (content.contains('isCoreLibraryDesugaringEnabled')) return content;
 
-    var lines = content.split('\n');
+    final lines = content.split('\n');
 
     final compileOptionsAnchor = lines.indexWhere(
       (line) => line.contains('compileOptions {'),
@@ -128,23 +128,48 @@ class GradleUtils {
       ]);
     }
 
-    content = lines.join('\n');
-    lines = content.split('\n');
+    return _withDependencies(lines.join('\n'), [
+      'coreLibraryDesugaring("$_desugarDependency")',
+    ]);
+  }
 
-    final dependenciesAnchor = lines.indexWhere(
+  /// The `androidx.credentials` release the restore key channel is written
+  /// against: the newest stable one.
+  static const String credentialsVersion = '1.6.0';
+
+  /// Whether [content] depends on what `RestoreKeyChannel.kt` is built on.
+  static bool hasCredentials(String content) =>
+      _credentialsPackages.every(content.contains);
+
+  /// Adds the `androidx.credentials` packages `RestoreKeyChannel.kt` needs.
+  /// One already declared keeps its version.
+  static String ensureCredentials(String content) {
+    final missing = [
+      for (final package in _credentialsPackages)
+        if (!content.contains(package))
+          'implementation("$package$credentialsVersion")',
+    ];
+    return missing.isEmpty ? content : _withDependencies(content, missing);
+  }
+
+  static const _credentialsPackages = [
+    'androidx.credentials:credentials:',
+    'androidx.credentials:credentials-play-services-auth:',
+  ];
+
+  /// [content] with [entries] first in its `dependencies` block, which is
+  /// added at the end when there is none.
+  static String _withDependencies(String content, List<String> entries) {
+    final lines = content.split('\n');
+    final block = lines.indexWhere(
       (line) => RegExp(r'^dependencies\s*\{').hasMatch(line),
     );
-    if (dependenciesAnchor != -1) {
-      lines.insert(
-        dependenciesAnchor + 1,
-        '    coreLibraryDesugaring("$_desugarDependency")',
-      );
+    final declared = [for (final entry in entries) '    $entry'];
+    if (block != -1) {
+      lines.insertAll(block + 1, declared);
       return lines.join('\n');
     }
-
-    final trimmed = content.trimRight();
-    return '$trimmed\n\ndependencies {\n'
-        '    coreLibraryDesugaring("$_desugarDependency")\n'
-        '}\n';
+    return '${content.trimRight()}\n\n'
+        'dependencies {\n${declared.join('\n')}\n}\n';
   }
 }

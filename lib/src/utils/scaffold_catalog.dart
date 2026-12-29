@@ -12,6 +12,7 @@ import '../templates/core/feature_flags_templates.dart';
 import '../templates/core/security_templates.dart';
 import '../templates/core/services_templates.dart';
 import '../templates/core/sync_templates.dart';
+import '../templates/core/zero_tap_templates.dart';
 import '../templates/misc/agents_templates.dart';
 import '../templates/misc/assets_templates.dart';
 import '../templates/misc/deep_links_templates.dart';
@@ -265,6 +266,12 @@ class ScaffoldContext {
   bool get hasRestGoogleSignIn =>
       hasRestAuthFeature && hasPackage('google_sign_in');
 
+  /// The REST auth feature restores the session on a new Android phone:
+  /// `session_restorer.dart` was generated.
+  bool get hasZeroTapSignIn =>
+      hasRestAuthFeature &&
+      hasFile('lib/features/auth/data/repositories/session_restorer.dart');
+
   /// Sign in with Apple, on either backend.
   bool get hasAppleSignIn => hasFirebaseAuthFeature || hasRestAppleSignIn;
 
@@ -352,6 +359,7 @@ class ScaffoldContext {
     withAppLifecycle: hasAppLifecycle,
     withPreferences: hasPreferences,
     withAppleSignIn: hasAppleSignIn,
+    withZeroTapSignIn: hasZeroTapSignIn,
     withApiClient: hasApiClient,
     services: {for (final option in services) option.name},
   );
@@ -830,6 +838,7 @@ abstract final class ScaffoldCatalog {
         withAuthFeature: c.hasRestAuthFeature,
         withAppleSignIn: c.hasRestAppleSignIn,
         withGoogleSignIn: c.hasRestGoogleSignIn,
+        withZeroTapSignIn: c.hasZeroTapSignIn,
         withDeviceToken: c.hasRestAuthFeature && c.hasFirebaseNotifications,
         withMaintenanceGate:
             c.hasMaintenanceGate && c.hasDio && !c.hasFirestore,
@@ -902,6 +911,7 @@ abstract final class ScaffoldCatalog {
           withAuthFeature: c.hasRestAuthFeature,
           withAppleSignIn: c.hasRestAppleSignIn,
           withGoogleSignIn: c.hasRestGoogleSignIn,
+          withZeroTapSignIn: c.hasZeroTapSignIn,
           withPinning: c.hasPinning,
           withRequestId: c.hasRequestId,
           withSentry: c.hasSentryDio,
@@ -983,6 +993,16 @@ abstract final class ScaffoldCatalog {
       category: 'Security',
       template: (c) => SecurityTemplates.biometricService(),
       description: 'Face ID / fingerprint via local_auth, behind one call.',
+    ),
+    ScaffoldSpec(
+      name: 'restore-key-store',
+      title: 'RestoreKeyStore',
+      path: 'lib/core/security/restore_key_store.dart',
+      category: 'Security',
+      template: (_) => ZeroTapTemplates.restoreKeyStore(),
+      description:
+          'The Android restore key behind zero-tap sign-in, over a method '
+          'channel.',
     ),
 
     // ── Services ────────────────────────────────────────────────────────────
@@ -1279,6 +1299,7 @@ abstract final class ScaffoldCatalog {
         withFirebaseNotifications: c.hasFirebaseNotifications,
         withDebouncer: c.hasFile('lib/core/services/debouncer_service.dart'),
         withBiometric: c.hasBiometric,
+        withZeroTapSignIn: c.hasZeroTapSignIn,
         withLlm: c.hasLlm,
         withConnectivity: c.hasFile(
           'lib/core/services/connectivity_service.dart',
@@ -1317,6 +1338,7 @@ abstract final class ScaffoldCatalog {
         withFirebaseAuthFeature: c.hasFirebaseAuthFeature,
         withFirebaseNotifications: c.hasFirebaseNotifications,
         withLocalCache: c.hasLocalCache,
+        withZeroTapSignIn: c.hasZeroTapSignIn,
       ),
       description:
           'Data layer of the locator: datasources and repositories. `create feature` writes here.',
@@ -1401,9 +1423,30 @@ abstract final class ScaffoldCatalog {
               withLocalCache: c.hasLocalCache,
               withAppleSignIn: c.hasRestAppleSignIn,
               withGoogleSignIn: c.hasRestGoogleSignIn,
+              withZeroTapSignIn: c.hasZeroTapSignIn,
             ),
       description:
           'What the state holder calls: the datasource and the session storage.',
+    ),
+    ScaffoldSpec(
+      name: 'restore-key-datasource',
+      title: 'RestoreKeyRemoteDatasource',
+      path:
+          'lib/features/auth/data/datasources/restore_key_remote_datasource.dart',
+      category: 'Auth feature',
+      template: (c) => CoreTemplates.inlineMissingEndpoints(
+        ZeroTapTemplates.remoteDatasource(),
+        c.apiEndpoints,
+      ),
+      description: 'The restore key calls: options, register, sign in.',
+    ),
+    ScaffoldSpec(
+      name: 'session-restorer',
+      title: 'SessionRestorer',
+      path: 'lib/features/auth/data/repositories/session_restorer.dart',
+      category: 'Auth feature',
+      template: (_) => ZeroTapTemplates.sessionRestorer(),
+      description: 'Zero-tap sign-in: makes, uses and deletes the restore key.',
     ),
     ScaffoldSpec(
       name: 'auth-state',
@@ -1565,6 +1608,7 @@ abstract final class ScaffoldCatalog {
         withAnalytics: c.hasAnalytics,
         withFeatureFlags: c.hasFeatureFlags,
         withApiClient: c.hasApiClient,
+        withZeroTapSignIn: c.hasZeroTapSignIn,
       ),
       description:
           'The rules coding agents (Codex, Cursor, Copilot, Claude) '
@@ -1895,6 +1939,15 @@ abstract final class ScaffoldCatalog {
       template: (_) => AndroidTemplates.proguardRules(),
       description:
           'R8 keep rules for the Flutter engine, Firebase, OkHttp and coroutines.',
+    ),
+    ScaffoldSpec(
+      name: 'restore-key-channel',
+      title: 'RestoreKeyChannel.kt',
+      path: ZeroTapTemplates.channelPath,
+      category: 'Android',
+      template: (_) => ZeroTapTemplates.restoreKeyChannel(),
+      description:
+          "Android's Restore Credentials, which RestoreKeyStore calls.",
     ),
   ];
 

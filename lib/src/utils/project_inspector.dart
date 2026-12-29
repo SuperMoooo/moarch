@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../templates/core/zero_tap_templates.dart';
 import '../templates/misc/deep_links_templates.dart';
 import '../templates/misc/dev_templates.dart';
 import '../templates/misc/project_docs_templates.dart';
@@ -12,6 +13,7 @@ import 'file_utils.dart';
 import 'gradle_utils.dart';
 import 'package_versions.dart';
 import 'injector_utils.dart';
+import 'kotlin_utils.dart';
 import 'platform_requirements.dart';
 import 'plist_utils.dart';
 import 'project_file.dart';
@@ -153,6 +155,13 @@ abstract final class ProjectInspector {
         ),
         ...check(
           (read) => _newGuides(root, ScaffoldContext.detect(root, read: read)),
+        ),
+        ...check(
+          (read) => _zeroTapSignIn(
+            root,
+            ScaffoldContext.detect(root, read: read),
+            read,
+          ),
         ),
         ...check(
           (read) => _widgets(
@@ -471,6 +480,146 @@ abstract final class ProjectInspector {
         },
       ),
     ];
+  }
+
+  /// The release that added zero-tap sign-in to the REST auth feature.
+  static const _zeroTapSince = '12.2.0';
+
+  static const _zeroTapSpecs = [
+    'restore-key-store',
+    'restore-key-datasource',
+    'session-restorer',
+    'restore-key-channel',
+  ];
+
+  static const _zeroTapUpdate =
+      '`moarch update api-constants`, then '
+      '`moarch update auth auth-doc di-core di-data dio-client`';
+
+  /// Zero-tap sign-in: offered to a REST auth feature from before it existed,
+  /// and checked where it was generated, since a half of it that is missing
+  /// only logs a warning at runtime.
+  ///
+  /// A project scaffolded since then was asked by `init`, so leaving it out
+  /// was a choice.
+  static List<Diagnostic> _zeroTapSignIn(
+    String root,
+    ScaffoldContext context,
+    ReadProjectFile read,
+  ) {
+    if (!context.hasRestAuthFeature || !context.hasDio) return const [];
+    if (!context.hasZeroTapSignIn) return _zeroTapOffer(root, context);
+
+    final missing = _zeroTapNativeGaps(root, context, read);
+    final repository = File(
+      context.resolve(
+        'lib/features/auth/data/repositories/auth_repository.dart',
+      ),
+    );
+    return [
+      if (missing.isNotEmpty)
+        Diagnostic.warning(
+          'Zero-tap sign-in is missing its Android side: ${missing.join(', ')}',
+          hint:
+              'Add it with `moarch doctor --fix`; docs/AUTH.md has the parts.',
+          fix: () => _addZeroTapNative(root),
+        ),
+      if (repository.existsSync() &&
+          !read(repository).contains('SessionRestorer'))
+        const Diagnostic.warning(
+          'auth_repository.dart never uses SessionRestorer, so no session is '
+          'restored on a new phone',
+          hint:
+              'Run $_zeroTapUpdate. It leaves a file you edited alone: add the '
+              'lines docs/AUTH.md lists under "Adding it to an auth feature '
+              'you have edited".',
+        ),
+    ];
+  }
+
+  static List<Diagnostic> _zeroTapOffer(String root, ScaffoldContext context) {
+    final manifest = ProjectManifest.load(root);
+    final declined = _zeroTapSpecs.any(
+      (name) =>
+          manifest?.files[ScaffoldCatalog.byName(name)!.pathIn(context)] !=
+          null,
+    );
+    if (declined ||
+        !SupportWindow.predates(root, _zeroTapSince) ||
+        !context.hasFile('android/app/build.gradle.kts')) {
+      return const [];
+    }
+    return [
+      Diagnostic.info(
+        'The auth feature does not restore the session on a new Android phone, '
+        'which Google Play requires from April 2027 (except of permanently '
+        'private apps)',
+        hint:
+            'Add zero-tap sign-in with `moarch doctor --fix`, then run '
+            '$_zeroTapUpdate. Your backend needs four endpoints, which '
+            'docs/AUTH.md then describes.',
+        fix: () async {
+          final generated = await _generate(
+            root,
+            _zeroTapSpecs,
+            'the files already exist',
+          );
+          final native = await _addZeroTapNative(root);
+          return '$generated; $native — now run $_zeroTapUpdate, which leaves '
+              'a file you edited alone (docs/AUTH.md lists the lines for it)';
+        },
+      ),
+    ];
+  }
+
+  static File _appGradle(String root) =>
+      File(p.join(root, 'android', 'app', 'build.gradle.kts'));
+
+  /// What [root] lacks for the Kotlin side to run, of the parts it has files
+  /// for.
+  static List<String> _zeroTapNativeGaps(
+    String root,
+    ScaffoldContext context,
+    ReadProjectFile read,
+  ) {
+    final gradle = _appGradle(root);
+    if (!gradle.existsSync()) return const [];
+    final mainActivity = AppIdUtils.findMainActivity(root);
+    return [
+      if (!context.hasFile(ZeroTapTemplates.channelPath))
+        'RestoreKeyChannel.kt',
+      if (!GradleUtils.hasCredentials(read(gradle)))
+        'androidx.credentials in build.gradle.kts',
+      if (mainActivity != null &&
+          !KotlinUtils.registersRestoreKeyChannel(read(mainActivity)))
+        'its registration in MainActivity',
+    ];
+  }
+
+  /// Writes the Kotlin side of zero-tap sign-in, and says what is left when
+  /// `MainActivity` is not in a shape moarch can edit.
+  static Future<String> _addZeroTapNative(String root) async {
+    await _generate(root, const ['restore-key-channel'], 'it already exists');
+
+    final gradle = _appGradle(root);
+    final gradleSource = await gradle.readAsString();
+    final patchedGradle = GradleUtils.ensureCredentials(gradleSource);
+    if (patchedGradle != gradleSource) {
+      await gradle.writeAsString(patchedGradle);
+    }
+
+    final mainActivity = AppIdUtils.findMainActivity(root);
+    if (mainActivity != null) {
+      final source = await mainActivity.readAsString();
+      final patched = KotlinUtils.ensureRestoreKeyChannel(source);
+      if (patched != source) await mainActivity.writeAsString(patched);
+      if (KotlinUtils.registersRestoreKeyChannel(patched)) {
+        return 'set up its Android side';
+      }
+    }
+    return 'added its Android side, but you have to call '
+        '`RestoreKeyChannel.register(flutterEngine, applicationContext)` in '
+        "MainActivity's configureFlutterEngine yourself";
   }
 
   /// Writes the catalog entries [names] into [root] and records them in the

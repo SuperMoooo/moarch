@@ -47,6 +47,7 @@ void main() {
             #withPinning,
             #withRequestId,
             #withSentry,
+            #withZeroTapSignIn,
           ]),
           ..._mixes('auth_remote_datasource', stack.authRemoteDatasource, [
             #withPushNotifications,
@@ -58,6 +59,7 @@ void main() {
             #withLocalCache,
             #withAppleSignIn,
             #withGoogleSignIn,
+            #withZeroTapSignIn,
           ]),
           ..._mixes('auth_event', stack.authEvent, [
             #withAppleSignIn,

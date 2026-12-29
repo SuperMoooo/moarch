@@ -353,11 +353,15 @@ const String? kGoogleIosClientId = null;
   ///
   /// [withPushNotifications] hands the FCM service to the repository, so a
   /// signed-in session can register the device with the backend.
+  ///
+  /// [withZeroTapSignIn] keeps a restore key in step with the session, and
+  /// restores the session of the user's last Android phone.
   static String repository({
     bool withPushNotifications = false,
     bool withLocalCache = false,
     bool withAppleSignIn = false,
     bool withGoogleSignIn = false,
+    bool withZeroTapSignIn = false,
   }) {
     final google = withGoogleSignIn
         ? '''
@@ -385,7 +389,6 @@ const String? kGoogleIosClientId = null;
         ? '''import '../../../../core/database/local_cache.dart';
 '''
         : '';
-    final cacheCtorParam = withLocalCache ? ', this._cache' : '';
     final cacheField = withLocalCache
         ? '''
 
@@ -411,8 +414,6 @@ const String? kGoogleIosClientId = null;
         ? "import '../../../../core/services/firebase_notifications_service.dart';\n"
         : '';
 
-    final pushCtorParam = withPushNotifications ? ', this._push' : '';
-
     final pushField = withPushNotifications
         ? '\n  final FirebaseNotificationsService _push;'
         : '';
@@ -434,27 +435,93 @@ const String? kGoogleIosClientId = null;
 '''
         : '';
 
+    final asyncImport = withZeroTapSignIn ? "import 'dart:async';\n\n" : '';
+    final restorerImport = withZeroTapSignIn
+        ? "import 'session_restorer.dart';\n"
+        : '';
+    final fields = [
+      'this._remote',
+      'this._tokens',
+      if (withPushNotifications) 'this._push',
+      if (withLocalCache) 'this._cache',
+      if (withZeroTapSignIn) 'this._restorer',
+    ];
+    final constructorFields = fields.length == 5
+        ? '\n${fields.map((field) => '    $field,\n').join()}  '
+        : fields.join(', ');
+    final restorerField = withZeroTapSignIn
+        ? '\n  final SessionRestorer _restorer;'
+        : '';
+    final whenSignedOut = withZeroTapSignIn
+        ? 'return _restoreSession();'
+        : 'return false;';
+    final ensureRestoreKey = withZeroTapSignIn
+        ? '\n      unawaited(_restorer.ensureKey());'
+        : '';
+    final restoreSession = withZeroTapSignIn
+        ? '''
+
+  /// Signs in with the restore key of the user's last Android phone, if any.
+  Future<bool> _restoreSession() async {
+    final tokens = await _restorer.restore();
+    if (tokens == null) return false;$clearCacheOnStart
+    await _tokens.saveSession(
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+    );
+    unawaited(_restorer.createKey());
+    return true;
+  }
+'''
+        : '';
+    final loadUser = withZeroTapSignIn
+        ? '''
+      final user = await _remote.me();
+      unawaited(_restorer.createKey());
+      return user;'''
+        : '''
+      return await _remote.me();''';
+    final exchangeRefreshToken = withZeroTapSignIn
+        ? '''
+    final AuthTokensModel tokens;
+    try {
+      tokens = await _remote.refresh(refreshToken: refreshToken);
+    } on NetworkException {
+      rethrow;
+    } on AppException {
+      await _restorer.clearKey();
+      rethrow;
+    }'''
+        : '''
+    final tokens = await _remote.refresh(refreshToken: refreshToken);''';
+    final clearRestoreKeyOnLogout = withZeroTapSignIn
+        ? '\n      await _restorer.clearKey();'
+        : '';
+    final clearRestoreKeyOnDelete = withZeroTapSignIn
+        ? '\n    await _restorer.clearKey();'
+        : '';
+
     return '''
-${cacheImport}import '../../../../core/errors/app_exception.dart';
+$asyncImport${cacheImport}import '../../../../core/errors/app_exception.dart';
 import '../../../../core/security/secure_storage.dart';
 ${pushImport}import '../../../../core/utils/app_logger.dart';
 import '../models/auth_tokens_model.dart';
 import '../models/user_model.dart';
 import '../datasources/auth_remote_datasource.dart';
-
+$restorerImport
 class AuthRepository {
-  AuthRepository(this._remote, this._tokens$pushCtorParam$cacheCtorParam);
+  AuthRepository($constructorFields);
 
   final AuthRemoteDataSource _remote;
-  final TokenStorage _tokens;$pushField$cacheField
+  final TokenStorage _tokens;$pushField$cacheField$restorerField
 
   /// True when a session can be restored: a refresh token is stored and a new
   /// access token could be obtained from it.
   Future<bool> isLoggedIn() async {
     final refreshToken = await _tokens.refreshToken;
-    if (refreshToken == null) return false;
+    if (refreshToken == null) $whenSignedOut
     try {
-      await refresh();
+      await refresh();$ensureRestoreKey
       return true;
     } on NetworkException {
       // Offline says nothing about the session: keep it.
@@ -465,7 +532,7 @@ class AuthRepository {
       return false;
     }
   }
-
+$restoreSession
   /// Authenticates, saves the access and refresh tokens in secure storage, and
   /// returns the signed-in user from `GET /auth/me`.
   Future<UserModel> login({
@@ -495,7 +562,7 @@ class AuthRepository {
       refreshToken: tokens.refreshToken,
     );
     try {
-      return await _remote.me();
+$loadUser
     } on AppException {
       await _tokens.clearSession();
       rethrow;
@@ -512,7 +579,7 @@ class AuthRepository {
   Future<void> _refresh() async {
     final refreshToken = await _tokens.refreshToken;
     if (refreshToken == null) throw AppException.sessionExpired();
-    final tokens = await _remote.refresh(refreshToken: refreshToken);
+$exchangeRefreshToken
     await _tokens.saveSession(
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
@@ -529,14 +596,14 @@ class AuthRepository {
       }
     } on AppException catch (e) {
       appLogger.w('Remote logout failed', error: e);
-    } finally {
+    } finally {$clearRestoreKeyOnLogout
       await _tokens.clearSession();$clearCache
     }
   }
 
   /// Deletes the account on the backend and clears the local session.
   Future<void> deleteAccount() async {
-    await _remote.delete();
+    await _remote.delete();$clearRestoreKeyOnDelete
     await _tokens.clearSession();$clearCacheOnDelete
   }
 $google$apple

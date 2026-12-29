@@ -28,6 +28,7 @@ import '../templates/core/core_templates.dart';
 import '../templates/core/feature_flags_templates.dart';
 import '../templates/core/product_templates.dart';
 import '../templates/core/sync_templates.dart';
+import '../templates/core/zero_tap_templates.dart';
 import '../templates/stack_templates.dart';
 import '../utils/app_id_utils.dart';
 import '../utils/file_utils.dart';
@@ -75,6 +76,7 @@ const _kLocalAi = 'On-device AI (Gemma 4 via LiteRT-LM)';
 const _kAuthFeature = 'Auth feature (login/register/refresh/logout/delete)';
 const _kAppleSignIn = 'Sign in with Apple (REST auth)';
 const _kGoogleSignIn = 'Sign in with Google (REST auth)';
+const _kZeroTapSignIn = 'Zero-tap sign-in on a new Android phone (REST auth)';
 const _kRouter = 'Router (GoRouter)';
 const _kWorkflows = 'Workflows (security, tests, build)';
 const _kMediaService = 'Media Service (Image Picker and File Picker)';
@@ -140,6 +142,7 @@ final _presets = <InitPreset>[
       ..._presetBase,
       _kDio,
       _kAuthFeature,
+      _kZeroTapSignIn,
       _kBiometricAuth,
       _kUpdateGate,
       _kMaintenanceGate,
@@ -176,6 +179,7 @@ final _presets = <InitPreset>[
       ..._presetBase,
       _kDio,
       _kAuthFeature,
+      _kZeroTapSignIn,
       _kDeepLinks,
       _kAnalytics,
       _kFirebaseNotifications,
@@ -233,6 +237,7 @@ final _presets = <InitPreset>[
       ..._presetBase,
       _kDio,
       _kAuthFeature,
+      _kZeroTapSignIn,
       _kOfflineFirst,
       _kSync,
       _kEncryptedDb,
@@ -259,6 +264,7 @@ final _presets = <InitPreset>[
       ..._presetBase,
       _kDio,
       _kAuthFeature,
+      _kZeroTapSignIn,
       _kOfflineFirst,
       _kSync,
       _kMediaService,
@@ -282,6 +288,7 @@ final _presets = <InitPreset>[
       ..._presetBase,
       _kDio,
       _kAuthFeature,
+      _kZeroTapSignIn,
       _kOfflineFirst,
       _kDeepLinks,
       _kAnalytics,
@@ -553,6 +560,7 @@ class InitCommand extends Command<int> {
       stack = {
         _kDio,
         _kAuthFeature,
+        _kZeroTapSignIn,
         _kRouter,
         _kWorkflows,
         _kMediaService,
@@ -737,6 +745,15 @@ class InitCommand extends Command<int> {
                   'For the REST auth feature: the Google sheet, then its '
                   'ID token POSTed to /auth/google. Your backend verifies '
                   'it. (Firebase auth always has Google sign-in.)',
+            ),
+            const ChecklistItem(
+              _kZeroTapSignIn,
+              defaultOn: true,
+              description:
+                  'For the REST auth feature: a new Android phone opens signed '
+                  'in. Google Play requires it from April 2027 of every app '
+                  'with sign-in, except permanently private ones. Your backend '
+                  'needs four endpoints (docs/AUTH.md).',
             ),
             const ChecklistItem(
               _kRouter,
@@ -1214,6 +1231,7 @@ class InitCommand extends Command<int> {
             withLocalCache: stack.contains(_kOfflineFirst),
             withAppleSignIn: _restAppleSignIn(stack),
             withGoogleSignIn: _restGoogleSignIn(stack),
+            withZeroTapSignIn: _zeroTapSignIn(stack),
           );
         }
       }
@@ -1365,6 +1383,7 @@ class InitCommand extends Command<int> {
         withAppLifecycle: stack.contains(_kAppLifecycle),
         withPreferences: _wantsPreferences(stack),
         withAppleSignIn: _appleSignIn(stack),
+        withZeroTapSignIn: _zeroTapSignIn(stack),
         services: {for (final option in _services(stack)) option.name},
       );
       await FileUtils.writeFile(
@@ -1413,6 +1432,7 @@ class InitCommand extends Command<int> {
             withEncryptedDatabase: stack.contains(_kEncryptedDb),
             withAnalytics: stack.contains(_kAnalytics),
             withFeatureFlags: stack.contains(_kFeatureFlags),
+            withZeroTapSignIn: _zeroTapSignIn(stack),
           ),
         );
         await FileUtils.writeFile(
@@ -1871,6 +1891,9 @@ class InitCommand extends Command<int> {
       await _patchAndroidManifest(androidManifestFile, stack, dryRun: dryRun);
       await _patchMainActivity(mainActivityFile, stack, dryRun: dryRun);
       await _writeProguardRules(p.absolute(targetPath));
+      if (_zeroTapSignIn(stack)) {
+        await _writeRestoreKeyChannel(p.absolute(targetPath));
+      }
 
       progress.complete('Done');
     } catch (e) {
@@ -1995,6 +2018,12 @@ class InitCommand extends Command<int> {
         '  auth_remote_datasource.dart and the fields GET /auth/me returns in',
       );
       _logger.info('  data/models/user_model.dart to your API contract.');
+      if (_zeroTapSignIn(stack)) {
+        _logger.info(
+          '  Zero-tap sign-in needs four endpoints on your backend: '
+          'docs/AUTH.md.',
+        );
+      }
       _logger.info('');
     }
     if (firebaseAuthFeature) {
@@ -2409,12 +2438,14 @@ class InitCommand extends Command<int> {
   }) async {
     final wantsDesugaring = stack.contains(_kNotificationsService);
     final wantsLocalAi = stack.contains(_kLocalAi);
+    final wantsCredentials = _zeroTapSignIn(stack);
     final addition = [
       'compileSdk ${GradleUtils.requiredCompileSdk}',
       if (wantsLocalAi) 'minSdk ${GradleUtils.localAiMinSdk}',
       if (wantsDesugaring)
         'core library desugaring (isCoreLibraryDesugaringEnabled + '
             'desugar_jdk_libs)',
+      if (wantsCredentials) 'androidx.credentials (zero-tap sign-in)',
     ].join(' and ');
 
     if (!buildGradleFile.existsSync()) {
@@ -2436,6 +2467,7 @@ class InitCommand extends Command<int> {
     if (wantsDesugaring) {
       patched = GradleUtils.ensureCoreLibraryDesugaring(patched);
     }
+    if (wantsCredentials) patched = GradleUtils.ensureCredentials(patched);
     if (patched == content) return;
     await buildGradleFile.writeAsString(patched);
     _logger.info('  Updated android/app/build.gradle.kts with $addition.');
@@ -2508,38 +2540,55 @@ class InitCommand extends Command<int> {
     );
   }
 
-  /// local_auth's biometric prompt is shown by the native Android side as a
-  /// dialog fragment, which requires the hosting activity to be a
-  /// FragmentActivity — the default FlutterActivity template isn't one.
+  /// What the options need of `MainActivity`: local_auth's biometric prompt is
+  /// a dialog fragment, so its host has to be a FragmentActivity, which the
+  /// default FlutterActivity is not; and zero-tap sign-in registers its
+  /// method channel there.
   Future<void> _patchMainActivity(
     File? mainActivityFile,
     Set<String> stack, {
     required bool dryRun,
   }) async {
-    if (!stack.contains(_kBiometricAuth) && !stack.contains(_kHealth)) return;
+    final wantsFragment =
+        stack.contains(_kBiometricAuth) || stack.contains(_kHealth);
+    final wantsRestoreKey = _zeroTapSignIn(stack);
+    if (!wantsFragment && !wantsRestoreKey) return;
 
-    const addition =
-        'FlutterFragmentActivity (required by local_auth and health)';
+    final addition = [
+      if (wantsFragment)
+        'FlutterFragmentActivity (required by local_auth and health)',
+      if (wantsRestoreKey) 'the restore key channel (zero-tap sign-in)',
+    ].join(' and ');
 
     if (mainActivityFile == null || !mainActivityFile.existsSync()) {
       _logger.info(
-        '  Note: MainActivity.kt not found — make MainActivity extend '
-        'FlutterFragmentActivity manually once the android folder exists '
-        '(local_auth requires it).',
+        '  Note: MainActivity.kt not found — add $addition to it manually '
+        'once the android folder exists.',
       );
       return;
     }
 
     if (dryRun) {
-      _logger.info('  Would update MainActivity to use $addition');
+      _logger.info('  Would update MainActivity with $addition');
       return;
     }
 
     final content = await mainActivityFile.readAsString();
-    final patched = KotlinUtils.ensureFragmentActivity(content);
+    var patched = content;
+    if (wantsFragment) patched = KotlinUtils.ensureFragmentActivity(patched);
+    if (wantsRestoreKey) {
+      patched = KotlinUtils.ensureRestoreKeyChannel(patched);
+      if (!KotlinUtils.registersRestoreKeyChannel(patched)) {
+        _logger.warn(
+          '  MainActivity was not in a shape moarch can edit — call '
+          '`RestoreKeyChannel.register(flutterEngine, applicationContext)` '
+          'in its configureFlutterEngine (docs/AUTH.md).',
+        );
+      }
+    }
     if (patched == content) return;
     await mainActivityFile.writeAsString(patched);
-    _logger.info('  Updated MainActivity to use $addition.');
+    _logger.info('  Updated MainActivity with $addition.');
   }
 
   /// R8 renames and strips whatever it cannot see being called, which is most
@@ -2566,6 +2615,22 @@ class InitCommand extends Command<int> {
     );
   }
 
+  /// The Kotlin half of zero-tap sign-in, which `_patchMainActivity`
+  /// registers.
+  Future<void> _writeRestoreKeyChannel(String projectRoot) async {
+    if (!Directory(p.join(projectRoot, 'android', 'app')).existsSync()) {
+      _logger.info(
+        '  Note: android/app not found — run `moarch doctor --fix` once the '
+        'android folder exists, for the Kotlin side of zero-tap sign-in.',
+      );
+      return;
+    }
+    await FileUtils.writeFile(
+      p.joinAll([projectRoot, ...p.posix.split(ZeroTapTemplates.channelPath)]),
+      ZeroTapTemplates.restoreKeyChannel(),
+    );
+  }
+
   /// `api_constants.dart` for [stack]: the paths of everything it calls over
   /// Dio. The gates poll their config over Dio only when Firestore is not
   /// there to serve it instead.
@@ -2577,6 +2642,7 @@ class InitCommand extends Command<int> {
       withAuthFeature: restAuthFeature,
       withAppleSignIn: _restAppleSignIn(stack),
       withGoogleSignIn: _restGoogleSignIn(stack),
+      withZeroTapSignIn: _zeroTapSignIn(stack),
       withDeviceToken:
           restAuthFeature && stack.contains(_kFirebaseNotifications),
       withMaintenanceGate: dioConfig && stack.contains(_kMaintenanceGate),
@@ -2734,6 +2800,7 @@ class InitCommand extends Command<int> {
           withAuthFeature: restAuthFeature,
           withAppleSignIn: _restAppleSignIn(stack),
           withGoogleSignIn: _restGoogleSignIn(stack),
+          withZeroTapSignIn: _zeroTapSignIn(stack),
           withPinning: stack.contains(_kPinning),
           withRequestId: true,
           withSentry: stack.contains(_kSentry),
@@ -2798,6 +2865,12 @@ class InitCommand extends Command<int> {
       await FileUtils.writeFile(
         p.join(c, 'security', 'biometric_service.dart'),
         SecurityTemplates.biometricService(),
+      );
+    }
+    if (_zeroTapSignIn(stack)) {
+      await FileUtils.writeFile(
+        p.join(c, 'security', 'restore_key_store.dart'),
+        ZeroTapTemplates.restoreKeyStore(),
       );
     }
 
@@ -2876,6 +2949,7 @@ class InitCommand extends Command<int> {
     required bool withLocalCache,
     bool withAppleSignIn = false,
     bool withGoogleSignIn = false,
+    bool withZeroTapSignIn = false,
   }) async {
     final f = p.join(libPath, 'features', 'auth');
 
@@ -2902,8 +2976,19 @@ class InitCommand extends Command<int> {
         withLocalCache: withLocalCache,
         withAppleSignIn: withAppleSignIn,
         withGoogleSignIn: withGoogleSignIn,
+        withZeroTapSignIn: withZeroTapSignIn,
       ),
     );
+    if (withZeroTapSignIn) {
+      await FileUtils.writeFile(
+        p.join(f, 'data', 'datasources', 'restore_key_remote_datasource.dart'),
+        ZeroTapTemplates.remoteDatasource(),
+      );
+      await FileUtils.writeFile(
+        p.join(f, 'data', 'repositories', 'session_restorer.dart'),
+        ZeroTapTemplates.sessionRestorer(),
+      );
+    }
     await FileUtils.writeFile(
       p.join(f, 'presentation', templates.stateDir, 'auth_state.dart'),
       templates.authState(withEmailVerification: true),
@@ -2980,6 +3065,13 @@ class InitCommand extends Command<int> {
   /// feature has Google built in, through FirebaseAuth, so this is REST only.
   bool _restGoogleSignIn(Set<String> stack) =>
       stack.contains(_kGoogleSignIn) &&
+      stack.contains(_kAuthFeature) &&
+      !stack.contains(_kFirebaseAuth);
+
+  /// The REST auth feature with zero-tap sign-in. Firebase Auth gets it from
+  /// Google's own SDK (docs/AUTH.md), so this is REST only.
+  static bool _zeroTapSignIn(Set<String> stack) =>
+      stack.contains(_kZeroTapSignIn) &&
       stack.contains(_kAuthFeature) &&
       !stack.contains(_kFirebaseAuth);
 
@@ -3137,6 +3229,7 @@ class InitCommand extends Command<int> {
         withFirebaseNotifications: stack.contains(_kFirebaseNotifications),
         withDebouncer: stack.contains(_kDebouncerService),
         withBiometric: stack.contains(_kBiometricAuth),
+        withZeroTapSignIn: _zeroTapSignIn(stack),
         withLlm: stack.contains(_kLocalAi),
         withAppLifecycle: stack.contains(_kAppLifecycle),
         withConnectivity:
@@ -3161,6 +3254,7 @@ class InitCommand extends Command<int> {
             stack.contains(_kAuthFeature) && stack.contains(_kFirebaseAuth),
         withFirebaseNotifications: stack.contains(_kFirebaseNotifications),
         withLocalCache: stack.contains(_kOfflineFirst),
+        withZeroTapSignIn: _zeroTapSignIn(stack),
       ),
     );
     if (templates.hasPresentationModule) {

@@ -175,6 +175,7 @@ ${_cascade(entries)}}
     bool withFirebaseNotifications = false,
     bool withDebouncer = false,
     bool withBiometric = false,
+    bool withZeroTapSignIn = false,
     bool withConnectivity = false,
     bool withAppLifecycle = false,
     bool withPreferences = false,
@@ -203,6 +204,8 @@ ${_cascade(entries)}}
         "import '../../core/database/local_cache.dart';",
       ],
       if (withBiometric) "import '../../core/security/biometric_service.dart';",
+      if (withZeroTapSignIn)
+        "import '../../core/security/restore_key_store.dart';",
       if (withSync) ...[
         "import '../../core/sync/sync_queue.dart';",
         "import '../../core/sync/sync_service.dart';",
@@ -249,6 +252,8 @@ ${_cascade(entries)}}
         '    ..registerFactory<DebouncerService>(DebouncerService.new)',
       if (withBiometric)
         '    ..registerLazySingleton<BiometricService>(BiometricService.new)',
+      if (withZeroTapSignIn)
+        '    ..registerLazySingleton<RestoreKeyStore>(RestoreKeyStore.new)',
       if (withLlm)
         '    ..registerLazySingleton<LlmService>(\n'
             '      LlmService.new,\n'
@@ -342,6 +347,7 @@ Future<void> closeScope(String name) async {
     bool withFirebaseAuthFeature = false,
     bool withFirebaseNotifications = false,
     bool withLocalCache = false,
+    bool withZeroTapSignIn = false,
   }) {
     // Every `getIt<T>()` below needs T in scope, so the imports follow what
     // the auth registrations actually name rather than what the project has.
@@ -357,13 +363,19 @@ Future<void> closeScope(String name) async {
       '',
       if (withAuthFeature && withLocalCache)
         "import '../../core/database/local_cache.dart';",
+      if (withZeroTapSignIn)
+        "import '../../core/security/restore_key_store.dart';",
       if (withAuthFeature && !withFirebaseAuthFeature)
         "import '../../core/security/secure_storage.dart';",
       if (withAuthFeature && withFirebaseNotifications)
         "import '../../core/services/firebase_notifications_service.dart';",
       if (withAuthFeature) ...[
         "import '../../features/auth/data/datasources/auth_remote_datasource.dart';",
+        if (withZeroTapSignIn)
+          "import '../../features/auth/data/datasources/restore_key_remote_datasource.dart';",
         "import '../../features/auth/data/repositories/auth_repository.dart';",
+        if (withZeroTapSignIn)
+          "import '../../features/auth/data/repositories/session_restorer.dart';",
       ],
       // With no feature yet nothing reads getIt, but `create feature` writes
       // its registrations through it and adds no import of its own.
@@ -399,12 +411,16 @@ Future<void> closeScope(String name) async {
         : '''    ..registerLazySingleton<AuthRepository>(
       () => AuthRepository(
         getIt<AuthRemoteDataSource>(),
-        getIt<TokenStorage>(),${withFirebaseNotifications ? '\n        getIt<FirebaseNotificationsService>(),' : ''}$cacheArgument
+        getIt<TokenStorage>(),${withFirebaseNotifications ? '\n        getIt<FirebaseNotificationsService>(),' : ''}$cacheArgument${withZeroTapSignIn ? '\n        getIt<SessionRestorer>(),' : ''}
       ),
     )''';
 
     final entries = <String>[
-      if (withAuthFeature) ...[authDatasource, authRepository],
+      if (withAuthFeature) ...[
+        authDatasource,
+        if (withZeroTapSignIn) _sessionRestorer,
+        authRepository,
+      ],
     ];
 
     return DartSource.format('''
@@ -415,6 +431,14 @@ void registerDataLayer() {
 ${_body(entries, _dataAnchor)}}
 ''');
   }
+
+  static const String _sessionRestorer = '''
+    ..registerLazySingleton<SessionRestorer>(
+      () => SessionRestorer(
+        RestoreKeyRemoteDataSource(getIt<Dio>()),
+        getIt<RestoreKeyStore>(),
+      ),
+    )''';
 
   /// `lib/config/di/presentation_module.dart` — the blocs.
   ///

@@ -141,6 +141,32 @@ in `init` and from `ScaffoldContext.serviceVariant` everywhere else. The
 on-device AI services share `core/services/edge_ai.dart`, because
 flutter_edge_ai is initialized once per process with every engine.
 
+### Zero-tap sign-in is our own Kotlin, to be replaced
+
+Google Play requires it from April 2027. The option writes `RestoreKeyStore`,
+its datasource, `SessionRestorer` and `RestoreKeyChannel.kt`
+(`templates/core/zero_tap_templates.dart`), and `KotlinUtils` / `GradleUtils`
+wire the last one in. It only restores on the first launch, through Dart; there
+is no `BackupAgent`. Everything is best effort: sign-in must work when the
+backend, the phone or Play services lacks it. The Firebase auth feature gets
+documentation only (`zero_tap_docs_templates.dart`), since Google is building it
+into Firebase Authentication.
+
+We wrote the Kotlin because no first-party plugin existed. Before a release that
+touches auth, check whether that changed:
+
+- [flutter/flutter#199482](https://github.com/flutter/flutter/issues/199482), a
+  first-party plugin: replace the Kotlin with it.
+- [`androidx.credentials`](https://developer.android.com/jetpack/androidx/releases/credentials):
+  raise `GradleUtils.credentialsVersion` to the latest stable.
+- Firebase Authentication's own support: name the release in the docs.
+- [The requirement](https://support.google.com/googleplay/android-developer/answer/17492799)
+  itself, to which Google still adds details.
+
+`docs/NATIVE.md` (`native_docs_templates.dart`) tells projects how to write
+native code of their own. Generated bindings are never named `*.g.dart` there:
+projects git-ignore that name and CI only runs build_runner.
+
 ### The catalogs are the registry
 
 Two lists decide what exists:

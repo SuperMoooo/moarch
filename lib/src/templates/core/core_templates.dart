@@ -663,6 +663,7 @@ $darkPalette
     bool withAuthFeature = false,
     bool withAppleSignIn = false,
     bool withGoogleSignIn = false,
+    bool withZeroTapSignIn = false,
     bool withDeviceToken = false,
     bool withMaintenanceGate = false,
     bool withUpdateGate = false,
@@ -708,7 +709,16 @@ ${[for (final MapEntry(:key, :value) in serviceEndpoints.entries) "  static cons
 
 
   /// Trades Google's ID token for a session.
-  static const authGoogle = '/auth/google';''' : ''}$deviceToken'''
+  static const authGoogle = '/auth/google';''' : ''}${withZeroTapSignIn ? '''
+
+
+  /// Makes the signed-in user's restore key: its options, then the key.
+  static const authRestoreKeyOptions = '/auth/restore-key/options';
+  static const authRestoreKey = '/auth/restore-key';
+
+  /// Trades that key for a session on the user's next phone.
+  static const authRestoreOptions = '/auth/restore/options';
+  static const authRestore = '/auth/restore';''' : ''}$deviceToken'''
         : '';
 
     final maintenance = withMaintenanceGate
@@ -758,6 +768,10 @@ abstract final class ApiConstants {
     'configAppVersion': '/config/app-version',
     'configFlags': '/config/flags',
     'authGoogle': '/auth/google',
+    'authRestoreKeyOptions': '/auth/restore-key/options',
+    'authRestoreKey': '/auth/restore-key',
+    'authRestoreOptions': '/auth/restore/options',
+    'authRestore': '/auth/restore',
     'integrityChallenge': '/integrity/challenge',
     'integrityVerify': '/integrity/verify',
     'moderationReports': '/moderation/reports',
@@ -781,7 +795,7 @@ abstract final class ApiConstants {
     var out = source;
     endpointLiterals.forEach((name, path) {
       if (!declared.contains(name)) {
-        out = out.replaceAll('ApiConstants.$name', "'$path'");
+        out = out.replaceAll(RegExp('ApiConstants\\.$name\\b'), "'$path'");
       }
     });
     if (out != source && !out.contains('ApiConstants.')) {
@@ -1200,6 +1214,7 @@ String? requestIdOf(DioException error) {
     bool withAuthFeature = false,
     bool withAppleSignIn = false,
     bool withGoogleSignIn = false,
+    bool withZeroTapSignIn = false,
     bool withPinning = false,
     bool withRequestId = false,
     bool withSentry = false,
@@ -1227,7 +1242,7 @@ String? requestIdOf(DioException error) {
   ApiConstants.authRegister,
   ApiConstants.authRefresh,
   ApiConstants.authPasswordForgot,
-  ApiConstants.authPasswordReset,${withAppleSignIn ? '\n  ApiConstants.authApple,' : ''}${withGoogleSignIn ? '\n  ApiConstants.authGoogle,' : ''}'''
+  ApiConstants.authPasswordReset,${withAppleSignIn ? '\n  ApiConstants.authApple,' : ''}${withGoogleSignIn ? '\n  ApiConstants.authGoogle,' : ''}${withZeroTapSignIn ? '\n  ApiConstants.authRestoreOptions,\n  ApiConstants.authRestore,' : ''}'''
         : r'''
   // Routes that never receive the Authorization header (and are never
   // retried after a token refresh). Add your API's sign-in routes here.''';

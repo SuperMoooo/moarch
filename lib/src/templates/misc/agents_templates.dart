@@ -39,6 +39,7 @@ class AgentsTemplates {
     bool withAnalytics = false,
     bool withFeatureFlags = false,
     bool withApiClient = false,
+    bool withZeroTapSignIn = false,
   }) {
     final bloc = stateManagement.isBloc;
     return <String>[
@@ -51,6 +52,7 @@ class AgentsTemplates {
         withDio: withDio,
         withFirebase: withFirebase,
         withFeatureModule: withFeatureModule,
+        withZeroTapSignIn: withZeroTapSignIn,
       ),
       if (withApiClient) _apiClient(),
       bloc ? _blocRules() : _riverpodRules(),
@@ -214,6 +216,7 @@ test/
     required bool withDio,
     required bool withFirebase,
     required bool withFeatureModule,
+    required bool withZeroTapSignIn,
   }) {
     final boundary = [
       if (withDio) '`safeApiCall` (`core/network/safe_api_call.dart`)',
@@ -244,6 +247,9 @@ test/
   `data_module.dart` (datasources, repositories)${withFeatureModule ? ', `feature_module.dart`\n  (long-lived services one feature owns — sockets, engines — and `openScope` /\n  `closeScope` for what one flow owns)' : ''}${bloc ? ', `presentation_module.dart`\n  (blocs, as factories)' : ''}. `injector.dart` only calls them.${bloc ? '' : '\n  Notifiers are **not** registered: they stay behind their Riverpod provider\n  and read what they need with `getIt<T>()`.'}
 - The `// moarch:registrations` comments in the modules are anchors
   `moarch create feature` inserts above. Never move or delete them.${withDio ? '\n- **Every endpoint path lives in `ApiConstants`**\n  (`core/constants/api_constants.dart`), never as a string at the call site.\n  `moarch create feature` adds each feature\'s above `// moarch:endpoints` —\n  an anchor like the ones above.' : ''}${withDio ? '\n- **A list that pages** holds a `PagedList<T>` (`core/utils/paged_list.dart`)\n  in its state and loads past the first page through ${bloc ? '`PagedBlocMixin`' : '`PagedNotifierMixin`'}.\n  Repositories return `Paginated<T>` and pass its `next` key back unopened;\n  only the datasource knows if it is a page, an offset or a cursor. The view\n  draws it with `AppPagedList`, `AppPagedGrid` or `AppPagedSliver`.' : ''}
+- **Kotlin and Swift are reached through a service** in `core/services/`, on
+  bindings Pigeon, JNIgen or FFIgen generated (`docs/NATIVE.md`) — never a
+  hand-written `MethodChannel`, and never named `*.g.dart`.${withZeroTapSignIn ? '\n- **Anything that starts or ends a session goes through `SessionRestorer`**:\n  `createKey()` after a sign-in, `clearKey()` when it ends. Without it the\n  user is signed out, or stays signed in, on their next Android phone\n  (`docs/AUTH.md`).' : ''}
 - Configuration comes from `AppEnv` (`lib/config/env/app_env.dart`). Add a key
   to `.env`, `.env.example` and an `@EnviedField` together; never read `.env`
   any other way, and never commit `.env`.

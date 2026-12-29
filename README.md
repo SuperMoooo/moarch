@@ -98,7 +98,7 @@ moarch l10n extract [--dry-run]    # move hard-coded screen strings into the tra
 
 - `lib/main.dart`, `core/`, `config/`, `shared/`, and `features/`
 - `README.md` — the project's front page, written for someone who has never worked on a Clean Architecture Flutter app: what it is, the first run through FVM, the tech stack, the folder tree, and a table linking every guide in `docs/`. It replaces the stock `flutter create` README and only that one — a README you wrote is left alone, and `moarch update readme --diff` shows what a refresh would change
-- `docs/` — one guide per topic, each written only when the project has it: `ARCHITECTURE.md` (one piece of data through every layer, the locator, errors, adding a feature), `STATE_MANAGEMENT.md` (the stack you picked, step by step), `NETWORKING.md` (Dio, endpoints, errors, the token refresh, retries, pagination), `AUTH.md`, `ROUTING.md`, `THEME.md` (the tokens, the theme, dark mode, the kit), `LOCALIZATION.md`, `NOTIFICATIONS.md`, `SERVICES.md` (every service under `lib/core/`), `TESTING.md`, `FLAVORS.md`, `BUILD_AND_RELEASE.md` (the builds, CI and its secrets) and `CODE_STANDARDS.md`, beside the setup guides and checklists below. Each is in the catalog's `docs` group, so `moarch update docs` refreshes them; a project from before 10.2.0 gets them from `moarch doctor --fix`, then `moarch update readme`
+- `docs/` — one guide per topic, each written only when the project has it: `ARCHITECTURE.md` (one piece of data through every layer, the locator, errors, adding a feature), `STATE_MANAGEMENT.md` (the stack you picked, step by step), `NETWORKING.md` (Dio, endpoints, errors, the token refresh, retries, pagination), `AUTH.md`, `ROUTING.md`, `NATIVE.md` (calling Kotlin, Swift or a platform SDK with Pigeon, JNIgen or FFIgen), `THEME.md` (the tokens, the theme, dark mode, the kit), `LOCALIZATION.md`, `NOTIFICATIONS.md`, `SERVICES.md` (every service under `lib/core/`), `TESTING.md`, `FLAVORS.md`, `BUILD_AND_RELEASE.md` (the builds, CI and its secrets) and `CODE_STANDARDS.md`, beside the setup guides and checklists below. Each is in the catalog's `docs` group, so `moarch update docs` refreshes them; a project from before 10.2.0 gets them from `moarch doctor --fix`, then `moarch update readme`
 - Riverpod **or** flutter_bloc (see below) + optional GoRouter setup
 - Envied-based `.env` support
 - secure storage, logger, helpers, and a full shared UI kit / design system (see below)
@@ -115,7 +115,7 @@ moarch l10n extract [--dry-run]    # move hard-coded screen strings into the tra
 - optional localization: flutter_localizations (`lib/l10n/` + `.arb` files) or easy_localization (`assets/translations/` JSON files) — pick one, the checklist keeps them mutually exclusive
 - a backend: Dio against a REST API, Firebase (Firestore / Auth), or both (see below)
 - `AGENTS.md` + `CLAUDE.md` — the project's rules for coding agents (Codex, Cursor, Copilot, Gemini CLI, Claude Code): the layout, no entity layer, the state stack's patterns, the UI kit and tokens, and the commands that prove a change is done. `CLAUDE.md` is only `@AGENTS.md`, so there is one set of instructions. Both are catalog entries, so `moarch update agents claude-md` keeps them in step with the templates
-- `.agents/skills/` — step-by-step skills for the tasks agents get asked most, written for the project's stack and options: `moarch-add-feature`, `moarch-plan-feature` (an interview that settles a feature's data, screens, actions, route and platform needs before any code, one round of questions at a time, each with a recommended answer), `moarch-add-endpoint`, `moarch-add-action`, `moarch-add-model`, `moarch-build-screen`, `moarch-preview-widget` (`@Preview` functions for Flutter's widget previewer, in the app's theme through a project `AppPreview` annotation), `moarch-add-env-key`, `moarch-write-tests`, `moarch-fix-bug` (reproduce first: a failing test at the layer that owns the symptom, then the fix), `moarch-update-scaffold`, `moarch-review` (a checklist review of a diff against the rules), `moarch-make-readable` (clear names, one job per function and comments that explain why, without changing behaviour) and `moarch-explain` (traces what happens through the project's files and teaches the Flutter and Dart behind each step, with links and something to try). Codex, Cursor, Copilot and Gemini CLI read `.agents/skills/`; Claude Code reads only `.claude/skills/`, so each skill has a pointer there, the same way `CLAUDE.md` imports `AGENTS.md`. Alongside them: `.claude/settings.json` allows the format / analyze / test / build_runner commands without a prompt and denies reading `.env` and editing `*.g.dart`, `*.freezed.dart` and `.moarch.yaml`, and `.gemini/settings.json` points Gemini CLI at `AGENTS.md`. `.mcp.json` (Claude Code) and `.gemini/settings.json` both start the Dart MCP server through FVM (`fvm dart mcp-server`), so an agent can launch the app, hot reload it and read its runtime errors and widget tree; `AGENTS.md` and the build-screen and fix-bug skills tell it to when the server is there. All of it is the `ai` group: `moarch update ai` refreshes it, and `moarch doctor --fix` adds the skills moarch gained since the project was scaffolded. Generic skills can be installed beside these — Flutter ones (like `flutter/skills`' `flutter-fix-layout-issues`) and process ones (like `mattpocock/skills`' `grill-me`); `AGENTS.md` says that where one disagrees with the project's rules, the rules win
+- `.agents/skills/` — step-by-step skills for the tasks agents get asked most, written for the project's stack and options: `moarch-add-feature`, `moarch-plan-feature` (an interview that settles a feature's data, screens, actions, route and platform needs before any code, one round of questions at a time, each with a recommended answer), `moarch-add-endpoint`, `moarch-add-action`, `moarch-add-model`, `moarch-build-screen`, `moarch-preview-widget` (`@Preview` functions for Flutter's widget previewer, in the app's theme through a project `AppPreview` annotation), `moarch-add-env-key`, `moarch-native-code` (Pigeon, JNIgen or FFIgen, behind a service), `moarch-write-tests`, `moarch-fix-bug` (reproduce first: a failing test at the layer that owns the symptom, then the fix), `moarch-update-scaffold`, `moarch-review` (a checklist review of a diff against the rules), `moarch-make-readable` (clear names, one job per function and comments that explain why, without changing behaviour) and `moarch-explain` (traces what happens through the project's files and teaches the Flutter and Dart behind each step, with links and something to try). Codex, Cursor, Copilot and Gemini CLI read `.agents/skills/`; Claude Code reads only `.claude/skills/`, so each skill has a pointer there, the same way `CLAUDE.md` imports `AGENTS.md`. Alongside them: `.claude/settings.json` allows the format / analyze / test / build_runner commands without a prompt and denies reading `.env` and editing `*.g.dart`, `*.freezed.dart` and `.moarch.yaml`, and `.gemini/settings.json` points Gemini CLI at `AGENTS.md`. `.mcp.json` (Claude Code) and `.gemini/settings.json` both start the Dart MCP server through FVM (`fvm dart mcp-server`), so an agent can launch the app, hot reload it and read its runtime errors and widget tree; `AGENTS.md` and the build-screen and fix-bug skills tell it to when the server is there. All of it is the `ai` group: `moarch update ai` refreshes it, and `moarch doctor --fix` adds the skills moarch gained since the project was scaffolded. Generic skills can be installed beside these — Flutter ones (like `flutter/skills`' `flutter-fix-layout-issues`) and process ones (like `mattpocock/skills`' `grill-me`); `AGENTS.md` says that where one disagrees with the project's rules, the rules win
 - `.vscode/` — `settings.json` pointing the Dart extension at the fvm SDK `.fvmrc` pins, and `launch.json` with debug/profile/release entries plus a flavored pair for `dev`, `staging` and `prod` (ready for when the native side declares them)
 - `.github/workflows/` (optional) — CI on every push and pull request (format check, analyze, unit tests, then integration tests, a secret scan and a dependency CVE review on PRs, a newer push cancelling the stale run), the supply-chain report on release tags and by hand, and an iOS build on demand: development, ad hoc or App Store, compiled once on the macOS runner, obfuscated, with its debug symbols kept, and uploaded to TestFlight when an App Store Connect key is in the secrets. Nothing runs on a schedule, so an untouched repository never fails on its own. There is no Android workflow: an Android release needs no Mac, so it is cheaper built on your machine (`docs/BUILD_AND_RELEASE.md`)
 - `android/app/proguard-rules.pro` — the R8 keep rules for the Flutter engine, Firebase, OkHttp and coroutines. Inert until you enable minification for the release build type, so it costs the debug build nothing; the gradle block that turns it on is in `docs/SECURITY_BEFORE_DEPLOYMENT.md`
@@ -154,7 +154,7 @@ Two checklists follow *What to generate*. Each service is one file under
 
 | Option | Writes | Notes |
 | --- | --- | --- |
-| Device integrity | `security/device_integrity_service.dart` | `isCompromised()` (root, jailbreak, emulator) and `attest()`: Play Integrity / App Attest, checked by your backend. Needs Dio. |
+| Device integrity | `security/device_integrity_service.dart` | `isCompromised()` (root, jailbreak, emulator) and `attest()`: Play Integrity / App Attest, checked by your backend. Needs Dio. Its iOS half still needs CocoaPods. |
 | Screenshot block | `security/screen_security_service.dart` | `protect()` / `release()`, app-wide or per screen (FLAG_SECURE on Android, a blurred app switcher). |
 | Session lock | `security/session_lock_service.dart` | `lockRequired` after more than 5 min away; `unlock()` with biometrics when ticked. Adds the lifecycle service. |
 | Certificate pinning | `network/certificate_pins.dart` | The Dio client accepts only the SHA-256 fingerprints you list. Empty pins nothing. Needs Dio. |
@@ -508,6 +508,17 @@ client id) and `kGoogleIosClientId` in `auth_remote_datasource.dart`; `init`
 adds `GIDClientID` and the URL scheme to `Info.plist` as placeholders, which
 `moarch doctor --fix` finishes. A project gets it later by adding
 `google_sign_in` to the pubspec and running `moarch update auth`.
+
+**Zero-tap sign-in on a new Android phone** is a checklist option for the REST
+feature, on by default. From April 2027
+[Google Play requires it](https://support.google.com/googleplay/android-developer/answer/17492799)
+of every app with sign-in, except permanently private ones. The app keeps a
+**restore key** (Android's Restore Credentials, in a small Kotlin class under
+`android/`) that moves to the user's next phone and signs them in there on the
+first launch. Your backend needs four endpoints, which `docs/AUTH.md`
+describes; until it has them, sign-in works as before. A project from before
+12.2.0 gets it from `moarch doctor --fix`. Firebase Authentication is due to get
+the same built in, so that feature only needs an upgrade.
 
 **Errors from the API** reach the app as an `AppException` with the server's
 `message` and its `code` (`account_locked`, `invalid_credentials`,
@@ -1838,7 +1849,7 @@ its own:
 | `widgets` | the whole `lib/shared/widgets/` kit (`input`, `button`, `toast`…) |
 | `core` | `extensions`, `logger`, `constants`, `api-constants`, `action-notifier` / `action-bloc`, `exception`, `main` |
 | `network` | `dio-client`, `safe-api-call`, `safe-firebase-call` |
-| `security` | `validation`, `secure-storage`, `biometric` |
+| `security` | `validation`, `secure-storage`, `biometric`, `restore-key-store` |
 | `services` | `media-service`, `notifications-service`, `permission-service`, `debouncer`… |
 | `config` | `theme`, `env`, `router`, `routes`, `firebase-providers`, `injector` |
 | `auth` | the generated auth feature, REST or Firebase, notifier or bloc |
@@ -1846,7 +1857,7 @@ its own:
 | `workflows` | the three GitHub Actions workflows |
 | `project` | `analysis-options`, `splash`, `launcher-icons`, `fvmrc`, `widget-test`, `vscode-settings`, `vscode-launch` |
 | `ios` | `ios-entitlements`, `ios-profile-entitlements`, `xcode-script` |
-| `android` | `proguard` |
+| `android` | `proguard`, `restore-key-channel` |
 
 Only files your project actually has are ever touched: `update` refreshes what is
 there, it never scaffolds what you chose not to generate. Templates that vary
@@ -1898,6 +1909,9 @@ yesterday's layout. Keep using the version that wrote the project
 - a generated service missing its platform declarations — the camera and
   photo permissions `MediaService` requests, the notification receivers, the
   URL launcher's `<queries>` — which denies or throws at runtime instead
+- a REST auth feature without zero-tap sign-in, or with a part of it missing:
+  the Kotlin class, its Gradle dependencies, its registration in `MainActivity`
+  or its use in the auth repository
 - the `com.example` id `flutter create` gave the app, which Google Play
   refuses — a note, since it builds; `moarch package-name <id>` replaces it
 
