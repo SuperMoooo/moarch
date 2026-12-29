@@ -1775,6 +1775,9 @@ rewritten: they describe the app registered in the Firebase console, so add
 the new id there and run `flutterfire configure`. Run `fvm flutter clean`
 before the next build. `moarch doctor` notes a project still on `com.example`.
 
+A file that is not UTF-8 text stops the rename before anything is written when
+the old id is in it: see [Files moarch cannot read](#files-moarch-cannot-read).
+
 ## Flavors
 
 `moarch create flavors` sets up `dev` / `staging` / `prod` — or the names you
@@ -1904,6 +1907,24 @@ package, copying `CLIENT_ID` and `REVERSED_CLIENT_ID` out of
 `GoogleService-Info.plist` into `Info.plist`, declaring a service's
 permissions, adding the guides and agent skills moarch gained since. Anything that's a genuine choice
 (which localization package to drop) is reported and left to you.
+
+### Files moarch cannot read
+
+An editor or a script sometimes saves a project file as UTF-16 or Latin-1.
+moarch never guesses at one or converts it: it names every such file it met and
+says what to do, which is to save it as UTF-8 text (or, for a property list in
+Apple's binary format, `plutil -convert xml1 <file>`). Until then:
+
+| command | what it does |
+| --- | --- |
+| `doctor` | reports the file, skips the checks that need it and runs the rest; `--fix` leaves out the fixes that need it |
+| `update` | leaves the file alone, refreshes the others and exits 1. When it is a file the project's options are read from (`pubspec.yaml`, `app_theme.dart`…) and a template needs it, nothing is written |
+| `init`, `api generate` | write nothing until every file they build from is readable; `api generate` only warns about a datasource it could not check |
+| `create theme` | writes nothing, since its files only compile together |
+| `package-name` | renames nothing when the file declares or mentions the old id, or is about to move with `MainActivity`; warns about any other, a Firebase config or a binary property list, and leaves it alone |
+
+A `.moarch.yaml` that is not UTF-8 text is treated like a missing one, and never
+overwritten: save it as UTF-8, or delete it to start over.
 
 ## Scopes (bloc)
 

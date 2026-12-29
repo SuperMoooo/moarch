@@ -931,7 +931,7 @@ class CreateFeatureCommand extends Command<int> {
   Future<void> _saveManifest(ProjectManifest manifest, String root) async {
     if (await manifest.save(root) || _warnedUnrecorded) return;
     _warnedUnrecorded = true;
-    _logger.warn(ProjectManifest.unrecordedWarning);
+    _logger.warn(ProjectManifest.unrecordedWarning(root));
   }
 
   /// A local-only feature's records exist nowhere else, so `AppDatabase`

@@ -2,6 +2,43 @@
 
 All notable changes to this package are documented in this file, newest first.
 
+## 12.1.0
+
+An editor or a script sometimes saves a project file as UTF-16 or Latin-1.
+moarch now names every such file it needs and says what to do, instead of
+stopping halfway or guessing. It never converts one.
+
+### Changed
+
+- **`moarch doctor` keeps going.** It reports the file, skips the checks that
+  need it and runs the rest. `--fix` leaves out only the fixes that need it, and
+  a locked `.env.example` no longer stops the others.
+- **`moarch update` refreshes the other files** and leaves the unreadable one
+  alone, even with `--force`. It now exits 1 when it left one, so a script that
+  relied on 0 notices. If a template needs an option from that file
+  (`pubspec.yaml`, `app_theme.dart`…), nothing is written.
+- **`moarch create theme`, `init` and `api generate` check first.** They name
+  every file they cannot read before writing anything. `init` used to fail
+  halfway on a Latin-1 `.gitignore` or `README.md` and leave a `main.dart` that
+  did not compile.
+- **`moarch package-name` renames everything or nothing.** It stops when an
+  unreadable file declares or mentions the old id, and warns about any other.
+  It now also stops on a file another program has locked, which it used to skip
+  without a word.
+- **UTF-16 without a byte-order mark counts as unreadable.** moarch used to read
+  it as text in which nothing matched, and so guessed the project's options.
+
+### Fixed
+
+- A `.moarch.yaml` that is not UTF-8 text is reported as that, not as a merge
+  conflict or a missing file.
+
+### Docs
+
+- The README has a section on files moarch cannot read. The generated README and
+  the `moarch-update-scaffold` skill explain the message; an existing project
+  gets them with `moarch update readme` and `moarch update ai`.
+
 ## 12.0.1
 
 ### Fixed

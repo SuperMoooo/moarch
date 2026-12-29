@@ -26,7 +26,8 @@ steps below exist.
 
 3. **Options** — a variant that depends on the project reads it through a
    getter on `ScaffoldContext` (`utils/scaffold_catalog.dart`) that detects it
-   off disk (a pubspec entry, a marker file). Do not thread a flag through
+   off disk (a pubspec entry, a marker file). A getter that needs a file's
+   text reads it through `_read`, so an unreadable file is named. Do not thread a flag through
    call sites.
 
 4. **The catalog entry** — a `ScaffoldSpec` in `ScaffoldCatalog.all`: a slug

@@ -38,6 +38,7 @@ import '../utils/manifest_utils.dart';
 import '../utils/package_versions.dart';
 import '../utils/platform_requirements.dart';
 import '../utils/plist_utils.dart';
+import '../utils/project_file.dart';
 import '../utils/project_manifest.dart';
 import '../utils/podfile_utils.dart';
 import '../utils/pubspec_utils.dart';
@@ -953,6 +954,20 @@ class InitCommand extends Command<int> {
     // Every state-bearing template goes through this rather than through the
     // riverpod/ or bloc/ folder directly.
     final templates = StackTemplates(stateManagement);
+
+    final unreadable = _unreadableFilesIn(
+      p.absolute(targetPath),
+      readsGoogleServices: _googleSignIn(stack),
+      readsAndroidId: stack.contains(_kSync) || stack.contains(_kDeepLinks),
+      readsIosId: stack.contains(_kDeepLinks),
+    );
+    if (unreadable.isNotEmpty) {
+      _logger.err('Nothing was written: moarch cannot read these files.');
+      for (final file in unreadable.all) {
+        _logger.err('    ${file.describeIn(p.absolute(targetPath))}');
+      }
+      return 1;
+    }
 
     final progress = _logger.progress(
       dryRun ? 'Previewing structure' : 'Creating structure',
@@ -1906,7 +1921,7 @@ class InitCommand extends Command<int> {
 
     // Written last, so it only ever describes a scaffold that completed.
     if (!await manifest.save(p.absolute(targetPath))) {
-      _logger.warn(ProjectManifest.unrecordedWarning);
+      _logger.warn(ProjectManifest.unrecordedWarning(p.absolute(targetPath)));
     }
 
     _logger.success('');
@@ -2132,9 +2147,7 @@ class InitCommand extends Command<int> {
     final wantsFcm = stack.contains(_kFirebaseNotifications);
     final wantsBiometrics = stack.contains(_kBiometricAuth);
     final wantsSync = stack.contains(_kSync);
-    final wantsGoogleSignIn =
-        (stack.contains(_kFirebaseAuth) && stack.contains(_kAuthFeature)) ||
-        _restGoogleSignIn(stack);
+    final wantsGoogleSignIn = _googleSignIn(stack);
     final serviceRequirements = [
       for (final option in _services(stack))
         if (option.requirement case final requirement?
@@ -2219,6 +2232,46 @@ class InitCommand extends Command<int> {
     }
     await plistFile.writeAsString(content);
     _logger.info('  Updated ios/Runner/Info.plist with $additions.');
+  }
+
+  /// The files already in [root] that `init` reads and cannot, all of them
+  /// found before the first write.
+  static UnreadableFiles _unreadableFilesIn(
+    String root, {
+    required bool readsGoogleServices,
+    required bool readsAndroidId,
+    required bool readsIosId,
+  }) {
+    final unreadable = UnreadableFiles();
+    final mainActivity = AppIdUtils.findMainActivity(root);
+    final patchesInfoPlist = File(
+      p.join(root, 'ios', 'Runner', 'Info.plist'),
+    ).existsSync();
+    for (final file in [
+      for (final relative in [
+        'pubspec.yaml',
+        'analysis_options.yaml',
+        '.gitignore',
+        'README.md',
+        'lib/main.dart',
+        'test/widget_test.dart',
+        'android/app/build.gradle.kts',
+        'android/app/src/main/AndroidManifest.xml',
+        'ios/Podfile',
+        'ios/Runner/AppDelegate.swift',
+        'ios/Runner/Info.plist',
+        if (readsGoogleServices && patchesInfoPlist)
+          'ios/Runner/GoogleService-Info.plist',
+      ])
+        File(p.joinAll([root, ...p.posix.split(relative)])),
+      ?mainActivity,
+    ]) {
+      if (file.existsSync()) unreadable.read(file);
+    }
+    final context = ScaffoldContext.detect(root, read: unreadable.read);
+    if (readsAndroidId) context.androidApplicationId;
+    if (readsIosId) context.iosBundleId;
+    return unreadable;
   }
 
   /// Adds the two iOS keys Google sign-in needs in `Info.plist`: `GIDClientID`
@@ -2917,6 +2970,11 @@ class InitCommand extends Command<int> {
       stack.contains(_kAppleSignIn) &&
       stack.contains(_kAuthFeature) &&
       !stack.contains(_kFirebaseAuth);
+
+  /// The auth feature signs in with Google, on either backend.
+  bool _googleSignIn(Set<String> stack) =>
+      (stack.contains(_kFirebaseAuth) && stack.contains(_kAuthFeature)) ||
+      _restGoogleSignIn(stack);
 
   /// The REST auth feature with Sign in with Google. The Firebase auth
   /// feature has Google built in, through FirebaseAuth, so this is REST only.

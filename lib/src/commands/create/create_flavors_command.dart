@@ -141,7 +141,7 @@ class CreateFlavorsCommand extends Command<int> {
         ],
       );
       if (!await manifest.save(root)) {
-        _logger.warn(ProjectManifest.unrecordedWarning);
+        _logger.warn(ProjectManifest.unrecordedWarning(root));
       }
       progress.complete('Done');
     } catch (e) {

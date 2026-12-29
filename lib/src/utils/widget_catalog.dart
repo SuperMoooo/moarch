@@ -27,6 +27,7 @@ import '../templates/stack_templates.dart';
 import '../templates/ui/table_templates.dart';
 import '../templates/ui/text_templates.dart';
 import 'dart_source.dart';
+import 'project_file.dart';
 import 'state_management.dart';
 
 /// The project options a widget's source can vary with.
@@ -48,27 +49,37 @@ class WidgetVariants {
 
   /// Reads the options back off a project's `lib/`, for the callers working
   /// from a directory rather than from a checklist.
-  factory WidgetVariants.detect(String libPath) => WidgetVariants(
-    hasBiometric: File(
-      p.join(libPath, 'core', 'security', 'biometric_service.dart'),
-    ).existsSync(),
-    hasFirestore: _hasFirestoreSource(libPath),
-    hasDio: File(
-      p.join(libPath, 'core', 'network', 'dio_client.dart'),
-    ).existsSync(),
-    hasDarkTheme: hasDarkThemeIn(libPath),
-    apiEndpoints: apiEndpointsIn(libPath),
-    stateManagement: StateManagement.detect(libPath),
-  );
+  ///
+  /// Reads every option now, so a file that cannot be read stops the caller
+  /// before it writes anything.
+  factory WidgetVariants.detect(String libPath) {
+    final detected = WidgetVariants.detectLazily(libPath);
+    return WidgetVariants(
+      hasBiometric: detected.hasBiometric,
+      hasFirestore: detected.hasFirestore,
+      hasDio: detected.hasDio,
+      hasDarkTheme: detected.hasDarkTheme,
+      apiEndpoints: detected.apiEndpoints,
+      stateManagement: detected.stateManagement,
+    );
+  }
+
+  /// [WidgetVariants.detect], except that each option is read the first time
+  /// a template asks for it: a file no template needs is never opened.
+  factory WidgetVariants.detectLazily(String libPath, {ReadProjectFile read}) =
+      _LazyWidgetVariants;
 
   /// The constant names `lib/core/constants/api_constants.dart` declares —
   /// see [CoreTemplates.endpointLiterals] for why a widget has to ask.
-  static Set<String> apiEndpointsIn(String libPath) {
+  static Set<String> apiEndpointsIn(
+    String libPath, {
+    ReadProjectFile read = readProjectFile,
+  }) {
     final file = File(
       p.join(libPath, 'core', 'constants', 'api_constants.dart'),
     );
     return file.existsSync()
-        ? CoreTemplates.declaredEndpoints(file.readAsStringSync())
+        ? CoreTemplates.declaredEndpoints(read(file))
         : const {};
   }
 
@@ -77,10 +88,13 @@ class WidgetVariants {
   /// Read off the file rather than off a package or a path: both themes live
   /// in the one file a project always has, so its content is the only thing
   /// that says which halves of `AppDesign` exist.
-  static bool hasDarkThemeIn(String libPath) {
+  static bool hasDarkThemeIn(
+    String libPath, {
+    ReadProjectFile read = readProjectFile,
+  }) {
     final file = File(p.join(libPath, 'config', 'theme', 'app_theme.dart'));
     return file.existsSync() &&
-        RegExp(r'ThemeData\s+get\s+dark\b').hasMatch(file.readAsStringSync());
+        RegExp(r'ThemeData\s+get\s+dark\b').hasMatch(read(file));
   }
 
   /// `firebase_providers.dart` is generated for Firebase Auth too, so its
@@ -88,12 +102,11 @@ class WidgetVariants {
   ///
   /// The pubspec is the fallback, and the only record for a project whose
   /// signpost was deleted.
-  static bool _hasFirestoreSource(String libPath) {
+  static bool _hasFirestoreSource(String libPath, ReadProjectFile read) {
     final file = File(
       p.join(libPath, 'config', 'firebase', 'firebase_providers.dart'),
     );
-    if (file.existsSync() &&
-        file.readAsStringSync().contains('getIt<FirebaseFirestore>')) {
+    if (file.existsSync() && read(file).contains('getIt<FirebaseFirestore>')) {
       return true;
     }
     final pubspecFile = File(
@@ -103,7 +116,7 @@ class WidgetVariants {
         RegExp(
           r'^\s+cloud_firestore:',
           multiLine: true,
-        ).hasMatch(pubspecFile.readAsStringSync());
+        ).hasMatch(read(pubspecFile));
   }
 
   /// `core/security/biometric_service.dart` was generated — `AppButton` can
@@ -141,6 +154,63 @@ class WidgetVariants {
     hasDarkTheme: hasDarkTheme ?? this.hasDarkTheme,
     apiEndpoints: apiEndpoints,
     stateManagement: stateManagement,
+  );
+}
+
+/// The options of the project owning [_libPath], each read on first use.
+class _LazyWidgetVariants implements WidgetVariants {
+  _LazyWidgetVariants(
+    this._libPath, {
+    ReadProjectFile read = readProjectFile,
+    bool? hasDarkTheme,
+  }) : _read = read,
+       _darkThemeOverride = hasDarkTheme;
+
+  final String _libPath;
+  final ReadProjectFile _read;
+  final bool? _darkThemeOverride;
+
+  @override
+  late final bool hasBiometric = File(
+    p.join(_libPath, 'core', 'security', 'biometric_service.dart'),
+  ).existsSync();
+
+  @override
+  late final bool hasFirestore = WidgetVariants._hasFirestoreSource(
+    _libPath,
+    _read,
+  );
+
+  @override
+  late final bool hasDio = File(
+    p.join(_libPath, 'core', 'network', 'dio_client.dart'),
+  ).existsSync();
+
+  @override
+  late final bool hasDarkTheme =
+      _darkThemeOverride ??
+      WidgetVariants.hasDarkThemeIn(_libPath, read: _read);
+
+  @override
+  late final Set<String> apiEndpoints = WidgetVariants.apiEndpointsIn(
+    _libPath,
+    read: _read,
+  );
+
+  @override
+  late final StateManagement stateManagement = StateManagement.detect(
+    _libPath,
+    read: _read,
+  );
+
+  @override
+  bool get hasBloc => stateManagement.isBloc;
+
+  @override
+  WidgetVariants copyWith({bool? hasDarkTheme}) => _LazyWidgetVariants(
+    _libPath,
+    read: _read,
+    hasDarkTheme: hasDarkTheme ?? _darkThemeOverride,
   );
 }
 
@@ -1152,6 +1222,7 @@ abstract final class WidgetCatalog {
   /// `update` reporting a file as edited the moment it was generated.
   static String sourceFor(WidgetSpec spec, WidgetVariants variants) {
     final template = spec.variantTemplate?.call(variants) ?? spec.template();
+    if (!template.contains('ApiConstants.')) return template;
     final source = CoreTemplates.inlineMissingEndpoints(
       template,
       variants.apiEndpoints,

@@ -185,6 +185,35 @@ checklist; every later command detects them, because the project outlives the
 checklist and gets hand-edited. When adding a variant, add a getter here rather
 than threading a flag through call sites.
 
+### Project files are read through one reader
+
+`utils/project_file.dart` decides what an **unreadable file** is: bytes that are
+not UTF-8, or that hold a NUL (UTF-16 without a byte-order mark decodes as valid
+UTF-8, and then nothing matches in it). moarch names it and never converts it.
+There are two ways to read:
+
+- `readProjectFile` throws an `UnreadableFileException`, for a command that stops
+  at the first one. It is a `FileSystemException` without an `osError`, which
+  `MoarchRunner.explain` turns into the message.
+- `UnreadableFiles.read` returns `''` and records the file, for a command that
+  names all of them. That `''` is no answer: check `isEmpty` before using
+  anything worked out from it.
+
+`ScaffoldContext.detect`, `WidgetVariants.detectLazily`, `StateManagement.detect`
+and `AppIdUtils.detect` take either as `read`, so a new detection getter reads
+through the context's `_read`, never `readAsStringSync`. A new `doctor` check
+goes inside `check` / `checkPubspec` in `ProjectInspector.inspect` and uses the
+`read` it is given: its findings are dropped when a file it needed was
+unreadable. A fix that generates files renders all of them before the first
+write and throws `UnreadableFilesException`, which `doctor --fix` leaves out.
+`init`, and `api generate` for all it reads before running swagger_parser, look
+for unreadable files before the first write (`_unreadableFilesIn` in each). A
+file either one starts reading joins that list, under the same condition as the
+later read.
+`WidgetVariants.detect` reads every option at once, so `create widget` stops
+before writing; `detectLazily` opens only what a template asks for, so
+`update validation` still runs with an unreadable theme.
+
 ### The manifest is what makes `update` safe
 
 `init` writes `.moarch.yaml` (`lib/src/utils/project_manifest.dart`) recording
@@ -195,7 +224,9 @@ untouched files refresh silently, **edited files are never overwritten** without
 endings so a CRLF checkout isn't misread as an edit. The manifest carries two
 versions: `version` is restamped by whoever saves it, `generated_with` is the
 one `init` wrote and never changes — the support window reads the second, so
-a `create` or `update` cannot make an old project look new.
+a `create` or `update` cannot make an old project look new. A manifest that
+exists but cannot be read is `ProjectManifest.problemIn`, which says why (not
+UTF-8 text, locked, or not YAML); it counts as absent and is never overwritten.
 
 ### Each major version starts afresh
 

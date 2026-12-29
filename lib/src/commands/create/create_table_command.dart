@@ -186,7 +186,7 @@ class CreateTableCommand extends Command<int> {
     _updateRegistration(libPath, cls, todo);
 
     if (!await manifest.save(root)) {
-      _logger.warn(ProjectManifest.unrecordedWarning);
+      _logger.warn(ProjectManifest.unrecordedWarning(root));
     }
 
     _logger.info('');

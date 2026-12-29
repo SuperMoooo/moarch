@@ -33,10 +33,11 @@ never remembered. Both halves are needed.
    `PackageVersions.entry(...)` with a constraint in `PackageVersions`.
 
 3. **Detection** — a getter on `ScaffoldContext` that reads the option off
-   disk (whole-entry `hasPackage`, or a marker file with `hasFile`), and on
-   `WidgetVariants` if widgets vary with it. Every template that varies
-   with the option takes it from the getter in the catalog, and from
-   `stack.contains(_kX)` in `init`.
+   disk (whole-entry `hasPackage`, or a marker file with `hasFile`; a getter
+   that reads a file's text does it through `_read`), and on
+   `WidgetVariants` and its lazy twin if widgets vary with it. Every
+   template that varies with the option takes it from the getter in the
+   catalog, and from `stack.contains(_kX)` in `init`.
 
 4. **Everything that describes the project** — the generated README
    (`readme_templates.dart`), `AGENTS.md` and the skills

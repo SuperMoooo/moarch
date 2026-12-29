@@ -27,6 +27,7 @@ import '../templates/misc/workflow_templates.dart';
 import '../templates/core/product_templates.dart';
 import '../templates/stack_templates.dart';
 import 'service_options.dart';
+import 'project_file.dart';
 import 'state_management.dart';
 import 'widget_catalog.dart';
 
@@ -38,7 +39,13 @@ import 'widget_catalog.dart';
 /// edited.
 class ScaffoldContext {
   /// Creates a context. Prefer [detect] — this exists for tests.
-  ScaffoldContext({required this.projectRoot, required this.pubspec});
+  ScaffoldContext({
+    required this.projectRoot,
+    required this.pubspec,
+    ReadProjectFile read = readProjectFile,
+  }) : _read = read;
+
+  final ReadProjectFile _read;
 
   /// What the getters below have already read off disk. A context lives for
   /// one command, which asks the same questions of the same project many
@@ -51,12 +58,19 @@ class ScaffoldContext {
   }
 
   /// Reads [projectRoot] and works out which options it was generated with.
-  factory ScaffoldContext.detect(String projectRoot) {
+  ///
+  /// [read] reads every file the getters need, the pubspec here and the rest
+  /// the first time a getter asks.
+  factory ScaffoldContext.detect(
+    String projectRoot, {
+    ReadProjectFile read = readProjectFile,
+  }) {
     final root = p.absolute(projectRoot);
     final pubspecFile = File(p.join(root, 'pubspec.yaml'));
     return ScaffoldContext(
       projectRoot: root,
-      pubspec: pubspecFile.existsSync() ? pubspecFile.readAsStringSync() : '',
+      pubspec: pubspecFile.existsSync() ? read(pubspecFile) : '',
+      read: read,
     );
   }
 
@@ -137,7 +151,7 @@ class ScaffoldContext {
   /// project that added dark later — or removed it — refreshes as what it is.
   bool get hasDarkTheme => _cache(
     'hasDarkTheme',
-    () => WidgetVariants.hasDarkThemeIn(resolve('lib')),
+    () => WidgetVariants.hasDarkThemeIn(resolve('lib'), read: _read),
   );
 
   /// `flutter_localizations` (the `.arb` approach) is installed.
@@ -258,8 +272,7 @@ class ScaffoldContext {
   /// file, so the state only reads the field once it is there.
   bool get hasRestEmailVerification {
     final file = File(resolve('lib/features/auth/data/models/user_model.dart'));
-    return file.existsSync() &&
-        file.readAsStringSync().contains('emailVerified');
+    return file.existsSync() && _read(file).contains('emailVerified');
   }
 
   /// The forgot-password and verify-email screens exist and `AppRoutes`
@@ -273,7 +286,7 @@ class ScaffoldContext {
           'lib/features/auth/presentation/views/forgot_password_view.dart',
         ) &&
         routes.existsSync() &&
-        routes.readAsStringSync().contains('verifyEmail');
+        _read(routes).contains('verifyEmail');
   }
 
   /// What `Runner.entitlements` already declares, read back so `update`
@@ -281,7 +294,7 @@ class ScaffoldContext {
   /// an entitlement the provisioning profile lacks.
   bool _entitlement(String key) {
     final file = File(resolve('ios/Runner/Runner.entitlements'));
-    return file.existsSync() && file.readAsStringSync().contains(key);
+    return file.existsSync() && _read(file).contains(key);
   }
 
   /// `Runner.entitlements` declares push.
@@ -366,7 +379,7 @@ class ScaffoldContext {
       final match = RegExp(
         r'^class\s+(\w+)\s+extends\s+Table\b',
         multiLine: true,
-      ).firstMatch(file.readAsStringSync());
+      ).firstMatch(_read(file));
       if (match == null) continue;
       final relative = p
           .relative(file.path, from: resolve('lib/core/database'))
@@ -383,7 +396,7 @@ class ScaffoldContext {
     if (!file.existsSync()) return 1;
     final match = RegExp(
       r'int\s+get\s+schemaVersion\s*=>\s*(\d+)\s*;',
-    ).firstMatch(file.readAsStringSync());
+    ).firstMatch(_read(file));
     return match == null ? 1 : int.parse(match.group(1)!);
   }
 
@@ -450,7 +463,7 @@ class ScaffoldContext {
   Set<String> get apiEndpoints {
     final file = File(resolve('lib/core/constants/api_constants.dart'));
     return file.existsSync()
-        ? CoreTemplates.declaredEndpoints(file.readAsStringSync())
+        ? CoreTemplates.declaredEndpoints(_read(file))
         : const {};
   }
 
@@ -476,7 +489,7 @@ class ScaffoldContext {
     if (!file.existsSync()) return const [];
     final names = <String>[];
     var inFlavors = false;
-    for (final line in file.readAsStringSync().split('\n')) {
+    for (final line in _read(file).split('\n')) {
       if (RegExp(r'^flavors:\s*$').hasMatch(line)) {
         inFlavors = true;
         continue;
@@ -504,7 +517,7 @@ class ScaffoldContext {
       if (!hasFile(path)) continue;
       final match = RegExp(
         r'''applicationId\s*=?\s*["']([^"']+)["']''',
-      ).firstMatch(File(resolve(path)).readAsStringSync());
+      ).firstMatch(_read(File(resolve(path))));
       if (match != null) return match.group(1)!;
     }
     return null;
@@ -519,7 +532,7 @@ class ScaffoldContext {
     final match = RegExp(
       r'PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;\s]+);',
       multiLine: true,
-    ).firstMatch(File(resolve(path)).readAsStringSync());
+    ).firstMatch(_read(File(resolve(path))));
     // The RunnerTests target's id ends in .RunnerTests — strip that rather
     // than hand back the test bundle when it happens to match first.
     final id = match?.group(1)?.replaceAll('"', '');
@@ -541,7 +554,7 @@ class ScaffoldContext {
   /// rather than the file, since a team may keep other servers there.
   bool get hasDartMcp {
     if (!hasFile('.mcp.json')) return false;
-    return File(resolve('.mcp.json')).readAsStringSync().contains('mcp-server');
+    return _read(File(resolve('.mcp.json'))).contains('mcp-server');
   }
 
   /// The project builds an API client from its API spec:
@@ -1907,10 +1920,12 @@ abstract final class ScaffoldCatalog {
   ///
   /// `update` refreshes what a project already has; a file the project chose
   /// not to generate is not missing, it is declined.
-  static List<ScaffoldSpec> generated(String projectRoot) {
-    final context = ScaffoldContext.detect(projectRoot);
-    return all.where((spec) => context.hasFile(spec.pathIn(context))).toList();
-  }
+  static List<ScaffoldSpec> generated(String projectRoot) =>
+      generatedIn(ScaffoldContext.detect(projectRoot));
+
+  /// [generated], for a [context] already read.
+  static List<ScaffoldSpec> generatedIn(ScaffoldContext context) =>
+      all.where((spec) => context.hasFile(spec.pathIn(context))).toList();
 }
 
 /// What [c]'s skills vary with, read off the project like every other option.

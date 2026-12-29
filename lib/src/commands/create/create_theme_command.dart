@@ -5,6 +5,7 @@ import 'package:mason_logger/mason_logger.dart';
 import 'package:path/path.dart' as p;
 
 import '../../utils/package_versions.dart';
+import '../../utils/project_file.dart';
 import '../../utils/project_manifest.dart';
 import '../../utils/pubspec_utils.dart';
 import '../../utils/scaffold_catalog.dart';
@@ -51,8 +52,12 @@ class _ThemeFile {
 /// overridden, rather than a second list of template calls that can drift
 /// from them.
 class _ThemeTarget extends ScaffoldContext {
-  _ThemeTarget(ScaffoldContext context, {required this.dark, this.withSwitch})
-    : super(projectRoot: context.projectRoot, pubspec: context.pubspec);
+  _ThemeTarget(
+    ScaffoldContext context, {
+    required this.dark,
+    required super.read,
+    this.withSwitch,
+  }) : super(projectRoot: context.projectRoot, pubspec: context.pubspec);
 
   /// Whether the project is getting the dark theme or losing it.
   final bool dark;
@@ -167,8 +172,12 @@ class CreateThemeCommand extends Command<int> {
       return 1;
     }
 
-    final current = WidgetVariants.hasDarkThemeIn(libPath);
-    final detected = ScaffoldContext.detect(root);
+    final unreadable = UnreadableFiles();
+    final current = WidgetVariants.hasDarkThemeIn(
+      libPath,
+      read: unreadable.read,
+    );
+    final detected = ScaffoldContext.detect(root, read: unreadable.read);
     // The dark theme brings the saved light / dark / system choice with it,
     // registered in core_module.dart.
     final addSwitch =
@@ -184,7 +193,7 @@ class CreateThemeCommand extends Command<int> {
     );
     _logger.info('');
 
-    if (current == target && !addSwitch) {
+    if (unreadable.isEmpty && current == target && !addSwitch) {
       _logger.info(
         target
             ? '  This project already has AppTheme.dark — nothing to do.'
@@ -196,7 +205,10 @@ class CreateThemeCommand extends Command<int> {
 
     final manifest = ProjectManifest.load(root);
     if (manifest == null) {
-      _logger.warn('  No ${ProjectManifest.fileName} in this project.');
+      final problem =
+          ProjectManifest.problemIn(root) ??
+          'No ${ProjectManifest.fileName} in this project.';
+      _logger.warn('  $problem');
       _logger.info(
         '  Without it moarch cannot tell an untouched generated '
         'file from one',
@@ -211,11 +223,30 @@ class CreateThemeCommand extends Command<int> {
     final context = _ThemeTarget(
       detected,
       dark: target,
+      read: unreadable.read,
       withSwitch: addSwitch ? true : null,
     );
-    final files = _collect(root, libPath, manifest, context, addSwitch);
+    final files = _collect(
+      root,
+      libPath,
+      manifest,
+      context,
+      unreadable,
+      addSwitch: addSwitch,
+    );
     final changed = files.where((f) => !f.isCurrent).toList();
     final created = addSwitch ? _newFiles(context) : const <String, String>{};
+
+    if (unreadable.isNotEmpty) {
+      _logger.err(
+        '  Nothing was written: these files change together, and moarch '
+        'cannot read all of them.',
+      );
+      for (final file in unreadable.all) {
+        _logger.err('    ${file.describeIn(root)}');
+      }
+      return 1;
+    }
 
     if (changed.isEmpty && created.isEmpty) {
       _logger.info('  Nothing to rewrite.');
@@ -334,7 +365,7 @@ class CreateThemeCommand extends Command<int> {
         updated.record(root, file.path, file.generated);
       }
       if (!await updated.save(root)) {
-        _logger.warn(ProjectManifest.unrecordedWarning);
+        _logger.warn(ProjectManifest.unrecordedWarning(root));
       }
       progress.complete('Done');
     } catch (e) {
@@ -400,8 +431,9 @@ class CreateThemeCommand extends Command<int> {
     String libPath,
     ProjectManifest? manifest,
     _ThemeTarget context,
-    bool addSwitch,
-  ) {
+    UnreadableFiles unreadable, {
+    required bool addSwitch,
+  }) {
     final candidates = <String, String>{};
 
     for (final name in [
@@ -423,8 +455,9 @@ class CreateThemeCommand extends Command<int> {
     // The kit's one entry that varies with the theme, written the way
     // `create widget` and `update` write them: every other option read off
     // the project, the theme answered by the target.
-    final variants = WidgetVariants.detect(
+    final variants = WidgetVariants.detectLazily(
       libPath,
+      read: unreadable.read,
     ).copyWith(hasDarkTheme: context.dark);
     final preview = WidgetCatalog.byName('design-system')!;
     candidates['lib/${preview.libFile}'] = WidgetCatalog.sourceFor(
@@ -438,7 +471,7 @@ class CreateThemeCommand extends Command<int> {
       final file = File(path);
       if (!file.existsSync()) return;
 
-      final content = file.readAsStringSync();
+      final content = unreadable.read(file);
       final recorded = manifest?.recordedHash(root, path);
       files.add(
         _ThemeFile(

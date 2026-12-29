@@ -388,6 +388,7 @@ configurations (`debug`, `profile`, `release`${flavors.isEmpty ? '' : ', and one
 | iOS build fails resolving a plugin | plugins come through Swift Package Manager; `fvm flutter clean`, then build again (`cd ios && pod install` only if the project still has a `Podfile`) |
 | The analyzer flags things `fvm flutter analyze` does not | run `fvm use`, then reload the window |
 | Anything stale or inexplicable | `fvm flutter clean && fvm flutter pub get` |${withFirebase ? '\n| Firebase errors on startup | the console side is not done — see `docs/FIREBASE_SETUP.md` |' : ''}${withLocalization ? '\n| `AppLocalizations` not found | `fvm flutter gen-l10n` |' : ''}
+| moarch says a file "is not UTF-8 text" | save it as UTF-8 in your editor and run the command again; moarch never converts it for you |
 | A generated file looks wrong | `moarch update --list`, then `moarch update <name>` |
 
 ---

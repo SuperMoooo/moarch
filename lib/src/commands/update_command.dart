@@ -4,6 +4,7 @@ import 'package:args/command_runner.dart';
 import 'package:mason_logger/mason_logger.dart';
 import 'package:path/path.dart' as p;
 
+import '../utils/project_file.dart';
 import '../utils/project_inspector.dart';
 import '../utils/project_manifest.dart';
 import '../utils/scaffold_catalog.dart';
@@ -192,12 +193,10 @@ class UpdateCommand extends Command<int> {
     final manifest = ProjectManifest.load(targetPath);
     if (manifest == null) {
       _logger.info('');
-      _logger.warn(
-        ProjectManifest.isUnreadable(targetPath)
-            ? '  ${ProjectManifest.fileName} cannot be read (a merge conflict '
-                  'left in it?). Repair it, or delete it to start over.'
-            : '  No ${ProjectManifest.fileName} in this project.',
-      );
+      final problem =
+          ProjectManifest.problemIn(targetPath) ??
+          'No ${ProjectManifest.fileName} in this project.';
+      _logger.warn('  $problem');
       _logger.info(
         '  Without it moarch cannot tell an untouched generated file',
       );
@@ -208,16 +207,33 @@ class UpdateCommand extends Command<int> {
     }
     _logger.info('');
 
-    final candidates = _collect(targetPath, libPath, manifest, only);
+    final optionFiles = UnreadableFiles();
+    final skipped = UnreadableFiles();
+    final candidates = _collect(
+      targetPath,
+      libPath,
+      manifest,
+      only,
+      optionFiles: optionFiles,
+      skipped: skipped,
+    );
+
+    if (optionFiles.isNotEmpty) {
+      _reportOptionFiles(targetPath, optionFiles, skipped);
+      return 1;
+    }
+    _reportSkipped(targetPath, skipped);
+    final exitCode = skipped.isEmpty ? 0 : 1;
 
     if (candidates.isEmpty) {
+      if (skipped.isNotEmpty) return exitCode;
       _logger.info(
         only == null
             ? '  Nothing moarch generated was found in this project.'
             : '  None of the selected files are present in this project.',
       );
       _logger.info('');
-      return 0;
+      return exitCode;
     }
 
     final changed = candidates
@@ -227,10 +243,11 @@ class UpdateCommand extends Command<int> {
 
     if (changed.isEmpty) {
       _logger.success(
-        '  ✓  All ${candidates.length} generated file(s) are up to date.',
+        '  ✓  All ${candidates.length} ${skipped.isEmpty ? '' : 'other '}'
+        'generated file(s) are up to date.',
       );
       _logger.info('');
-      return 0;
+      return exitCode;
     }
 
     final safe = changed.where((c) => c.isSafe).toList();
@@ -259,7 +276,7 @@ class UpdateCommand extends Command<int> {
     if (dryRun) {
       _logger.info('  Dry run — nothing was written.');
       _logger.info('');
-      return 0;
+      return exitCode;
     }
 
     final toWrite = <UpdateCandidate>[...safe, if (force) ...needsDecision];
@@ -271,7 +288,7 @@ class UpdateCommand extends Command<int> {
         _logger.info('  re-apply by hand, or overwrite with `--force`.');
       }
       _logger.info('');
-      return 0;
+      return exitCode;
     }
 
     if (force && needsDecision.isNotEmpty) {
@@ -298,7 +315,7 @@ class UpdateCommand extends Command<int> {
       if (!confirmed) {
         _logger.info('  Cancelled — nothing was written.');
         _logger.info('');
-        return 0;
+        return exitCode;
       }
     }
 
@@ -346,7 +363,36 @@ class UpdateCommand extends Command<int> {
     _logger.success('  Updated to moarch v$packageVersion.');
     _logger.info('  Review the changes with `git diff` before committing.');
     _logger.info('');
-    return 0;
+    return exitCode;
+  }
+
+  /// Names every file that stopped the run: the ones it reads the project's
+  /// options from, and the generated ones it could not read either.
+  void _reportOptionFiles(
+    String projectRoot,
+    UnreadableFiles optionFiles,
+    UnreadableFiles skipped,
+  ) {
+    _logger.err(
+      '  Nothing was written: moarch reads the project\'s options from '
+      '${optionFiles.all.length == 1 ? 'a file' : 'files'} it cannot read.',
+    );
+    for (final file in optionFiles.all) {
+      _logger.err('    ${file.describeIn(projectRoot)}');
+    }
+    for (final file in skipped.all) {
+      if (optionFiles.contains(file.path)) continue;
+      _logger.err('    ${file.describeIn(projectRoot)}');
+    }
+  }
+
+  void _reportSkipped(String projectRoot, UnreadableFiles skipped) {
+    if (skipped.isEmpty) return;
+    _logger.err('  Left alone, since moarch cannot read them:');
+    for (final file in skipped.all) {
+      _logger.err('    ${file.describeIn(projectRoot)}');
+    }
+    _logger.info('');
   }
 
   /// Whether [token] names nothing `update` understands.
@@ -383,12 +429,18 @@ class UpdateCommand extends Command<int> {
   ///
   /// A file that isn't there is not a candidate: `update` refreshes what the
   /// project has rather than scaffolding what it declined.
+  ///
+  /// A generated file that is not UTF-8 goes to [skipped] and is no
+  /// candidate. A file an option is read from goes to [optionFiles]; with any
+  /// of those the candidates are guesses, and the run must not use them.
   List<UpdateCandidate> _collect(
     String projectRoot,
     String libPath,
     ProjectManifest? manifest,
-    Set<String>? only,
-  ) {
+    Set<String>? only, {
+    required UnreadableFiles optionFiles,
+    required UnreadableFiles skipped,
+  }) {
     final candidates = <UpdateCandidate>[];
 
     UpdateCandidate? build({
@@ -404,8 +456,14 @@ class UpdateCommand extends Command<int> {
       final source = File(path);
       if (!source.existsSync()) return null;
 
-      final current = source.readAsStringSync();
       final generated = generate();
+      final String current;
+      try {
+        current = readProjectFile(source);
+      } on UnreadableFileException catch (error) {
+        skipped.add(path, error);
+        return null;
+      }
 
       final UpdateStatus status;
       if (!TextDiff.differ(current, generated)) {
@@ -440,14 +498,18 @@ class UpdateCommand extends Command<int> {
         category: _kWidgetCategory,
         displayPath: 'lib/${spec.libFile}',
         path: spec.pathIn(libPath),
-        generate: () => ProjectInspector.widgetSource(libPath, spec),
+        generate: () => ProjectInspector.widgetSource(
+          libPath,
+          spec,
+          read: optionFiles.read,
+        ),
       );
       if (candidate != null) candidates.add(candidate);
     }
 
     // Built once: every template that varies reads the same project.
-    final context = ScaffoldContext.detect(projectRoot);
-    for (final spec in ScaffoldCatalog.generated(projectRoot)) {
+    final context = ScaffoldContext.detect(projectRoot, read: optionFiles.read);
+    for (final spec in ScaffoldCatalog.generatedIn(context)) {
       final candidate = build(
         name: spec.name,
         title: spec.title,

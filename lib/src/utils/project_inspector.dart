@@ -14,6 +14,7 @@ import 'package_versions.dart';
 import 'injector_utils.dart';
 import 'platform_requirements.dart';
 import 'plist_utils.dart';
+import 'project_file.dart';
 import 'project_manifest.dart';
 import 'router_utils.dart';
 import 'pubspec_utils.dart';
@@ -73,6 +74,10 @@ class Diagnostic {
   /// Applies the fix, or null when this needs a human decision.
   final DiagnosticFix? fix;
 
+  /// This finding, left for the developer to resolve.
+  Diagnostic withoutFix() =>
+      Diagnostic(severity: severity, message: message, hint: hint);
+
   /// Whether `doctor --fix` can resolve this without asking.
   bool get isFixable => fix != null;
 }
@@ -88,14 +93,28 @@ abstract final class ProjectInspector {
     final root = p.absolute(projectRoot);
     final libPath = p.join(root, 'lib');
     final pubspecFile = File(p.join(root, 'pubspec.yaml'));
-    final pubspec = pubspecFile.existsSync()
-        ? pubspecFile.readAsStringSync()
-        : null;
-    // Read once: every check below asks the same project the same questions.
-    final context = ScaffoldContext.detect(root);
     final tooOldVersion = SupportWindow.tooOldVersionOf(root);
+    final unreadable = UnreadableFiles();
 
-    return [
+    List<Diagnostic> check(
+      List<Diagnostic> Function(ReadProjectFile read) findingsOf,
+    ) {
+      final ofThisCheck = UnreadableFiles();
+      final findings = findingsOf(ofThisCheck.read);
+      unreadable.addAll(ofThisCheck);
+      return ofThisCheck.isEmpty ? findings : const [];
+    }
+
+    List<Diagnostic> checkPubspec(
+      List<Diagnostic> Function(String pubspec, ReadProjectFile read)
+      findingsOf,
+    ) => check(
+      (read) => pubspecFile.existsSync()
+          ? findingsOf(read(pubspecFile), read)
+          : const [],
+    );
+
+    final findings = [
       if (tooOldVersion != null)
         Diagnostic.info(
           'Scaffolded by moarch $tooOldVersion; this one looks after projects '
@@ -103,24 +122,61 @@ abstract final class ProjectInspector {
           hint: SupportWindow.adviceFor(tooOldVersion),
         ),
       ..._structure(root, libPath),
-      ..._fvm(root),
-      if (pubspec != null) ..._dependencies(libPath, pubspec),
-      if (pubspec != null) ..._firebase(root, libPath, pubspec),
-      if (pubspec != null) ..._localization(libPath, pubspec),
-      if (pubspec != null) ..._l10nHeader(root, pubspec),
+      ...check((read) => _fvm(root, read)),
+      ...checkPubspec((pubspec, read) => _dependencies(libPath, pubspec, read)),
+      ...checkPubspec(
+        (pubspec, _) => _firebasePackages(root, libPath, pubspec),
+      ),
+      ...checkPubspec(
+        (pubspec, read) => _firebaseSetup(root, libPath, pubspec, read),
+      ),
+      ...checkPubspec((pubspec, _) => _localization(libPath, pubspec)),
+      ...checkPubspec((pubspec, read) => _l10nHeader(root, pubspec, read)),
       ..._codegen(libPath),
-      if (pubspec != null) ..._databaseEncryption(root, pubspec, context),
-      ..._endpoints(libPath),
-      ..._platforms(root, context),
-      if (pubspec != null) ..._compileSdk(root, pubspec),
-      ..._placeholderAppId(root),
+      ...checkPubspec(
+        (pubspec, read) => _databaseEncryption(
+          root,
+          pubspec,
+          ScaffoldContext.detect(root, read: read),
+        ),
+      ),
+      ...check((read) => _endpoints(libPath, read)),
+      ...check(
+        (read) =>
+            _platforms(root, ScaffoldContext.detect(root, read: read), read),
+      ),
+      ...checkPubspec((pubspec, read) => _compileSdk(root, pubspec, read)),
+      ...check((read) => _placeholderAppId(root, read)),
       if (tooOldVersion == null) ...[
-        ..._newSkills(root, context),
-        ..._newGuides(root, context),
-        ..._widgets(root, libPath, pubspec),
+        ...check(
+          (read) => _newSkills(root, ScaffoldContext.detect(root, read: read)),
+        ),
+        ...check(
+          (read) => _newGuides(root, ScaffoldContext.detect(root, read: read)),
+        ),
+        ...check(
+          (read) => _widgets(
+            root,
+            libPath,
+            pubspecFile.existsSync() ? read(pubspecFile) : null,
+          ),
+        ),
       ],
     ];
+
+    final canFix = !unreadable.contains(pubspecFile.path);
+    return [
+      for (final file in unreadable.all) unreadableFinding(root, file),
+      for (final finding in findings) canFix ? finding : finding.withoutFix(),
+    ];
   }
+
+  /// The error `doctor` reports for a [file] it could not read.
+  static Diagnostic unreadableFinding(String root, UnreadableFile file) =>
+      Diagnostic.error(
+        '${file.pathIn(root)} ${file.problem}',
+        hint: '${file.advice} What needs it was skipped.',
+      );
 
   // ── App id ──────────────────────────────────────────────────────────────────
 
@@ -130,8 +186,8 @@ abstract final class ProjectInspector {
   /// `flutter create` should not fail `doctor` for it. It matters at the first
   /// upload, which Google Play refuses, and every day it stays the id is
   /// written into more places (Firebase, deep-link files, store listings).
-  static List<Diagnostic> _placeholderAppId(String root) {
-    final ids = AppIdUtils.detect(root);
+  static List<Diagnostic> _placeholderAppId(String root, ReadProjectFile read) {
+    final ids = AppIdUtils.detect(root, read: read);
     final placeholder = {
       ...ids.android,
       ...ids.apple,
@@ -165,14 +221,18 @@ abstract final class ProjectInspector {
   /// 13, flutter_local_notifications from 23. Gradle builds, but every run
   /// prints the mismatch, and the plugins' API-37 code paths are compiled
   /// out.
-  static List<Diagnostic> _compileSdk(String root, String pubspec) {
+  static List<Diagnostic> _compileSdk(
+    String root,
+    String pubspec,
+    ReadProjectFile read,
+  ) {
     final needs =
         (_majorOf(pubspec, 'permission_handler') ?? 0) >= 13 ||
         (_majorOf(pubspec, 'flutter_local_notifications') ?? 0) >= 23;
     if (!needs) return const [];
     final gradle = File(p.join(root, 'android', 'app', 'build.gradle.kts'));
     if (!gradle.existsSync()) return const [];
-    final source = gradle.readAsStringSync();
+    final source = read(gradle);
     final patched = GradleUtils.ensureCompileSdk(source);
     if (patched == source) return const [];
 
@@ -238,10 +298,9 @@ abstract final class ProjectInspector {
   /// `api_constants.dart` without the anchor `create feature` inserts
   /// endpoints above (someone removed it). Nothing is
   /// broken — new features call their path inline — so it is a note.
-  static List<Diagnostic> _endpoints(String libPath) {
+  static List<Diagnostic> _endpoints(String libPath, ReadProjectFile read) {
     final file = File(ApiConstantsUtils.fileFor(libPath));
-    if (!file.existsSync() ||
-        file.readAsStringSync().contains(ApiConstantsUtils.anchor)) {
+    if (!file.existsSync() || read(file).contains(ApiConstantsUtils.anchor)) {
       return const [];
     }
     return const [
@@ -262,7 +321,11 @@ abstract final class ProjectInspector {
   /// from `AndroidManifest.xml` or `Info.plist` — one was removed, or the
   /// service was added by hand. Nothing fails
   /// to build; the calls fail at runtime instead.
-  static List<Diagnostic> _platforms(String root, ScaffoldContext context) {
+  static List<Diagnostic> _platforms(
+    String root,
+    ScaffoldContext context,
+    ReadProjectFile read,
+  ) {
     final requirements = PlatformRequirement.forProject(context);
     if (requirements.isEmpty) return const [];
 
@@ -270,10 +333,8 @@ abstract final class ProjectInspector {
       p.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'),
     );
     final plist = File(p.join(root, 'ios', 'Runner', 'Info.plist'));
-    final manifestSource = manifest.existsSync()
-        ? manifest.readAsStringSync()
-        : null;
-    final plistSource = plist.existsSync() ? plist.readAsStringSync() : null;
+    final manifestSource = manifest.existsSync() ? read(manifest) : null;
+    final plistSource = plist.existsSync() ? read(plist) : null;
 
     final missing = [
       for (final requirement in requirements)
@@ -413,22 +474,29 @@ abstract final class ProjectInspector {
   }
 
   /// Writes the catalog entries [names] into [root] and records them in the
-  /// manifest. Never clobbers: a file the team wrote is left alone.
+  /// manifest. Never clobbers: a file the team wrote is left alone. Throws an
+  /// [UnreadableFilesException] before writing when a template needs a file
+  /// that cannot be read.
   static Future<String> _generate(
     String root,
     List<String> names,
     String whenNothing,
   ) async {
-    final context = ScaffoldContext.detect(root);
+    final unreadable = UnreadableFiles();
+    final context = ScaffoldContext.detect(root, read: unreadable.read);
+    final sources = {
+      for (final spec in names.map((name) => ScaffoldCatalog.byName(name)!))
+        spec.pathIn(context): spec.template(context),
+    };
+    if (unreadable.isNotEmpty) throw UnreadableFilesException(unreadable);
+
     final written = <String>[];
     final updated = ProjectManifest.loadOrCreate(root);
-    for (final name in names) {
-      final spec = ScaffoldCatalog.byName(name)!;
-      final path = context.resolve(spec.pathIn(context));
-      final content = spec.template(context);
+    for (final MapEntry(key: relative, value: content) in sources.entries) {
+      final path = context.resolve(relative);
       if (await FileUtils.writeFile(path, content)) {
         updated.record(root, path, content);
-        written.add(spec.pathIn(context));
+        written.add(relative);
       }
     }
     if (written.isNotEmpty) await updated.save(root);
@@ -467,7 +535,9 @@ abstract final class ProjectInspector {
                             'reads (at least BASE_URL=).',
                   fix: example.existsSync()
                       ? () async {
-                          await example.copy(p.join(root, '.env'));
+                          await File(
+                            p.join(root, '.env'),
+                          ).writeAsBytes(_bytesToCopy(example));
                           return 'copied .env.example to .env — fill in the '
                               'values, then run build_runner';
                         }
@@ -478,6 +548,16 @@ abstract final class ProjectInspector {
                   hint: 'Run `moarch init` to scaffold it.',
                 ),
     ];
+  }
+
+  /// The bytes of [file], or an [UnreadableFilesException] when it cannot be
+  /// opened. A copy keeps whatever encoding the file has.
+  static List<int> _bytesToCopy(File file) {
+    try {
+      return file.readAsBytesSync();
+    } on FileSystemException catch (error) {
+      throw UnreadableFilesException(UnreadableFiles()..add(file.path, error));
+    }
   }
 
   // ── FVM ─────────────────────────────────────────────────────────────────────
@@ -498,7 +578,7 @@ abstract final class ProjectInspector {
   /// reload and the analyzer then all use the SDK `.fvmrc` exists to avoid,
   /// and the only symptom is analyzer output that disagrees with
   /// `fvm flutter analyze`.
-  static List<Diagnostic> _fvm(String root) {
+  static List<Diagnostic> _fvm(String root, ReadProjectFile read) {
     // Not an fvm project — `_structure` already reports the missing .fvmrc.
     if (!File(p.join(root, '.fvmrc')).existsSync()) return const [];
 
@@ -515,7 +595,7 @@ abstract final class ProjectInspector {
       ];
     }
 
-    final settings = settingsFile.readAsStringSync();
+    final settings = read(settingsFile);
     final configured = _sdkPathPattern.firstMatch(settings)?.group(1);
     if (configured == null) {
       return [
@@ -600,6 +680,7 @@ abstract final class ProjectInspector {
   static List<Diagnostic> _locator(
     String libPath,
     StateManagement stateManagement,
+    ReadProjectFile read,
   ) {
     final findings = <Diagnostic>[];
     final injector = File(InjectorUtils.fileFor(libPath));
@@ -663,7 +744,7 @@ abstract final class ProjectInspector {
     for (final entry in anchored.entries) {
       final file = File(entry.value);
       if (!file.existsSync()) continue;
-      if (file.readAsStringSync().contains(InjectorUtils.anchor)) continue;
+      if (read(file).contains(InjectorUtils.anchor)) continue;
       findings.add(
         Diagnostic.warning(
           '${entry.key} has no `${InjectorUtils.anchor}` comment',
@@ -681,7 +762,11 @@ abstract final class ProjectInspector {
 
   // ── Dependencies ────────────────────────────────────────────────────────────
 
-  static List<Diagnostic> _dependencies(String libPath, String pubspec) {
+  static List<Diagnostic> _dependencies(
+    String libPath,
+    String pubspec,
+    ReadProjectFile read,
+  ) {
     final stateManagement = StateManagement.fromPubspec(pubspec);
 
     final findings = <Diagnostic>[
@@ -706,7 +791,7 @@ abstract final class ProjectInspector {
         ),
     ];
 
-    findings.addAll(_locator(libPath, stateManagement));
+    findings.addAll(_locator(libPath, stateManagement, read));
 
     // go_router and config/router/ are generated together — one without the
     // other means an edit went half-applied.
@@ -740,9 +825,9 @@ abstract final class ProjectInspector {
       ),
     );
     if (manifest.existsSync() &&
-        manifest.readAsStringSync().contains(
-          'android:host="${DeepLinksTemplates.placeholderHost}"',
-        )) {
+        read(
+          manifest,
+        ).contains('android:host="${DeepLinksTemplates.placeholderHost}"')) {
       findings.add(
         const Diagnostic.info(
           'AndroidManifest.xml still links ${DeepLinksTemplates.placeholderHost}, '
@@ -765,7 +850,7 @@ abstract final class ProjectInspector {
               .where((path) {
                 final file = File(path);
                 return file.existsSync() &&
-                    !file.readAsStringSync().contains(RouterUtils.anchor);
+                    !read(file).contains(RouterUtils.anchor);
               })
               .map(p.basename)
               .toList();
@@ -789,17 +874,13 @@ abstract final class ProjectInspector {
 
   // ── Firebase ────────────────────────────────────────────────────────────────
 
-  /// The three ways a Firebase-backed project is generated correctly but
-  /// wired up incompletely — each of which only shows up at runtime, on the
-  /// first call, as an exception with no obvious cause.
-  static List<Diagnostic> _firebase(
+  /// Packages the generated Firebase code imports and `pubspec.yaml` lacks.
+  static List<Diagnostic> _firebasePackages(
     String root,
     String libPath,
     String pubspec,
   ) {
-    final hasFirestore = pubspec.contains('cloud_firestore:');
-    final hasFirebaseAuth = pubspec.contains('firebase_auth:');
-    if (!hasFirestore && !hasFirebaseAuth) return const [];
+    if (!_usesFirebase(pubspec)) return const [];
 
     final findings = <Diagnostic>[];
 
@@ -821,31 +902,7 @@ abstract final class ProjectInspector {
       );
     }
 
-    // The Firebase auth feature's datasource is the only generated file that
-    // imports google_sign_in.
-    final usesGoogleSignIn =
-        File(
-          p.join(
-            libPath,
-            'features',
-            'auth',
-            'data',
-            'datasources',
-            'auth_remote_datasource.dart',
-          ),
-        ).existsSync() &&
-        File(
-          p.join(
-            libPath,
-            'features',
-            'auth',
-            'data',
-            'models',
-            'auth_user_model.dart',
-          ),
-        ).existsSync();
-
-    if (usesGoogleSignIn && !pubspec.contains('google_sign_in:')) {
+    if (_usesGoogleSignIn(libPath) && !pubspec.contains('google_sign_in:')) {
       findings.add(
         Diagnostic.error(
           'google_sign_in is missing from pubspec.yaml but the auth feature '
@@ -864,12 +921,41 @@ abstract final class ProjectInspector {
       );
     }
 
+    return findings;
+  }
+
+  static bool _usesFirebase(String pubspec) =>
+      pubspec.contains('cloud_firestore:') ||
+      pubspec.contains('firebase_auth:');
+
+  /// The Firebase auth feature's datasource is the only generated file that
+  /// imports google_sign_in.
+  static bool _usesGoogleSignIn(String libPath) {
+    final authData = p.join(libPath, 'features', 'auth', 'data');
+    return File(
+          p.join(authData, 'datasources', 'auth_remote_datasource.dart'),
+        ).existsSync() &&
+        File(p.join(authData, 'models', 'auth_user_model.dart')).existsSync();
+  }
+
+  /// Firebase's packages are there but `main.dart` or a platform is not set up
+  /// for them, which only shows at runtime, on the first call.
+  static List<Diagnostic> _firebaseSetup(
+    String root,
+    String libPath,
+    String pubspec,
+    ReadProjectFile read,
+  ) {
+    if (!_usesFirebase(pubspec)) return const [];
+
+    final findings = <Diagnostic>[];
+
     // Nothing Firebase works before initializeApp — reading any provider
     // first throws "No Firebase App '[DEFAULT]' has been created". Not
     // auto-fixed: by this point main.dart is the user's file.
     final mainFile = File(p.join(libPath, 'main.dart'));
     if (mainFile.existsSync() &&
-        !mainFile.readAsStringSync().contains('Firebase.initializeApp')) {
+        !read(mainFile).contains('Firebase.initializeApp')) {
       findings.add(
         const Diagnostic.warning(
           'lib/main.dart never calls Firebase.initializeApp()',
@@ -908,7 +994,9 @@ abstract final class ProjectInspector {
       );
     }
 
-    findings.addAll(_googleSignInPlist(root, usesGoogleSignIn, iosConfig));
+    findings.addAll(
+      _googleSignInPlist(root, _usesGoogleSignIn(libPath), iosConfig, read),
+    );
 
     return findings;
   }
@@ -921,13 +1009,14 @@ abstract final class ProjectInspector {
     String root,
     bool usesGoogleSignIn,
     File iosConfig,
+    ReadProjectFile read,
   ) {
     if (!usesGoogleSignIn) return const [];
 
     final infoPlist = File(p.join(root, 'ios', 'Runner', 'Info.plist'));
     if (!infoPlist.existsSync()) return const [];
 
-    final content = infoPlist.readAsStringSync();
+    final content = read(infoPlist);
     final hasClientId = content.contains('<key>GIDClientID</key>');
     final hasScheme = content.contains('com.googleusercontent.apps.');
     final hasPlaceholder =
@@ -951,7 +1040,7 @@ abstract final class ProjectInspector {
       ];
     }
 
-    final source = iosConfig.readAsStringSync();
+    final source = read(iosConfig);
     final clientId = PlistUtils.readString(source, 'CLIENT_ID');
     final reversed = PlistUtils.readString(source, 'REVERSED_CLIENT_ID');
     if (clientId == null || reversed == null) {
@@ -1041,15 +1130,19 @@ abstract final class ProjectInspector {
   /// them. A header of the project's own (`header` or `header-file`) is left
   /// alone. Projects still on an older pin are not told: nothing is wrong
   /// there yet.
-  static List<Diagnostic> _l10nHeader(String root, String pubspec) {
+  static List<Diagnostic> _l10nHeader(
+    String root,
+    String pubspec,
+    ReadProjectFile read,
+  ) {
     if (!pubspec.contains('flutter_localizations:')) return const [];
     final l10nYaml = File(p.join(root, 'l10n.yaml'));
     if (!l10nYaml.existsSync()) return const [];
-    final pin = _flutterPin(root);
+    final source = read(l10nYaml);
+    final pin = _flutterPin(root, read);
     if (pin == null || pin[0] < 3 || (pin[0] == 3 && pin[1] < 50)) {
       return const [];
     }
-    final source = l10nYaml.readAsStringSync();
     if (RegExp(r'^header(-file)?\s*:', multiLine: true).hasMatch(source)) {
       return const [];
     }
@@ -1078,12 +1171,12 @@ abstract final class ProjectInspector {
 
   /// The `[major, minor]` of the Flutter version `.fvmrc` pins, or null when
   /// there is no pin or it is a channel rather than a release.
-  static List<int>? _flutterPin(String root) {
+  static List<int>? _flutterPin(String root, ReadProjectFile read) {
     final fvmrc = File(p.join(root, '.fvmrc'));
     if (!fvmrc.existsSync()) return null;
     final match = RegExp(
       r'"flutter"\s*:\s*"(\d+)\.(\d+)\.',
-    ).firstMatch(fvmrc.readAsStringSync());
+    ).firstMatch(read(fvmrc));
     if (match == null) return null;
     return [int.parse(match.group(1)!), int.parse(match.group(2)!)];
   }
@@ -1168,15 +1261,23 @@ abstract final class ProjectInspector {
           // included — generating the widget alone would just surface its own
           // missing dependency on the next run.
           fix: () async {
+            final unreadable = UnreadableFiles();
+            final sources = {
+              for (final spec in WidgetCatalog.resolve([
+                dep.name,
+              ], stateManagement: stateManagement))
+                spec: widgetSource(libPath, spec, read: unreadable.read),
+            };
+            if (unreadable.isNotEmpty) {
+              throw UnreadableFilesException(unreadable);
+            }
+
             final manifest = ProjectManifest.loadOrCreate(root);
             final written = <String>[];
             final packages = <String>{};
 
-            for (final spec in WidgetCatalog.resolve([
-              dep.name,
-            ], stateManagement: stateManagement)) {
+            for (final MapEntry(key: spec, value: content) in sources.entries) {
               final path = spec.pathIn(libPath);
-              final content = widgetSource(libPath, spec);
               if (await FileUtils.writeFile(path, content)) {
                 manifest.record(root, path, content);
                 written.add(spec.libFile);
@@ -1254,6 +1355,14 @@ abstract final class ProjectInspector {
   /// The current template source for [spec], matching how the generator wrote
   /// it — the options are read back off the project, since that is the only
   /// record still true after the checklist is forgotten.
-  static String widgetSource(String libPath, WidgetSpec spec) =>
-      WidgetCatalog.sourceFor(spec, WidgetVariants.detect(libPath));
+  ///
+  /// [read] opens only the files [spec]'s template needs an option from.
+  static String widgetSource(
+    String libPath,
+    WidgetSpec spec, {
+    ReadProjectFile read = readProjectFile,
+  }) => WidgetCatalog.sourceFor(
+    spec,
+    WidgetVariants.detectLazily(libPath, read: read),
+  );
 }

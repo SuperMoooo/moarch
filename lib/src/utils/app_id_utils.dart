@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'project_file.dart';
 import 'project_manifest.dart';
 
 /// The ids a project declares today, read off its platform folders.
@@ -71,7 +72,22 @@ class AppIdPlan {
     required this.sourceRoots,
     required this.firebaseConfigs,
     required this.conflicts,
+    required this.blocking,
+    required this.skipped,
   });
+
+  /// A plan that stopped at [blocking], the files declaring the ids.
+  AppIdPlan._blocked({
+    required this.declared,
+    required this.blocking,
+    required this.skipped,
+  }) : android = const {},
+       apple = const {},
+       edits = const {},
+       moves = const [],
+       sourceRoots = const {},
+       firebaseConfigs = const [],
+       conflicts = const [];
 
   /// The ids the project declared before the rename.
   final DeclaredAppIds declared;
@@ -100,6 +116,13 @@ class AppIdPlan {
 
   /// Moves whose destination is already taken. A plan with any is not applied.
   final List<String> conflicts;
+
+  /// Files the rename has to change and cannot read. A plan with any is not
+  /// applied, and the rest of it may be incomplete.
+  final UnreadableFiles blocking;
+
+  /// Files the rename cannot read and leaves alone.
+  final UnreadableFiles skipped;
 
   /// Whether the project already uses the requested ids.
   bool get isEmpty => edits.isEmpty && moves.isEmpty;
@@ -219,10 +242,13 @@ abstract final class AppIdUtils {
       .join('.');
 
   /// Reads the ids the project at [root] declares now.
-  static DeclaredAppIds detect(String root) {
-    String? read(String relative) {
+  static DeclaredAppIds detect(
+    String root, {
+    ReadProjectFile read = readProjectFile,
+  }) {
+    String? readIfThere(String relative) {
       final file = File(p.join(root, relative));
-      return file.existsSync() ? file.readAsStringSync() : null;
+      return file.existsSync() ? read(file) : null;
     }
 
     String? shortest(Iterable<String> ids) {
@@ -231,8 +257,8 @@ abstract final class AppIdUtils {
     }
 
     final gradle =
-        read('android/app/build.gradle.kts') ??
-        read('android/app/build.gradle');
+        readIfThere('android/app/build.gradle.kts') ??
+        readIfThere('android/app/build.gradle');
     final applicationId = gradle == null
         ? null
         : shortest(
@@ -266,11 +292,12 @@ abstract final class AppIdUtils {
         findMainActivity(root);
     final kotlinPackage = mainActivity == null
         ? null
-        : RegExp(r'^\s*package\s+([\w.`]+)', multiLine: true)
-              .firstMatch(mainActivity.readAsStringSync())?[1]
-              ?.replaceAll('`', '');
+        : RegExp(
+            r'^\s*package\s+([\w.`]+)',
+            multiLine: true,
+          ).firstMatch(read(mainActivity))?[1]?.replaceAll('`', '');
 
-    final pbxproj = read('ios/Runner.xcodeproj/project.pbxproj');
+    final pbxproj = readIfThere('ios/Runner.xcodeproj/project.pbxproj');
     final iosBundleId = pbxproj == null
         ? null
         : shortest(
@@ -286,7 +313,7 @@ abstract final class AppIdUtils {
                 ),
           );
 
-    final appInfo = read('macos/Runner/Configs/AppInfo.xcconfig');
+    final appInfo = readIfThere('macos/Runner/Configs/AppInfo.xcconfig');
     final macosBundleId = appInfo == null
         ? null
         : RegExp(
@@ -376,7 +403,19 @@ abstract final class AppIdUtils {
     required String appleId,
   }) {
     root = p.normalize(p.absolute(root));
-    final declared = detect(root);
+    final unreadable = UnreadableFiles();
+    final declared = detect(root, read: unreadable.read);
+    final blocking = UnreadableFiles()
+      ..addAll(unreadable, where: (file) => !file.isBinaryPlist);
+    final skipped = UnreadableFiles()
+      ..addAll(unreadable, where: (file) => file.isBinaryPlist);
+    if (blocking.isNotEmpty) {
+      return AppIdPlan._blocked(
+        declared: declared,
+        blocking: blocking,
+        skipped: skipped,
+      );
+    }
     final android = {
       for (final old in declared.android)
         if (old != androidId) old: androidId,
@@ -398,34 +437,54 @@ abstract final class AppIdUtils {
       orgs[oldOrg] = newOrg;
     }
 
+    // The same old id can be both — `com.example.shop` on every platform —
+    // while the new ones differ (`my_shop` / `myShop`): the folder decides
+    // which it is.
+    String renamedIn(String relative, String source) {
+      final isApple =
+          relative.startsWith('ios/') || relative.startsWith('macos/');
+      final kotlin = relative.endsWith('.kt');
+      return rename(
+        source,
+        isApple
+            ? {...android, if (kotlin) ...kotlinSpellings, ...apple}
+            : {...apple, ...android, if (kotlin) ...kotlinSpellings},
+        orgs: _orgFiles.contains(relative) ? orgs : const {},
+        kotlin: kotlin,
+      );
+    }
+
+    final oldPackage = declared.kotlinPackage;
+    final sourceRoots = oldPackage == null || oldPackage == androidId
+        ? const <String, String>{}
+        : _packageFolders(root, oldPackage);
+    bool hasOldId(File file, String relative) => _possibleTexts(
+      file.readAsBytesSync(),
+    ).any((text) => renamedIn(relative, text) != text);
+    bool isMoved(File file) =>
+        sourceRoots.keys.any((folder) => p.isWithin(folder, file.path));
+
     final edits = <String, String>{};
     final firebaseConfigs = <String>[];
     if (android.isNotEmpty || apple.isNotEmpty) {
       for (final file in _textFiles(root)) {
         final relative = ProjectManifest.relativeKey(root, file.path);
+        final isFirebaseConfig = _firebaseConfigs.contains(
+          p.basename(file.path),
+        );
         final String source;
         try {
-          source = file.readAsStringSync();
-        } on FileSystemException {
-          continue; // not UTF-8: not a file an id is written in
+          source = readProjectFile(file);
+        } on UnreadableFileException catch (error) {
+          final canBeLeftAlone = isFirebaseConfig || error.isBinaryPlist;
+          final mustChange =
+              !canBeLeftAlone && (isMoved(file) || hasOldId(file, relative));
+          (mustChange ? blocking : skipped).add(file.path, error);
+          continue;
         }
-        // The same old id can be both — `com.example.shop` on every platform
-        // — while the new ones differ (`my_shop` / `myShop`): the folder
-        // decides which it is.
-        final isApple =
-            relative.startsWith('ios/') || relative.startsWith('macos/');
-        final kotlin = relative.endsWith('.kt');
-        final ids = isApple
-            ? {...android, if (kotlin) ...kotlinSpellings, ...apple}
-            : {...apple, ...android, if (kotlin) ...kotlinSpellings};
-        final renamed = rename(
-          source,
-          ids,
-          orgs: _orgFiles.contains(relative) ? orgs : const {},
-          kotlin: kotlin,
-        );
+        final renamed = renamedIn(relative, source);
         if (renamed == source) continue;
-        if (_firebaseConfigs.contains(p.basename(file.path))) {
+        if (isFirebaseConfig) {
           firebaseConfigs.add(relative);
         } else {
           edits[file.path] = renamed;
@@ -434,40 +493,26 @@ abstract final class AppIdUtils {
     }
 
     final moves = <AppIdMove>[];
-    final sourceRoots = <String, String>{};
     final conflicts = <String>[];
-    final oldPackage = declared.kotlinPackage;
-    if (oldPackage != null && oldPackage != androidId) {
-      final srcDir = Directory(p.join(root, 'android', 'app', 'src'));
-      final sourceSets = srcDir.existsSync()
-          ? srcDir.listSync(followLinks: false).whereType<Directory>()
-          : const <Directory>[];
-      for (final sourceSet in sourceSets) {
-        for (final base in ['kotlin', 'java']) {
-          final baseDir = p.join(sourceSet.path, base);
-          final from = p.joinAll([baseDir, ...oldPackage.split('.')]);
-          final to = p.joinAll([baseDir, ...androidId.split('.')]);
-          if (!Directory(from).existsSync()) continue;
-          sourceRoots[from] = baseDir;
-          final files = Directory(from)
-              .listSync(recursive: true, followLinks: false)
-              .whereType<File>()
-              .map((f) => f.path)
-              .toList();
-          for (final file in files) {
-            final target = p.join(to, p.relative(file, from: from));
-            // On a case-insensitive disk `myapp` → `myApp` finds the file
-            // itself at the target, which is not a clash.
-            final clash =
-                File(target).existsSync() &&
-                !files.contains(target) &&
-                target.toLowerCase() != file.toLowerCase();
-            if (clash) {
-              conflicts.add(ProjectManifest.relativeKey(root, target));
-            }
-            moves.add(AppIdMove(file, target));
-          }
+    for (final MapEntry(key: from, value: baseDir) in sourceRoots.entries) {
+      final to = p.joinAll([baseDir, ...androidId.split('.')]);
+      final files = Directory(from)
+          .listSync(recursive: true, followLinks: false)
+          .whereType<File>()
+          .map((f) => f.path)
+          .toList();
+      for (final file in files) {
+        final target = p.join(to, p.relative(file, from: from));
+        // On a case-insensitive disk `myapp` → `myApp` finds the file
+        // itself at the target, which is not a clash.
+        final clash =
+            File(target).existsSync() &&
+            !files.contains(target) &&
+            target.toLowerCase() != file.toLowerCase();
+        if (clash) {
+          conflicts.add(ProjectManifest.relativeKey(root, target));
         }
+        moves.add(AppIdMove(file, target));
       }
     }
 
@@ -480,7 +525,44 @@ abstract final class AppIdUtils {
       sourceRoots: sourceRoots,
       firebaseConfigs: firebaseConfigs,
       conflicts: conflicts,
+      blocking: blocking,
+      skipped: skipped,
     );
+  }
+
+  /// The folders holding [package]'s sources, one per source set and
+  /// language, each with the `kotlin` or `java` folder it is under.
+  static Map<String, String> _packageFolders(String root, String package) {
+    final srcDir = Directory(p.join(root, 'android', 'app', 'src'));
+    if (!srcDir.existsSync()) return const {};
+    final sourceSets = srcDir
+        .listSync(followLinks: false)
+        .whereType<Directory>();
+    final languageFolders = [
+      for (final sourceSet in sourceSets)
+        for (final language in ['kotlin', 'java'])
+          p.join(sourceSet.path, language),
+    ];
+    final packagePath = p.joinAll(package.split('.'));
+    return {
+      for (final folder in languageFolders)
+        if (Directory(p.join(folder, packagePath)).existsSync())
+          p.join(folder, packagePath): folder,
+    };
+  }
+
+  /// What [bytes] say in each encoding an editor may have saved them in:
+  /// enough to find an old id, never to write the file back.
+  static Iterable<String> _possibleTexts(List<int> bytes) sync* {
+    yield latin1.decode(bytes);
+    yield String.fromCharCodes([
+      for (var i = 0; i + 1 < bytes.length; i += 2)
+        bytes[i] | bytes[i + 1] << 8,
+    ]);
+    yield String.fromCharCodes([
+      for (var i = 0; i + 1 < bytes.length; i += 2)
+        bytes[i] << 8 | bytes[i + 1],
+    ]);
   }
 
   /// Puts files back as they were: a path mapped to its bytes is written
@@ -521,6 +603,7 @@ abstract final class AppIdUtils {
     if (plan.conflicts.isNotEmpty) {
       throw StateError('Not applied: ${plan.conflicts.join(', ')} exist.');
     }
+    if (plan.blocking.isNotEmpty) throw UnreadableFilesException(plan.blocking);
     // Path → its bytes before the run, or null when it did not exist.
     final before = <String, List<int>?>{};
     final moved = {for (final move in plan.moves) move.from: move.to};

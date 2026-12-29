@@ -80,6 +80,26 @@ class PackageNameCommand extends Command<int> {
     }
 
     final plan = AppIdUtils.plan(root, androidId: androidId, appleId: appleId);
+    if (plan.blocking.isNotEmpty) {
+      _logger.err(
+        'Nothing was renamed: these files would have to change, and moarch '
+        'cannot read them.',
+      );
+      for (final file in plan.blocking.all) {
+        _logger.err('    ${file.describeIn(root)}');
+      }
+      for (final file in plan.skipped.all) {
+        _logger.warn('Not read either: ${file.describeIn(root)}');
+      }
+      return 1;
+    }
+    if (plan.declared.isEmpty && plan.skipped.isNotEmpty) {
+      _logger.err('Nothing was renamed: no app id could be read.');
+      for (final file in plan.skipped.all) {
+        _logger.err('    ${file.describeIn(root)}');
+      }
+      return 1;
+    }
     if (plan.declared.isEmpty) {
       _logger.err(
         'No android/ or ios/ app to rename at $root — '
@@ -93,8 +113,16 @@ class PackageNameCommand extends Command<int> {
         'placeholder too.',
       );
     }
+    for (final file in plan.skipped.all) {
+      _logger.warn('Left alone: ${file.describeIn(root)}');
+    }
     if (plan.isEmpty) {
-      _logger.info('  Already $androidId — nothing to change.');
+      _logger.info(
+        plan.skipped.isEmpty
+            ? '  Already $androidId — nothing to change.'
+            : '  Nothing was renamed: every id moarch could read is the one '
+                  'asked for, but a file left alone may hold the old one.',
+      );
       return 0;
     }
 

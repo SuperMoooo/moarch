@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'project_file.dart';
+
 /// Which state-management stack a project is generated against.
 ///
 /// Every state-bearing template exists in two flavors — one under
@@ -48,10 +50,13 @@ enum StateManagement {
   /// Only a project with no `pubspec.yaml` anywhere above it still falls back
   /// to Riverpod, which is what projects scaffolded before this option
   /// existed use.
-  static StateManagement detect(String libPath) {
+  static StateManagement detect(
+    String libPath, {
+    ReadProjectFile read = readProjectFile,
+  }) {
     final pubspec = findPubspec(libPath);
     if (pubspec == null) return StateManagement.riverpod;
-    return fromPubspec(pubspec.readAsStringSync());
+    return fromPubspec(read(pubspec));
   }
 
   /// The nearest `pubspec.yaml` at or above [path], or null if there is none.

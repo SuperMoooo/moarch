@@ -13,6 +13,7 @@ import '../templates/misc/skills_templates.dart';
 import '../utils/injector_utils.dart';
 import '../utils/package_versions.dart';
 import '../utils/process_runner.dart';
+import '../utils/project_file.dart';
 import '../utils/project_manifest.dart';
 import '../utils/pubspec_utils.dart';
 import '../utils/scaffold_catalog.dart';
@@ -107,6 +108,14 @@ class ApiGenerateCommand extends Command<int> {
 
     if (!File(p.join(root, 'pubspec.yaml')).existsSync()) {
       _logger.err('No pubspec.yaml at $root — is this a Flutter project?');
+      return 1;
+    }
+    final unreadable = _unreadableFilesIn(root);
+    if (unreadable.isNotEmpty) {
+      _logger.err('Nothing was written: moarch cannot read these files.');
+      for (final file in unreadable.all) {
+        _logger.err('    ${file.describeIn(root)}');
+      }
       return 1;
     }
     final before = ScaffoldContext.detect(root);
@@ -215,6 +224,35 @@ class ApiGenerateCommand extends Command<int> {
       'New feature on a tag: moarch create feature <name> [--tag <tag>]',
     );
     return 0;
+  }
+
+  /// The files that cannot be read among those the run needs before it starts
+  /// swagger_parser, found before the first write.
+  UnreadableFiles _unreadableFilesIn(String root) {
+    final unreadable = UnreadableFiles();
+    final context = ScaffoldContext.detect(root, read: unreadable.read);
+    final libPath = p.join(root, 'lib');
+    final describing = describingSpecs
+        .map(ScaffoldCatalog.byName)
+        .nonNulls
+        .where((spec) => context.hasFile(spec.pathIn(context)));
+    for (final path in [
+      p.join(root, '.fvmrc'),
+      p.join(root, ApiClientTemplates.configPath),
+      InjectorUtils.fileFor(libPath),
+      InjectorUtils.dataFileFor(libPath),
+      for (final spec in describing) context.resolve(spec.pathIn(context)),
+    ]) {
+      if (File(path).existsSync()) unreadable.read(File(path));
+    }
+    for (final spec in [
+      ...describing,
+      if (context.hasAgentSkills)
+        ..._apiSkillsToWrite(context, ProjectManifest.load(root)),
+    ]) {
+      spec.template(context);
+    }
+    return unreadable;
   }
 
   /// The pinned Flutter version when it is older than [minimumFlutter],
@@ -466,7 +504,7 @@ class ApiGenerateCommand extends Command<int> {
       _writeApiSkill(root, context, manifest);
     }
     if (!await manifest.save(root)) {
-      _logger.warn(ProjectManifest.unrecordedWarning);
+      _logger.warn(ProjectManifest.unrecordedWarning(root));
     }
   }
 
@@ -498,30 +536,38 @@ class ApiGenerateCommand extends Command<int> {
     );
   }
 
-  /// Writes the `moarch-api` skill beside the project's other skills, unless
-  /// the manifest says it was written once and deleted since.
+  /// Writes the `moarch-api` skill beside the project's other skills.
   void _writeApiSkill(
     String root,
     ScaffoldContext context,
     ProjectManifest manifest,
   ) {
-    for (final skill in SkillsTemplates.all.where((s) => s.apiClientOnly)) {
-      for (final slug in [
-        'skill-${skill.slug}',
-        'claude-skill-${skill.slug}',
-      ]) {
-        final spec = ScaffoldCatalog.byName(slug);
-        if (spec == null) continue;
-        final relative = spec.pathIn(context);
-        final file = File(context.resolve(relative));
-        if (file.existsSync() || manifest.files[relative] != null) continue;
-        final content = spec.template(context);
-        file.parent.createSync(recursive: true);
-        file.writeAsStringSync(content);
-        manifest.record(root, file.path, content);
-      }
+    for (final spec in _apiSkillsToWrite(context, manifest)) {
+      final file = File(context.resolve(spec.pathIn(context)));
+      final content = spec.template(context);
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(content);
+      manifest.record(root, file.path, content);
     }
   }
+
+  /// The `moarch-api` skill's files, without the ones the project has or the
+  /// [manifest] says were written once and deleted since.
+  static List<ScaffoldSpec> _apiSkillsToWrite(
+    ScaffoldContext context,
+    ProjectManifest? manifest,
+  ) =>
+      [
+        for (final skill in SkillsTemplates.all.where(
+          (s) => s.apiClientOnly,
+        )) ...[
+          ScaffoldCatalog.byName('skill-${skill.slug}'),
+          ScaffoldCatalog.byName('claude-skill-${skill.slug}'),
+        ],
+      ].nonNulls.where((spec) {
+        final relative = spec.pathIn(context);
+        return !context.hasFile(relative) && manifest?.files[relative] == null;
+      }).toList();
 
   /// Lists, per feature on the API client, the endpoints of its tag that
   /// its remote datasource does not call.
@@ -531,10 +577,11 @@ class ApiGenerateCommand extends Command<int> {
     if (!features.existsSync()) return;
     final clientField = RegExp(r'final\s+(\w+Client)\s+_client\s*;');
 
+    final unreadable = UnreadableFiles();
     var reported = false;
     for (final file in features.listSync(recursive: true).whereType<File>()) {
       if (!file.path.endsWith('_remote_datasource.dart')) continue;
-      final source = file.readAsStringSync();
+      final source = unreadable.read(file);
       final tag = byClass[clientField.firstMatch(source)?.group(1)];
       if (tag == null) continue;
       final uncalled = [
@@ -558,6 +605,9 @@ class ApiGenerateCommand extends Command<int> {
           '      ${operation.httpMethod.padRight(6)} ${operation.name}',
         );
       }
+    }
+    for (final file in unreadable.all) {
+      _logger.warn('  Not checked: ${file.describeIn(root)}');
     }
   }
 

@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../version.dart';
+import 'project_file.dart';
 
 /// The record `moarch` leaves in a project describing what it generated.
 ///
@@ -99,7 +100,7 @@ class ProjectManifest {
     if (!file.existsSync()) return null;
 
     try {
-      final doc = loadYaml(file.readAsStringSync());
+      final doc = loadYaml(readProjectFile(file));
       if (doc is! Map) return null;
 
       final rawFiles = doc['files'];
@@ -128,14 +129,29 @@ class ProjectManifest {
     }
   }
 
-  /// Whether [projectRoot] has a manifest that exists but cannot be read (a
-  /// merge conflict left in it, say), as opposed to having none.
-  ///
-  /// Callers that tell the developer "there is no manifest" use this to say
-  /// what is wrong instead.
+  /// Whether [projectRoot] has a manifest that exists but cannot be read, as
+  /// opposed to having none.
   static bool isUnreadable(String projectRoot) =>
-      File(p.join(projectRoot, fileName)).existsSync() &&
-      load(projectRoot) == null;
+      problemIn(projectRoot) != null;
+
+  /// What is wrong with the manifest in [projectRoot], or null when it reads
+  /// fine or there is none.
+  static ManifestProblem? problemIn(String projectRoot) {
+    final file = File(p.join(projectRoot, fileName));
+    if (!file.existsSync()) return null;
+    try {
+      readProjectFile(file);
+    } on UnreadableFileException {
+      return const ManifestProblem(
+        'is not UTF-8 text',
+        advice: 'Save it as UTF-8 text, or delete it to start over.',
+      );
+    } on FileSystemException catch (error) {
+      final unreadable = UnreadableFile(file.path, error);
+      return ManifestProblem(unreadable.problem, advice: unreadable.advice);
+    }
+    return load(projectRoot) == null ? ManifestProblem.notAManifest : null;
+  }
 
   /// Records [content] as what moarch generated for [path].
   void record(String projectRoot, String path, String content) {
@@ -155,10 +171,11 @@ class ProjectManifest {
 
   /// What a command tells the developer when [save] left an unreadable
   /// manifest alone, so the files it just wrote went unrecorded.
-  static const String unrecordedWarning =
-      '$fileName cannot be read (a merge conflict left in it?), so it was '
-      'left as it is and the files written now are not recorded in it. '
-      'Repair it, or delete it to start over.';
+  static String unrecordedWarning(String projectRoot) {
+    final problem = problemIn(projectRoot) ?? ManifestProblem.notAManifest;
+    return '$fileName ${problem.description}, so it was left as it is and '
+        'the files written now are not recorded in it. ${problem.advice}';
+  }
 
   /// Writes the manifest to [projectRoot], stamped with the running version.
   ///
@@ -212,4 +229,26 @@ class ProjectManifest {
     }
     return buffer.toString();
   }
+}
+
+/// Why a `.moarch.yaml` that exists cannot be read, and what to do about it.
+class ManifestProblem {
+  /// Creates a problem.
+  const ManifestProblem(this.description, {required this.advice});
+
+  /// The file is text, but not the YAML moarch writes.
+  static const notAManifest = ManifestProblem(
+    'cannot be read (a merge conflict left in it?)',
+    advice: 'Repair it, or delete it to start over.',
+  );
+
+  /// What is wrong, to be read after the file's name.
+  final String description;
+
+  /// What the developer does about it, as a sentence.
+  final String advice;
+
+  /// The file, what is wrong with it and what to do.
+  @override
+  String toString() => '${ProjectManifest.fileName} $description. $advice';
 }

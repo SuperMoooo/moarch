@@ -1669,7 +1669,13 @@ edited (never overwritten without `--force`). Never edit `.moarch.yaml`.
 5. **Fixes** — `moarch doctor --fix` applies the ones that need no decision.
    Report the rest to the user.
 
-6. **After** — `fvm flutter pub get`, then
+6. **A file that "is not UTF-8 text"** — moarch never converts one. `update`
+   refreshes the other files and exits 1, but writes nothing when a template
+   needs an option from that file (`pubspec.yaml`, `app_theme.dart`…);
+   `doctor` skips the checks that need it. Save the file as UTF-8 (`plutil -convert xml1 <file>` for a binary
+   property list) and run the command again.
+
+7. **After** — `fvm flutter pub get`, then
    `$_buildRunner`, then the checks below. A refreshed file can need
    imports or calls updated in code that uses it.
 

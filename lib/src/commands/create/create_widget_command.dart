@@ -188,7 +188,7 @@ class CreateWidgetCommand extends Command<int> {
       if (created.isNotEmpty || adopted.isNotEmpty || wrotePreferences) {
         isManifestSaved = await manifest.save(projectRoot);
         if (!isManifestSaved) {
-          _logger.warn(ProjectManifest.unrecordedWarning);
+          _logger.warn(ProjectManifest.unrecordedWarning(projectRoot));
         }
       }
       progress.complete('Widgets scaffolded');

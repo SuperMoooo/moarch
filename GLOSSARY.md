@@ -4,6 +4,18 @@ A CLI that scaffolds Clean Architecture Flutter apps. These are the words it
 uses where a term needs pinning down; the same words mean the same things in
 its Python sibling, moarch-py.
 
+## Project files
+
+**Unreadable file**:
+A project file whose bytes are not UTF-8 text: saved as UTF-16 or Latin-1, or
+a property list in Apple's binary format.
+_Avoid_: Corrupt file, invalid file, binary file
+
+**Option file**:
+A project file moarch reads to detect an option the project was generated
+with, such as `pubspec.yaml` or `app_theme.dart`.
+_Avoid_: Config file, detection file, marker
+
 ## Observability
 
 **Telemetry**:
