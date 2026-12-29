@@ -46,9 +46,10 @@ CI (`.github/workflows/ci.yml`) gates on, in order: `dart format
 `dart pub publish --dry-run` (pub score). A release bumps **both** the pubspec
 version and `packageVersion` in `lib/src/version.dart` — the constant is
 duplicated because the pubspec is unreadable at runtime once globally
-activated — plus a newest-first entry in `CHANGELOG.md`. Every push that
-carries a new version publishes it, so if the last commit already bumped the
-version, a new change bumps it again rather than joining that entry
+activated — plus a newest-first entry in `CHANGELOG.md`. No CI job
+publishes: the maintainer runs `dart pub publish` once CI passes on `main`. A
+committed version may already be out, so if the last commit bumped the version,
+a new change bumps it again rather than joining that entry
 (`.agents/skills/release/SKILL.md`).
 
 `analysis_options.yaml` turns on `public_member_api_docs`, so every public

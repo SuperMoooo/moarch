@@ -5,9 +5,9 @@ description: "Version and changelog a moarch change so it can be pushed: pick th
 
 # Release a change
 
-Every push that carries a new version publishes it to pub.dev. A change folded
-into a version that is already committed either never ships or ships
-unannounced.
+Pushing does not publish: no CI job does. The maintainer runs `dart pub publish`
+by hand once CI passes on `main`, so a committed version may already be on
+pub.dev. A change folded into it either never ships or ships unannounced.
 
 ## Steps
 
@@ -51,5 +51,8 @@ unannounced.
    dart test
    dart pub publish --dry-run
    ```
+
+5. **After a push**, wait for CI on `main` to pass, then tell the user the
+   version is ready for them to run `dart pub publish`. Never run it yourself.
 
 Do not commit, tag or push unless asked.
