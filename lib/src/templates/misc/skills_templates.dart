@@ -1350,7 +1350,8 @@ never hard-code the value, never log it.
 
 1. **`.env`** (gitignored — ask the user for the real value, do not invent
    one) and **`.env.example`** (committed — the key with an empty or dummy
-   value). Both get the key:
+   value). Both get the key, and so does every `.env.<flavor>` if the project
+   has flavors (`moarch env <flavor>` then makes one active):
 
    ```
    PAYMENTS_KEY=

@@ -43,6 +43,7 @@ class WidgetVariants {
     this.hasFirestore = false,
     this.hasDio = false,
     this.hasDarkTheme = false,
+    this.hasPreferences = false,
     this.apiEndpoints = const {},
     this.stateManagement = StateManagement.riverpod,
   });
@@ -59,6 +60,7 @@ class WidgetVariants {
       hasFirestore: detected.hasFirestore,
       hasDio: detected.hasDio,
       hasDarkTheme: detected.hasDarkTheme,
+      hasPreferences: detected.hasPreferences,
       apiEndpoints: detected.apiEndpoints,
       stateManagement: detected.stateManagement,
     );
@@ -133,6 +135,9 @@ class WidgetVariants {
   /// exists and a widget may pick its colors per brightness.
   final bool hasDarkTheme;
 
+  /// `PreferencesService` was generated, so a widget can remember an answer.
+  final bool hasPreferences;
+
   /// The constants `ApiConstants` declares. A gate whose config path is not
   /// among them is written with the literal path instead.
   final Set<String> apiEndpoints;
@@ -152,6 +157,7 @@ class WidgetVariants {
     hasFirestore: hasFirestore,
     hasDio: hasDio,
     hasDarkTheme: hasDarkTheme ?? this.hasDarkTheme,
+    hasPreferences: hasPreferences,
     apiEndpoints: apiEndpoints,
     stateManagement: stateManagement,
   );
@@ -190,6 +196,11 @@ class _LazyWidgetVariants implements WidgetVariants {
   late final bool hasDarkTheme =
       _darkThemeOverride ??
       WidgetVariants.hasDarkThemeIn(_libPath, read: _read);
+
+  @override
+  late final bool hasPreferences = File(
+    p.join(_libPath, 'core', 'services', 'preferences_service.dart'),
+  ).existsSync();
 
   @override
   late final Set<String> apiEndpoints = WidgetVariants.apiEndpointsIn(
@@ -1014,11 +1025,12 @@ abstract final class WidgetCatalog {
       variantTemplate: (v) => v.stateManagement.templates.updateGate(
         withFirestore: v.hasFirestore,
         withDio: v.hasDio && !v.hasFirestore,
+        withPreferences: v.hasPreferences,
       ),
       category: 'Overlays',
       packages: ['package_info_plus: ', 'url_launcher: '],
       description:
-          'Replaces the app with an "update required" screen while the installed version is below the backend\'s minimum — mounted in MaterialApp.builder, fails open.',
+          'Replaces the app with an "update required" screen while the installed version is below the backend\'s minimum, and suggests the latest one over it — mounted in MaterialApp.builder, fails open.',
     ),
     WidgetSpec(
       name: 'onboarding-gate',

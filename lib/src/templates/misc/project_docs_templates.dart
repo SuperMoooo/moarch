@@ -1,7 +1,10 @@
 import '../../utils/service_options.dart';
 import '../../utils/state_management.dart';
+import 'code_push_templates.dart';
 import 'native_docs_templates.dart';
 import 'readme_templates.dart';
+import 'screenshot_templates.dart';
+import 'store_release_templates.dart';
 import 'zero_tap_docs_templates.dart';
 
 /// What the generated project's documentation varies with: the stack and
@@ -51,7 +54,31 @@ class DocsOptions {
     this.withAppleSignIn = false,
     this.withZeroTapSignIn = false,
     this.withApiClient = false,
+    this.withMixpanel = false,
+    this.withAppInfo = false,
+    this.withAndroidWorkflow = false,
+    this.withLandingSite = false,
+    this.withStoreScreenshots = false,
+    this.withCodePush = false,
   });
+
+  /// Analytics events also go to Mixpanel.
+  final bool withMixpanel;
+
+  /// `app_info.dart` holds the app's name, addresses and store ids.
+  final bool withAppInfo;
+
+  /// The workflow that builds the app bundle for Google Play.
+  final bool withAndroidWorkflow;
+
+  /// `site/`: the landing page, the privacy policy and the terms.
+  final bool withLandingSite;
+
+  /// The Maestro flow and Fastlane lanes for store screenshots.
+  final bool withStoreScreenshots;
+
+  /// The Shorebird workflow.
+  final bool withCodePush;
 
   /// The API client is generated from the API spec into `lib/core/api/`
   /// (`moarch api generate`).
@@ -167,6 +194,10 @@ class DocsOptions {
 
   /// The REST auth feature restores the session on a new Android phone.
   final bool withZeroTapSignIn;
+
+  /// Whether another service knows the app by its signing certificate.
+  bool get withRegisteredFingerprint =>
+      withDeepLinks || withFirebaseAuthFeature || withZeroTapSignIn;
 
   /// Whether the project is on bloc.
   bool get bloc => stateManagement.isBloc;
@@ -357,6 +388,32 @@ abstract final class ProjectDocsTemplates {
       answers: 'Building each platform, CI/CD and the GitHub secrets',
       applies: (_) => true,
       render: ReadmeTemplates.buildAndReleaseDoc,
+    ),
+    ProjectDoc(
+      slug: 'store-doc',
+      file: 'STORE_RELEASE.md',
+      title: 'Publishing to the stores',
+      answers:
+          'App Store Connect and Google Play, from the first upload to '
+          'production',
+      applies: (_) => true,
+      render: StoreReleaseTemplates.doc,
+    ),
+    ProjectDoc(
+      slug: 'screenshots-doc',
+      file: 'SCREENSHOTS.md',
+      title: 'Store screenshots',
+      answers: 'Taking the store screenshots with Maestro and uploading them',
+      applies: (o) => o.withStoreScreenshots,
+      render: ScreenshotTemplates.doc,
+    ),
+    ProjectDoc(
+      slug: 'code-push-doc',
+      file: 'CODE_PUSH.md',
+      title: 'Code push',
+      answers: 'Sending a Dart fix without a store review, with Shorebird',
+      applies: (o) => o.withCodePush,
+      render: CodePushTemplates.doc,
     ),
     ProjectDoc(
       slug: 'standards-doc',
@@ -1210,6 +1267,10 @@ ${header('Notifications', 'How the app notifies the user.')}$local$push
       for (final option in ServiceOptions.all)
         if (o.services.contains(option.name))
           '| `${option.title}` | `${option.path.substring('lib/'.length)}` | ${option.docs} |',
+      if (o.withAnalytics)
+        '| `AnalyticsService` | `core/services/analytics_service.dart` | `logEvent`, `setUser` and screen views, to Firebase${o.withMixpanel ? ' and Mixpanel (`MIXPANEL_TOKEN` at build time)' : ''}. `AnalyticsConsent` holds the user\'s answer. |',
+      if (o.withAppInfo)
+        '| `AppInfo` | `core/constants/app_info.dart` | The support email, the privacy and terms addresses, the store ids: `getIt<AppInfo>()`. Fill it in before a release. |',
       if (o.withLlm)
         '| `LlmService` | `core/services/llm_service.dart` | An on-device model (Gemma 4 E2B): `isInstalled()`, `install(onProgress:)` once (~2.6 GB), then `openChat()` and `reply(chat, text)`. Android API 30+, arm64; iOS needs the `com.apple.developer.kernel.increased-memory-limit` entitlement. |',
       if (o.withNotifications)
@@ -1234,8 +1295,15 @@ ${header('Notifications', 'How the app notifies the user.')}$local$push
             'can say why without a release.',
       if (o.withUpdateGate)
         '- **Update gate** — `UpdateGate` compares the installed version with '
-            'the backend\'s minimum, at launch and on every return to the '
-            'foreground, and points at the store when it is too old.',
+            'the backend\'s `min_version`, at launch and on every return to '
+            'the foreground, and points at the store when it is too old. '
+            'Below `latest_version` it only suggests the update, once per '
+            'version.',
+      if (o.withAnalytics)
+        '- **Analytics consent** — `AnalyticsConsentGate` asks once, over the '
+            'app. Nothing is collected before a yes. Put '
+            '`AnalyticsConsentSwitch` in the settings screen, so the answer '
+            'can change.',
     ];
     return '''
 ${header('Services', 'The shared services under `lib/core/` and when to use each.')}
@@ -1257,7 +1325,12 @@ ${gates.isEmpty ? '' : '\n## App-wide gates\n\nWrapped around the app in `main.d
    the locator.
 
 Logging goes through `AppLogger` (`core/utils/app_logger.dart`)${o.withCrashlytics ? ', which also\nforwards errors to Crashlytics' : ''}${o.withSentry ? '${o.withCrashlytics ? ' and' : ', which also\nforwards'} its records to Sentry as breadcrumbs' : ''}; never `print`.
-''';
+${o.withSentry ? '''
+
+Sentry can also collect **feedback from users**: show `SentryFeedbackForm`, a
+screen of the SDK, from the settings
+([docs](https://docs.sentry.io/platforms/dart/guides/flutter/user-feedback/)).
+''' : ''}''';
   }
 
   /// `docs/TESTING.md` — what is tested, and how to generate the bulk of it.
@@ -1353,16 +1426,16 @@ version under `test/drift/`, checking each migration step
 ''' : ''}
 ${o.withWorkflows ? '''## In CI
 
-The CI workflow (`.github/workflows/unified_workflow.yml`) runs
-`test/unit/` on every push and pull request and fails the build on a
-failure. The integration tests run after it, against the API in the
+The CI workflow (`.github/workflows/unified_workflow.yml`) runs every test
+outside `test/integration/` on every push and pull request and fails the
+build on a failure. The integration tests run after it, against the API in the
 `BASE_URL` secret, and are allowed to fail (`continue-on-error`), since a
 flaky backend should not block a merge. Remove that line once the API is
 reliable enough to gate on.
 ''' : '''## In CI
 
-There are no workflows in this project yet. When you add one, run
-`test/unit/` as a gate and the integration tests separately, against a
+There are no workflows in this project yet. When you add one, run every test
+outside `test/integration/` as a gate and the integration tests separately, against a
 reachable `BASE_URL`.
 '''}''';
   }

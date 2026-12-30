@@ -234,83 +234,71 @@ $l10nHeaderEntry
 
   /// The Run & Debug configurations written to `.vscode/launch.json`.
   ///
-  /// Three unflavored entries that work on the scaffold as generated, plus a
-  /// debug/release pair per flavor for once the native side declares them.
-  static String vscodeLaunch() => '''
+  /// One entry per build mode, or one per flavor in debug: once the native
+  /// side has flavors, a run without one fails. An entry whose flavor is in
+  /// [flavorsWithEnvTask] switches the values first.
+  static String vscodeLaunch({
+    List<String> flavors = const [],
+    List<String> flavorsWithEnvTask = const [],
+  }) {
+    final configurations = [
+      if (flavors.isEmpty)
+        for (final mode in const ['debug', 'profile', 'release'])
+          _launchConfiguration(mode, ['"flutterMode": "$mode"']),
+      for (final flavor in flavors)
+        _launchConfiguration(flavor, [
+          '"args": ["--flavor", "$flavor"]',
+          if (flavorsWithEnvTask.contains(flavor))
+            '"preLaunchTask": "${envTaskLabel(flavor)}"',
+        ]),
+    ].join(',\n');
+    return '''
 {
-    // A flavored entry fails until the native side declares that flavor (Gradle productFlavors, an Xcode scheme).
     "version": "0.2.0",
     "configurations": [
-        {
-            "name": "debug",
-            "request": "launch",
-            "type": "dart",
-            "flutterMode": "debug"
-        },
-        {
-            "name": "profile",
-            "request": "launch",
-            "type": "dart",
-            "flutterMode": "profile"
-        },
-        {
-            "name": "release",
-            "request": "launch",
-            "type": "dart",
-            "flutterMode": "release"
-        },
-        {
-            "name": "dev (debug)",
-            "request": "launch",
-            "type": "dart",
-            "flutterMode": "debug",
-            "args": ["--flavor", "dev"]
-        },
-        {
-            "name": "dev (release)",
-            "request": "launch",
-            "type": "dart",
-            "flutterMode": "release",
-            "args": ["--flavor", "dev"]
-        },
-        {
-            "name": "staging (debug)",
-            "request": "launch",
-            "type": "dart",
-            "flutterMode": "debug",
-            "args": ["--flavor", "staging"]
-        },
-        {
-            "name": "staging (release)",
-            "request": "launch",
-            "type": "dart",
-            "flutterMode": "release",
-            "args": ["--flavor", "staging"]
-        },
-        {
-            "name": "prod (debug)",
-            "request": "launch",
-            "type": "dart",
-            "flutterMode": "debug",
-            "args": ["--flavor", "prod"]
-        },
-        {
-            "name": "prod (profile)",
-            "request": "launch",
-            "type": "dart",
-            "flutterMode": "profile",
-            "args": ["--flavor", "prod"]
-        },
-        {
-            "name": "prod (release)",
-            "request": "launch",
-            "type": "dart",
-            "flutterMode": "release",
-            "args": ["--flavor", "prod"]
-        }
+$configurations
     ]
 }
 ''';
+  }
+
+  static String _launchConfiguration(String name, List<String> options) {
+    final entries = [
+      '"name": "$name"',
+      '"request": "launch"',
+      '"type": "dart"',
+      ...options,
+    ].map((entry) => '            $entry').join(',\n');
+    return '        {\n$entries\n        }';
+  }
+
+  /// The label of the task that makes [flavor]'s values the active ones, which
+  /// `launch.json` names.
+  static String envTaskLabel(String flavor) => 'moarch: env $flavor';
+
+  /// `.vscode/tasks.json`: a `moarch env` task per flavor.
+  static String vscodeTasks(List<String> flavors) {
+    final tasks = [
+      for (final flavor in flavors)
+        '''
+        {
+            "label": "${envTaskLabel(flavor)}",
+            "type": "shell",
+            "command": "moarch",
+            "args": ["env", "$flavor"],
+            "presentation": {"reveal": "silent", "panel": "shared"},
+            "problemMatcher": []
+        }''',
+    ].join(',\n');
+    return '''
+{
+    "version": "2.0.0",
+    "tasks": [
+$tasks
+    ]
+}
+''';
+  }
 
   /// The splash configuration `flutter_native_splash` reads.
   static String nativeSplash() => '''
@@ -347,7 +335,6 @@ flutter_launcher_icons:
   static String launcherIconsFlavor(String flavor) =>
       '''
 # Put a 1024x1024 PNG at assets/brand/launcher/$flavor.png (no alpha for iOS).
-# iOS: set ASSETCATALOG_COMPILER_APPICON_NAME to AppIcon-$flavor in the $flavor build configurations (docs/FLAVORS.md).
 flutter_launcher_icons:
   image_path: assets/brand/launcher/$flavor.png
   android: true

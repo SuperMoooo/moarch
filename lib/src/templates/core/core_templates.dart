@@ -25,8 +25,8 @@ class CoreTemplates {
       if (withCrashlytics) '_CrashlyticsOutput()',
       if (withSentry) '_SentryOutput()',
     ];
-    final sinkList = sinkNames.length == 1
-        ? 'final _sinks = <LogOutput>[${sinkNames.single}];\n'
+    final sinkList = sinkNames.length < 3
+        ? 'final _sinks = <LogOutput>[${sinkNames.join(', ')}];\n'
         : 'final _sinks = <LogOutput>[\n${sinkNames.map((sink) => '  $sink,\n').join()}];\n';
 
     const crashlyticsSink = r'''
@@ -767,6 +767,7 @@ abstract final class ApiConstants {
     'configMaintenance': '/config/maintenance',
     'configAppVersion': '/config/app-version',
     'configFlags': '/config/flags',
+    'configAppInfo': '/config/app-info',
     'authGoogle': '/auth/google',
     'authRestoreKeyOptions': '/auth/restore-key/options',
     'authRestoreKey': '/auth/restore-key',

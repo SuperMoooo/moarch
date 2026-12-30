@@ -123,6 +123,7 @@ class StackTemplates {
     bool withMaintenanceGate = false,
     bool withUpdateGate = false,
     bool withOnboarding = false,
+    bool withAnalyticsConsent = false,
     bool withMoAdapt = false,
     bool withDarkTheme = false,
     bool withThemeMode = false,
@@ -144,6 +145,7 @@ class StackTemplates {
           withMaintenanceGate: withMaintenanceGate,
           withUpdateGate: withUpdateGate,
           withOnboarding: withOnboarding,
+          withAnalyticsConsent: withAnalyticsConsent,
           withMoAdapt: withMoAdapt,
           withDarkTheme: withDarkTheme,
           withThemeMode: withThemeMode,
@@ -165,6 +167,7 @@ class StackTemplates {
           withMaintenanceGate: withMaintenanceGate,
           withUpdateGate: withUpdateGate,
           withOnboarding: withOnboarding,
+          withAnalyticsConsent: withAnalyticsConsent,
           withMoAdapt: withMoAdapt,
           withDarkTheme: withDarkTheme,
           withThemeMode: withThemeMode,
@@ -206,16 +209,19 @@ class StackTemplates {
     bool withAuth = false,
     bool withAccountScreens = false,
     bool withAnalytics = false,
+    bool withSentry = false,
   }) => isBloc
       ? bloc.AppTemplates.appRouter(
           withAuth: withAuth,
           withAccountScreens: withAccountScreens,
           withAnalytics: withAnalytics,
+          withSentry: withSentry,
         )
       : riverpod.AppTemplates.appRouter(
           withAuth: withAuth,
           withAccountScreens: withAccountScreens,
           withAnalytics: withAnalytics,
+          withSentry: withSentry,
         );
 
   /// Where the Firebase instances come from — a signpost to the locator, in
@@ -318,6 +324,9 @@ class StackTemplates {
     bool withLocalCache = false,
     bool withSync = false,
     bool withAnalytics = false,
+    bool withMixpanel = false,
+    bool withAnalyticsConsent = false,
+    bool withAppInfo = false,
     bool withFeatureFlags = false,
     bool flagsFromFirestore = false,
     bool withLlm = false,
@@ -330,6 +339,9 @@ class StackTemplates {
     withLocalCache: withLocalCache,
     withSync: withSync,
     withAnalytics: withAnalytics,
+    withMixpanel: withMixpanel,
+    withAnalyticsConsent: withAnalyticsConsent,
+    withAppInfo: withAppInfo,
     withFeatureFlags: withFeatureFlags,
     flagsFromFirestore: flagsFromFirestore,
     withMedia: withMedia,
@@ -429,15 +441,20 @@ class StackTemplates {
         );
 
   /// The update gate — the backend's minimum version.
-  String updateGate({bool withFirestore = false, bool withDio = false}) =>
-      isBloc
+  String updateGate({
+    bool withFirestore = false,
+    bool withDio = false,
+    bool withPreferences = false,
+  }) => isBloc
       ? bloc.UpdateGateTemplates.updateGate(
           withFirestore: withFirestore,
           withDio: withDio,
+          withPreferences: withPreferences,
         )
       : riverpod.UpdateGateTemplates.updateGate(
           withFirestore: withFirestore,
           withDio: withDio,
+          withPreferences: withPreferences,
         );
 
   // ── Feature ─────────────────────────────────────────────────────────────────

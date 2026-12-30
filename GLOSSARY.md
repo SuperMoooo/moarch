@@ -55,3 +55,24 @@ _Avoid_: SDK, service, generated client
 A model the API client generates from the API spec, which a feature uses as
 its own model.
 _Avoid_: DTO, entity
+
+## Releasing
+
+**Flavor**:
+One of the apps the same code builds, with its own name, id, icon and backend.
+_Avoid_: Environment, variant, build type
+
+**App info**:
+An app's public details: who publishes it, who to write to, and where its
+legal pages and store pages are.
+_Avoid_: App config, constants, metadata
+
+**Minimum version**:
+The oldest version of an app its backend still accepts. An older one stops
+until it is updated.
+_Avoid_: Required version, force update
+
+**Latest version**:
+The newest version in the stores, which an older app suggests and never
+requires.
+_Avoid_: Soft minimum, recommended version

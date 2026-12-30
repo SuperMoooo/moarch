@@ -3,6 +3,7 @@ import '../../utils/injector_utils.dart';
 import '../../utils/service_options.dart';
 import '../../utils/state_management.dart';
 import '../core/analytics_templates.dart';
+import '../core/app_info_templates.dart';
 import '../core/feature_flags_templates.dart';
 
 /// The `lib/config/di/` service locator, for both stacks.
@@ -182,6 +183,9 @@ ${_cascade(entries)}}
     bool withLocalCache = false,
     bool withSync = false,
     bool withAnalytics = false,
+    bool withMixpanel = false,
+    bool withAnalyticsConsent = false,
+    bool withAppInfo = false,
     bool withFeatureFlags = false,
     bool flagsFromFirestore = false,
     bool withLlm = false,
@@ -197,8 +201,10 @@ ${_cascade(entries)}}
       if (withSync || flagsOverDio) "import 'package:dio/dio.dart';",
       for (final service in services) ...service.packageImports(serviceVariant),
     }.toList()..sort();
+    final infoFromBackend = services.contains(ServiceOptions.appInfo);
     final imports = <String>[
       if (packageImports.isNotEmpty) '${packageImports.join('\n')}\n',
+      if (withAppInfo) "import '../../core/constants/app_info.dart';",
       if (withLocalCache) ...[
         "import '../../core/database/app_database.dart';",
         "import '../../core/database/local_cache.dart';",
@@ -210,6 +216,8 @@ ${_cascade(entries)}}
         "import '../../core/sync/sync_queue.dart';",
         "import '../../core/sync/sync_service.dart';",
       ],
+      if (withAnalyticsConsent)
+        "import '../../core/services/analytics_consent.dart';",
       if (withAnalytics) "import '../../core/services/analytics_service.dart';",
       if (withAppLifecycle)
         "import '../../core/services/app_lifecycle_service.dart';",
@@ -234,8 +242,14 @@ ${_cascade(entries)}}
 
     final entries = <String>[
       '    ..registerLazySingleton<PermissionService>(PermissionService.new)',
+      if (withAppInfo)
+        AppInfoTemplates.registration(fromBackend: infoFromBackend),
       if (withPreferences) _preferencesEntry,
-      if (withAnalytics) AnalyticsTemplates.registration,
+      if (withAnalytics)
+        ...AnalyticsTemplates.registrations(
+          withMixpanel: withMixpanel,
+          withConsent: withAnalyticsConsent,
+        ),
       if (withFeatureFlags)
         FeatureFlagsTemplates.registration(withFirestore: flagsFromFirestore),
       if (withLocalCache)

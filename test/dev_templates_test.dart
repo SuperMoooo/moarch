@@ -65,13 +65,11 @@ void main() {
       expect(icons['remove_alpha_ios'], isTrue);
     });
 
-    test('a flavor reads its own image and says how iOS picks it', () {
+    test('a flavor reads its own image', () {
       final source = DevTemplates.launcherIconsFlavor('dev');
       final icons = (loadYaml(source) as Map)['flutter_launcher_icons'] as Map;
 
       expect(icons['image_path'], 'assets/brand/launcher/dev.png');
-      expect(source, contains('AppIcon-dev'));
-      expect(source, contains('ASSETCATALOG_COMPILER_APPICON_NAME'));
     });
 
     test('is a catalog entry and a pinned dev dependency', () {
@@ -99,8 +97,18 @@ void main() {
   });
 
   group('vscodeLaunch', () {
-    List<Map<String, dynamic>> configurations() =>
-        (_decodeJsonc(DevTemplates.vscodeLaunch())['configurations'] as List)
+    const flavors = ['dev', 'staging', 'prod'];
+    List<Map<String, dynamic>> configurations([
+      List<String> flavors = flavors,
+      List<String> flavorsWithEnvTask = const [],
+    ]) =>
+        (_decodeJsonc(
+                  DevTemplates.vscodeLaunch(
+                    flavors: flavors,
+                    flavorsWithEnvTask: flavorsWithEnvTask,
+                  ),
+                )['configurations']
+                as List)
             .cast<Map<String, dynamic>>();
 
     test('every configuration is a dart launch — the extension defaults to '
@@ -117,10 +125,10 @@ void main() {
       expect(names.toSet(), hasLength(names.length));
     });
 
-    test('the unflavored entries cover all three build modes', () {
+    test('without flavors there is one entry per build mode', () {
       final modes = {
-        for (final config in configurations())
-          if (config['args'] == null) config['name']: config['flutterMode'],
+        for (final config in configurations(const []))
+          config['name']: config['flutterMode'],
       };
 
       expect(modes, {
@@ -130,39 +138,33 @@ void main() {
       });
     });
 
-    test('each flavor is passed to the tool', () {
-      for (final flavor in ['dev', 'staging', 'prod']) {
-        final flavored = configurations()
-            .where(
-              (config) => (config['args'] as List?)?.contains(flavor) ?? false,
-            )
-            .toList();
-
-        expect(flavored, isNotEmpty, reason: flavor);
-        for (final config in flavored) {
-          expect(config['args'], [
-            '--flavor',
-            flavor,
-          ], reason: '${config['name']}');
-        }
+    test('with flavors there is one debug entry each, dev first', () {
+      expect(configurations().map((config) => config['name']), flavors);
+      for (final config in configurations()) {
+        expect(config['args'], ['--flavor', config['name']]);
+        expect(config['flutterMode'], isNull);
       }
     });
 
-    test('every flavor can be run in debug and in release', () {
-      for (final flavor in ['dev', 'staging', 'prod']) {
-        final modes = configurations()
-            .where(
-              (config) => (config['args'] as List?)?.contains(flavor) ?? false,
-            )
-            .map((config) => config['flutterMode'])
-            .toSet();
+    test('an entry switches the values first when its task exists', () {
+      final tasks = {
+        for (final config in configurations(flavors, ['dev']))
+          config['name']: config['preLaunchTask'],
+      };
 
-        expect(
-          modes,
-          containsAll(<Object?>['debug', 'release']),
-          reason: flavor,
-        );
-      }
+      expect(tasks['dev'], 'moarch: env dev');
+      expect(tasks['prod'], isNull);
+    });
+
+    test('each flavor has the task the entries name', () {
+      final tasks =
+          (_decodeJsonc(DevTemplates.vscodeTasks(flavors))['tasks'] as List)
+              .cast<Map<String, dynamic>>();
+
+      expect(tasks.map((task) => task['label']), [
+        for (final flavor in flavors) DevTemplates.envTaskLabel(flavor),
+      ]);
+      expect(tasks.first['args'], ['env', 'dev']);
     });
   });
 }

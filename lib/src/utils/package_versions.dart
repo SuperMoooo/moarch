@@ -107,6 +107,7 @@ abstract final class PackageVersions {
     'firebase_messaging': '^17.2.0',
     'firebase_crashlytics': '^6.2.0',
     'firebase_analytics': '^13.2.0',
+    'mixpanel_flutter': '^3.2.1',
     'firebase_auth': '^7.2.0',
     'cloud_firestore': '^7.3.0',
     // Floored because the generated Google flow is written against the 7.x

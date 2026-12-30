@@ -3,6 +3,7 @@ import 'package:mason_logger/mason_logger.dart';
 import 'package:moarch/src/commands/create/create_bloc_command.dart';
 import 'package:moarch/src/commands/create/create_empty_factories_command.dart';
 import 'package:moarch/src/commands/create/create_feature_command.dart';
+import 'package:moarch/src/commands/create/create_firebase_apps_command.dart';
 import 'package:moarch/src/commands/create/create_flavors_command.dart';
 import 'package:moarch/src/commands/create/create_model_command.dart';
 import 'package:moarch/src/commands/create/create_scope_command.dart';
@@ -22,6 +23,7 @@ class CreateCommand extends Command<int> {
     addSubcommand(CreateWidgetCommand(logger: logger));
     addSubcommand(CreateThemeCommand(logger: logger));
     addSubcommand(CreateFlavorsCommand(logger: logger));
+    addSubcommand(CreateFirebaseAppsCommand(logger: logger));
     addSubcommand(CreateTestsCommand(logger: logger));
     addSubcommand(CreateScopeCommand(logger: logger));
     addSubcommand(CreateTableCommand(logger: logger));

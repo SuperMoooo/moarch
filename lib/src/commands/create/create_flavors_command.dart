@@ -8,21 +8,26 @@ import 'package:yaml/yaml.dart';
 import '../../templates/config/flavor_templates.dart';
 import '../../templates/misc/dev_templates.dart';
 import '../../utils/file_utils.dart';
+import '../../utils/flavorizr_config.dart';
+import '../../utils/gitignore_utils.dart';
 import '../../utils/package_versions.dart';
+import '../../utils/process_runner.dart';
+import '../../utils/project_file.dart';
 import '../../utils/project_manifest.dart';
 import '../../utils/pubspec_utils.dart';
 import '../../utils/scaffold_catalog.dart';
+import '../../utils/scaffold_refresh.dart';
 import '../../utils/string_utils.dart';
 
-/// Sets a project up for flavors via [flutter_flavorizr], without touching
-/// `lib/main.dart`.
+/// Sets a project up for flavors via [flutter_flavorizr].
 ///
-/// moarch's side is the configuration: a `flavorizr.yaml` whose
-/// `instructions` run only the native-side processors plus `flutter:flavors`,
-/// and the `flutter_flavorizr` dev dependency. The user then runs
-/// `dart run flutter_flavorizr` — which patches Gradle, the Android manifest
-/// and the iOS xcconfig/plist, and generates `lib/flavors.dart`. The project
-/// keeps its single `main.dart`; no `main_<flavor>.dart` files are created.
+/// moarch writes the configuration (`flavorizr.yaml`, an icon and a
+/// `.env.<flavor>` per flavor) and the Dart side (`AppFlavor`); the user then
+/// runs `dart run flutter_flavorizr`, which patches Gradle, the Android
+/// manifest and the Xcode project. The project keeps its single `main.dart`.
+///
+/// Running it again follows `flavorizr.yaml`: a flavor added there gets its
+/// files too.
 ///
 /// [flutter_flavorizr]: https://pub.dev/packages/flutter_flavorizr
 class CreateFlavorsCommand extends Command<int> {
@@ -38,17 +43,13 @@ class CreateFlavorsCommand extends Command<int> {
 
   final Logger _logger;
 
-  /// The flavor set generated when none is named — the same trio the
-  /// `.vscode/launch.json` written by `moarch init` already has entries for.
-  static const List<String> defaultFlavors = ['dev', 'staging', 'prod'];
-
   @override
   String get name => 'flavors';
 
   @override
   String get description =>
-      'Set up flutter_flavorizr flavors (single main.dart, native side patched '
-      'by the package).';
+      'Set up flavors: flavorizr.yaml, a .env and an icon per flavor, and '
+      'AppFlavor (single main.dart).';
 
   @override
   String get invocation => 'moarch create flavors [<name>...]';
@@ -56,8 +57,30 @@ class CreateFlavorsCommand extends Command<int> {
   @override
   Future<int> run() async {
     final root = p.absolute(argResults?['path'] as String? ?? '.');
-    final rest = argResults?.rest ?? const <String>[];
-    final flavors = rest.isEmpty ? defaultFlavors : rest;
+    final named = argResults?.rest ?? const <String>[];
+
+    final pubspecFile = File(p.join(root, 'pubspec.yaml'));
+    final configFile = File(p.join(root, FlavorizrConfig.path));
+    final declared = configFile.existsSync()
+        ? FlavorizrConfig.flavors(
+            readProjectFile(configFile),
+          ).map((flavor) => flavor.name).toList()
+        : const <String>[];
+    if (declared.isNotEmpty &&
+        named.isNotEmpty &&
+        !_sameNames(declared, named)) {
+      _logger.err(
+        'flavorizr.yaml already declares ${declared.join(', ')}. Add or '
+        'rename flavors there, then run `moarch create flavors` without '
+        'names.',
+      );
+      return 1;
+    }
+    final flavors = declared.isNotEmpty
+        ? declared
+        : named.isNotEmpty
+        ? named
+        : FlavorTemplates.defaultFlavors;
 
     final invalid = flavors
         .where((f) => !RegExp(r'^[a-z][a-z0-9]*$').hasMatch(f))
@@ -77,15 +100,24 @@ class CreateFlavorsCommand extends Command<int> {
       return 1;
     }
 
-    final pubspecFile = File(p.join(root, 'pubspec.yaml'));
     if (!pubspecFile.existsSync()) {
       _logger.err('No pubspec.yaml at $root — is this a Flutter project?');
       return 1;
     }
 
+    final unreadable = _unreadableFilesIn(root);
+    if (unreadable.isNotEmpty) {
+      _logger.err('Nothing was written: moarch cannot read these files.');
+      for (final file in unreadable.all) {
+        _logger.err('    ${file.describeIn(root)}');
+      }
+      return 1;
+    }
+
+    final before = ScaffoldContext.detect(root);
     final appTitle = _appTitle(pubspecFile);
-    final androidId = _androidApplicationId(root);
-    final iosId = _iosBundleId(root) ?? androidId;
+    final androidId = before.androidApplicationId ?? 'com.example.app';
+    final iosId = before.iosBundleId ?? androidId;
 
     _logger.info('');
     _logger.info('🧱 moarch — flavors: ${flavors.join(', ')}');
@@ -95,51 +127,92 @@ class CreateFlavorsCommand extends Command<int> {
 
     if (!Directory(p.join(root, 'android')).existsSync()) {
       _logger.warn(
-        '  android/ not found — flavorizr\'s Android processors '
+        "  android/ not found — flavorizr's Android processors "
         'will have nothing to patch.',
       );
     }
     if (!Directory(p.join(root, 'ios')).existsSync()) {
       _logger.warn(
-        '  ios/ not found — flavorizr\'s iOS processors '
+        "  ios/ not found — flavorizr's iOS processors "
         'will have nothing to patch.',
       );
     }
 
-    final configPath = p.join(root, 'flavorizr.yaml');
-    final content = FlavorTemplates.flavorizrYaml(
-      appTitle: appTitle,
-      androidId: androidId,
-      iosId: iosId,
-      flavors: flavors,
-    );
-
     final progress = _logger.progress('Writing flavor configuration');
     FileUtils.beginSession();
-
-    final manifest = ProjectManifest.loadOrCreate(root);
-    bool wrote;
-    final icons = <String>[];
+    final changes = <String>[];
+    final edited = <ScaffoldSpec>[];
     try {
-      wrote = await FileUtils.writeFile(configPath, content);
-      if (wrote) manifest.record(root, configPath, content);
+      FileUtils.keepOriginal([
+        configFile.path,
+        pubspecFile.path,
+        GitignoreUtils.fileIn(root).path,
+        p.join(root, ProjectManifest.fileName),
+        for (final spec in _describingSpecs)
+          before.resolve(spec.pathIn(before)),
+      ]);
+      final manifest = ProjectManifest.loadOrCreate(root);
+
+      Future<void> write(String relative, String content) async {
+        final path = before.resolve(relative);
+        if (!await FileUtils.writeFile(path, content)) return;
+        manifest.record(root, path, content);
+        changes.add('+ $relative');
+      }
+
+      await write(
+        FlavorizrConfig.path,
+        FlavorTemplates.flavorizrYaml(
+          appTitle: appTitle,
+          androidId: androidId,
+          iosId: iosId,
+          flavors: flavors,
+        ),
+      );
+      if (_addIosTargets(root, configFile, manifest)) {
+        changes.add('~ flavorizr.yaml: the iOS configurations and schemes');
+      }
       // One icon per flavor, so the builds are told apart on a home screen.
       for (final flavor in flavors) {
-        final path = p.join(root, 'flutter_launcher_icons-$flavor.yaml');
-        final icon = DevTemplates.launcherIconsFlavor(flavor);
-        if (await FileUtils.writeFile(path, icon)) {
-          manifest.record(root, path, icon);
-          icons.add(p.basename(path));
+        await write(
+          'flutter_launcher_icons-$flavor.yaml',
+          DevTemplates.launcherIconsFlavor(flavor),
+        );
+        if (await _copyIosIcon(root, flavor)) {
+          changes.add('+ AppIcon-$flavor (a copy of the current iOS icon)');
         }
+        if (await _seedEnv(root, flavor)) changes.add('+ .env.$flavor');
       }
+      await write(
+        'lib/config/env/app_flavor.dart',
+        FlavorTemplates.appFlavor(flavors),
+      );
+      await write('.vscode/tasks.json', DevTemplates.vscodeTasks(flavors));
+      final ignored = await GitignoreUtils.ensureRules(root, [
+        for (final flavor in flavors) '.env.$flavor',
+      ]);
+      if (ignored.isNotEmpty) changes.add('~ .gitignore: ${ignored.join(' ')}');
       await PubspecUtils.ensureDependencies(
         root,
         dependencies: const [],
         devDependencies: [
-          'flutter_flavorizr: ',
+          PackageVersions.entry('flutter_flavorizr'),
           PackageVersions.entry('flutter_launcher_icons'),
         ],
       );
+
+      // Read again: flavorizr.yaml now exists, so these render per flavor.
+      final after = ScaffoldContext.detect(root);
+      for (final spec in _describingSpecs) {
+        switch (refreshUntouched(after, manifest, spec)) {
+          case RefreshOutcome.refreshed:
+            changes.add('~ ${spec.pathIn(after)}');
+          case RefreshOutcome.edited:
+            edited.add(spec);
+          case RefreshOutcome.unchanged:
+            break;
+        }
+      }
       if (!await manifest.save(root)) {
         _logger.warn(ProjectManifest.unrecordedWarning(root));
       }
@@ -150,60 +223,133 @@ class CreateFlavorsCommand extends Command<int> {
       return 1;
     }
 
-    _logger.success('');
-    if (wrote) {
-      _logger.info('  + flavorizr.yaml');
-    } else {
-      _logger.info('  · flavorizr.yaml already exists — left untouched.');
-      _logger.info('    Delete it and re-run to regenerate.');
-    }
-    for (final icon in icons) {
-      _logger.info('  + $icon');
-    }
-    _logger.info('  + flutter_flavorizr added to dev_dependencies');
-    _logger.info('');
-    _logger.info('  Review the app names and ids in flavorizr.yaml, then:');
-    _logger.info('    1. flutter pub get');
-    _logger.info('    2. dart run flutter_flavorizr');
-    _logger.info(
-      '       (patches Gradle/manifest/xcconfig/plist and generates '
-      'lib/flavors.dart',
-    );
-    _logger.info('        — lib/main.dart is not touched)');
-    _logger.info('    3. flutter run --flavor ${flavors.first}');
-    if (icons.isNotEmpty) {
-      _logger.info(
-        '    4. put assets/brand/launcher/<flavor>.png (1024x1024) for each flavor, '
-        'then dart run flutter_launcher_icons',
-      );
-      _logger.info(
-        '       (iOS: set each configuration\'s '
-        'ASSETCATALOG_COMPILER_APPICON_NAME to AppIcon-<flavor>)',
-      );
-    }
-    _logger.info('');
-    if (flavors.toSet().containsAll(defaultFlavors)) {
-      _logger.info(
-        '  The flavored entries in .vscode/launch.json (dev, '
-        'staging, prod) now work.',
-      );
-    }
-    // Each flavor is its own application id, and Firebase config is keyed by
-    // application id — a suffixed flavor without its own entry fails at
-    // Firebase.initializeApp.
-    final pubspec = pubspecFile.readAsStringSync();
-    if (pubspec.contains('firebase_core:')) {
-      _logger.warn(
-        '  Firebase: each flavor\'s id needs its own app in the '
-        'Firebase project',
-      );
-      _logger.info(
-        '    (google-services.json carries all of them; re-run '
-        '`flutterfire configure` and register the suffixed ids).',
-      );
-    }
-    _logger.info('');
+    _report(root, before, flavors, changes, edited);
     return 0;
+  }
+
+  void _report(
+    String root,
+    ScaffoldContext context,
+    List<String> flavors,
+    List<String> changes,
+    List<ScaffoldSpec> edited,
+  ) {
+    _logger.success('');
+    for (final change in changes) {
+      _logger.info('  $change');
+    }
+    for (final spec in edited) {
+      _logger.info(
+        '  · ${spec.pathIn(context)} was edited: `moarch update ${spec.name} '
+        '--diff` shows what the flavors change in it.',
+      );
+    }
+    final first = flavors.first;
+    final steps = [
+      'Review the app names and ids in flavorizr.yaml',
+      ProjectSdk.display(ProjectSdk.of(root).flutter(['pub', 'get'])),
+      'dart run flutter_flavorizr   (native side only; lib/ is not touched)',
+      'Fill in ${flavors.map((flavor) => '.env.$flavor').join(', ')}, then '
+          'pick one: moarch env $first',
+      if (context.hasAnyFirebase)
+        'moarch create firebase-apps <firebase-project-id>   (one Firebase '
+            'app per flavor)',
+      'flutter run --flavor $first, or "$first" in Run & Debug',
+      'Icons: put assets/brand/launcher/<flavor>.png (1024x1024) for each '
+          'flavor, then dart run flutter_launcher_icons',
+    ];
+    _logger.info('');
+    _logger.info('  Next:');
+    for (final (index, step) in steps.indexed) {
+      _logger.info('    ${index + 1}. $step');
+    }
+    _logger.info('');
+  }
+
+  /// The files that describe the flavors, refreshed while nobody has edited
+  /// them.
+  static final List<ScaffoldSpec> _describingSpecs = [
+    'app-flavor',
+    'vscode-tasks',
+    'vscode-launch',
+    'workflow-ios',
+    'workflow-shorebird',
+    'fastfile',
+    'code-push-doc',
+    'screenshots-doc',
+    'workflow-android',
+    'readme',
+    'flavors-doc',
+    'release-doc',
+    'workflow-doc',
+  ].map(ScaffoldCatalog.byName).nonNulls.toList();
+
+  /// Reads everything the command will, so it stops before the first write.
+  static UnreadableFiles _unreadableFilesIn(String root) {
+    final unreadable = UnreadableFiles();
+    final context = ScaffoldContext.detect(root, read: unreadable.read);
+    context
+      ..androidApplicationId
+      ..iosBundleId;
+    final gitignore = GitignoreUtils.fileIn(root);
+    if (gitignore.existsSync()) unreadable.read(gitignore);
+    for (final spec in _describingSpecs) {
+      final file = File(context.resolve(spec.pathIn(context)));
+      if (!file.existsSync()) continue;
+      unreadable.read(file);
+      spec.template(context);
+    }
+    return unreadable;
+  }
+
+  static bool _sameNames(List<String> declared, List<String> named) =>
+      declared.length == named.length && declared.toSet().containsAll(named);
+
+  /// Adds the instructions a flavorizr.yaml from before moarch 12.3 lacks.
+  static bool _addIosTargets(
+    String root,
+    File config,
+    ProjectManifest manifest,
+  ) {
+    final source = config.readAsStringSync();
+    if (!FlavorizrConfig.lacksIosTargets(source)) return false;
+    final patched = FlavorizrConfig.addIosTargets(source);
+    final wasUntouched =
+        manifest.recordedHash(root, config.path) ==
+        ProjectManifest.hashContent(source);
+    config.writeAsStringSync(patched);
+    if (wasUntouched) manifest.record(root, config.path, patched);
+    return true;
+  }
+
+  /// Each flavor's Xcode configurations ask for `AppIcon-<flavor>`, and a
+  /// build without that set fails. The app's current icon stands in until
+  /// the flavor has its own.
+  static Future<bool> _copyIosIcon(String root, String flavor) async {
+    final icons = p.join(root, 'ios', 'Runner', 'Assets.xcassets');
+    final source = Directory(p.join(icons, 'AppIcon.appiconset'));
+    final target = p.join(icons, 'AppIcon-$flavor.appiconset');
+    if (!source.existsSync() || Directory(target).existsSync()) return false;
+    for (final file in source.listSync().whereType<File>()) {
+      await FileUtils.writeBytes(
+        p.join(target, p.basename(file.path)),
+        file.readAsBytesSync(),
+      );
+    }
+    return true;
+  }
+
+  /// Starts `.env.<flavor>` as a copy of the values the app runs on today.
+  static Future<bool> _seedEnv(String root, String flavor) async {
+    for (final name in const ['.env', '.env.example']) {
+      final source = File(p.join(root, name));
+      if (!source.existsSync()) continue;
+      return FileUtils.writeBytes(
+        p.join(root, '.env.$flavor'),
+        source.readAsBytesSync(),
+      );
+    }
+    return false;
   }
 
   /// Android build types and source sets, which a product flavor cannot share
@@ -247,13 +393,4 @@ class CreateFlavorsCommand extends Command<int> {
       return 'App';
     }
   }
-
-  /// The `applicationId` declared in `android/app/build.gradle(.kts)`, or a
-  /// placeholder the user is told to review.
-  String _androidApplicationId(String root) =>
-      ScaffoldContext.detect(root).androidApplicationId ?? 'com.example.app';
-
-  /// The `PRODUCT_BUNDLE_IDENTIFIER` from the Xcode project, when the iOS
-  /// folder exists — usually the Android id, but not guaranteed to be.
-  String? _iosBundleId(String root) => ScaffoldContext.detect(root).iosBundleId;
 }

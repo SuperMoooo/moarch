@@ -10,6 +10,7 @@ import '../templates/misc/skills_templates.dart';
 import 'api_constants_utils.dart';
 import 'app_id_utils.dart';
 import 'file_utils.dart';
+import 'flavorizr_config.dart';
 import 'gradle_utils.dart';
 import 'package_versions.dart';
 import 'injector_utils.dart';
@@ -149,12 +150,17 @@ abstract final class ProjectInspector {
       ),
       ...checkPubspec((pubspec, read) => _compileSdk(root, pubspec, read)),
       ...check((read) => _placeholderAppId(root, read)),
+      ...check((read) => _flavorTargets(root, read)),
       if (tooOldVersion == null) ...[
         ...check(
           (read) => _newSkills(root, ScaffoldContext.detect(root, read: read)),
         ),
         ...check(
           (read) => _newGuides(root, ScaffoldContext.detect(root, read: read)),
+        ),
+        ...check(
+          (read) =>
+              _releaseFiles(root, ScaffoldContext.detect(root, read: read)),
         ),
         ...check(
           (read) => _zeroTapSignIn(
@@ -209,6 +215,34 @@ abstract final class ProjectInspector {
             'Google Play refuses `com.example` ids. `moarch package-name '
             '<your.app.id>` sets yours on every platform and moves '
             'MainActivity to it.',
+      ),
+    ];
+  }
+
+  // ── Flavors ─────────────────────────────────────────────────────────────────
+
+  /// A `flavorizr.yaml` that never makes the Xcode configurations and schemes,
+  /// so `--flavor` builds Android and fails on iOS.
+  static List<Diagnostic> _flavorTargets(String root, ReadProjectFile read) {
+    final config = File(p.join(root, FlavorizrConfig.path));
+    if (!config.existsSync() ||
+        !Directory(p.join(root, 'ios')).existsSync() ||
+        !FlavorizrConfig.lacksIosTargets(read(config))) {
+      return const [];
+    }
+    return [
+      Diagnostic.warning(
+        'flavorizr.yaml leaves out the iOS build configurations and schemes, '
+        'so `flutter run --flavor` fails on iOS',
+        hint:
+            'Add them with `moarch doctor --fix`, then run '
+            '`fvm dart run flutter_flavorizr`.',
+        fix: () async {
+          final source = await config.readAsString();
+          await config.writeAsString(FlavorizrConfig.addIosTargets(source));
+          return 'added ios:buildTargets and ios:schema to flavorizr.yaml — '
+              'now run `fvm dart run flutter_flavorizr`';
+        },
       ),
     ];
   }
@@ -479,6 +513,90 @@ abstract final class ProjectInspector {
           return '$result — run `moarch update readme` to link them';
         },
       ),
+    ];
+  }
+
+  /// The release that added the Android build workflow, `AppInfo` and the
+  /// analytics consent.
+  static const _releaseFilesSince = '12.3.0';
+
+  /// What a project from before [_releaseFilesSince] lacks for a release, one
+  /// offer per feature. A file the manifest has a record of was deleted here,
+  /// which is a choice to respect.
+  static List<Diagnostic> _releaseFiles(String root, ScaffoldContext context) {
+    if (!SupportWindow.predates(root, _releaseFilesSince)) return const [];
+    final manifest = ProjectManifest.load(root);
+    final hasAppInfo = context.hasAppInfo;
+
+    Diagnostic? offer({
+      required String lack,
+      required List<String> specs,
+      required String update,
+      List<String> packages = const [],
+    }) {
+      final declined = specs.any((name) {
+        final path = ScaffoldCatalog.byName(name)!.pathIn(context);
+        return manifest?.files[path] != null && !context.hasFile(path);
+      });
+      if (declined) return null;
+      return Diagnostic.info(
+        lack,
+        hint: 'Add it with `moarch doctor --fix`, then run `$update`.',
+        fix: () async {
+          final generated = await _generate(
+            root,
+            specs,
+            'the files already exist',
+          );
+          if (packages.isNotEmpty) {
+            await PubspecUtils.ensureDependencies(
+              root,
+              dependencies: [
+                for (final package in packages) PackageVersions.entry(package),
+              ],
+            );
+          }
+          return '$generated — now run `$update`, which leaves a file you '
+              'edited alone';
+        },
+      );
+    }
+
+    return [
+      if (context.hasWorkflows &&
+          !context.hasAndroidWorkflow &&
+          context.hasFile('android/app/build.gradle.kts'))
+        ?offer(
+          lack:
+              'No workflow builds the Android app bundle or sends it to Google '
+              'Play',
+          specs: const ['workflow-android'],
+          update: 'moarch update release-doc workflow-doc',
+        ),
+      if (!hasAppInfo)
+        ?offer(
+          lack:
+              'No AppInfo: the support email, the privacy and terms addresses '
+              'and the store ids in one file',
+          specs: const ['app-info'],
+          update: 'moarch update di-core services-doc agents',
+        ),
+      if (context.hasAnalytics && !context.hasAnalyticsConsent)
+        ?offer(
+          lack:
+              'Analytics are collected without asking the user, which the '
+              'GDPR requires in the EU',
+          specs: [
+            if (!hasAppInfo) 'app-info',
+            if (!context.hasPreferences) 'preferences',
+            'analytics-consent',
+            'analytics-consent-gate',
+          ],
+          packages: const ['shared_preferences', 'url_launcher'],
+          update:
+              'moarch update analytics-service di-core main services-doc && '
+              'moarch doctor --fix',
+        ),
     ];
   }
 
@@ -1124,20 +1242,42 @@ abstract final class ProjectInspector {
     final iosConfig = File(
       p.join(root, 'ios', 'Runner', 'GoogleService-Info.plist'),
     );
+    // With flavors each one has its own, which `create firebase-apps` writes.
+    final flavorizr = File(p.join(root, FlavorizrConfig.path));
+    final flavors = flavorizr.existsSync()
+        ? FlavorizrConfig.flavors(read(flavorizr))
+        : const <FlavorIds>[];
+    List<String> missingOf(File shared, String Function(String) pathOf) {
+      if (shared.existsSync()) return const [];
+      final perFlavor = [for (final flavor in flavors) pathOf(flavor.name)];
+      final missing = [
+        for (final path in perFlavor)
+          if (!File(p.join(root, path)).existsSync()) path,
+      ];
+      return perFlavor.isEmpty
+          ? [p.relative(shared.path, from: root).replaceAll(r'\', '/')]
+          : missing;
+    }
+
     final missingConfigs = [
-      if (Directory(p.join(root, 'android')).existsSync() &&
-          !androidConfig.existsSync())
-        'android/app/google-services.json',
-      if (Directory(p.join(root, 'ios')).existsSync() &&
-          !iosConfig.existsSync())
-        'ios/Runner/GoogleService-Info.plist',
+      if (Directory(p.join(root, 'android')).existsSync())
+        ...missingOf(
+          androidConfig,
+          (flavor) => 'android/app/src/$flavor/google-services.json',
+        ),
+      if (Directory(p.join(root, 'ios')).existsSync())
+        ...missingOf(
+          iosConfig,
+          (flavor) => 'ios/config/$flavor/GoogleService-Info.plist',
+        ),
     ];
     if (missingConfigs.isNotEmpty) {
       findings.add(
         Diagnostic.warning(
           '${missingConfigs.join(' and ')} missing',
           hint:
-              'Run `flutterfire configure` to generate the platform config. '
+              '${flavors.isEmpty ? 'Run `flutterfire configure`' : 'Run `moarch create firebase-apps <firebase-project-id>`'} '
+              'to generate the platform config. '
               'Keep these files out of version control if the project is public.',
         ),
       );

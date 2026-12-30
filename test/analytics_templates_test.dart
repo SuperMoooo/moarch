@@ -4,6 +4,7 @@ import 'package:moarch/src/templates/core/analytics_templates.dart';
 import 'package:moarch/src/templates/misc/agents_templates.dart';
 import 'package:moarch/src/templates/stack_templates.dart';
 import 'package:moarch/src/utils/package_versions.dart';
+import 'package:moarch/src/utils/platform_requirements.dart';
 import 'package:moarch/src/utils/scaffold_catalog.dart';
 import 'package:moarch/src/utils/state_management.dart';
 import 'package:path/path.dart' as p;
@@ -44,6 +45,33 @@ void main() {
         source,
         contains('if (previousRoute != null) _log(previousRoute);'),
       );
+    });
+
+    test('sends every event to both providers with Mixpanel', () {
+      final source = AnalyticsTemplates.analyticsService(withMixpanel: true);
+      expect(source, contains('class MixpanelAnalyticsService'));
+      expect(source, contains('class CombinedAnalyticsService'));
+      expect(source, contains("String.fromEnvironment('MIXPANEL_TOKEN')"));
+      expect(
+        AnalyticsTemplates.analyticsService(),
+        isNot(contains('Mixpanel')),
+      );
+    });
+
+    test('is off until the user agrees, on both platforms', () {
+      const requirement = PlatformRequirement.analyticsConsent;
+      const manifest =
+          '<manifest>\n    <application>\n    </application>\n'
+          '</manifest>\n';
+      const plist = '<plist><dict>\n</dict></plist>\n';
+      expect(
+        requirement.patchManifest(manifest),
+        contains('firebase_analytics_collection_enabled'),
+      );
+      final patched = requirement.patchPlist(plist);
+      expect(patched, contains('FIREBASE_ANALYTICS_COLLECTION_ENABLED'));
+      expect(patched, contains('<false/>'));
+      expect(requirement.patchPlist(patched), patched);
     });
 
     test('is a catalog entry, and firebase_analytics is pinned', () {

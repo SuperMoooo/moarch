@@ -1,6 +1,9 @@
 import 'dart:io';
 
 import 'package:moarch/src/templates/config/config_templates.dart';
+import 'package:moarch/src/templates/config/flavor_templates.dart';
+import 'package:moarch/src/templates/core/analytics_templates.dart';
+import 'package:moarch/src/templates/core/app_info_templates.dart';
 import 'package:moarch/src/templates/core/cache_templates.dart';
 import 'package:moarch/src/templates/core/core_templates.dart';
 import 'package:moarch/src/templates/core/feature_flags_templates.dart';
@@ -34,6 +37,7 @@ void main() {
             #withMaintenanceGate,
             #withUpdateGate,
             #withOnboarding,
+            #withAnalyticsConsent,
             #withMoAdapt,
             #withDarkTheme,
             #withThemeMode,
@@ -93,6 +97,26 @@ void main() {
           ..._mixes('update_gate', stack.updateGate, [
             #withFirestore,
             #withDio,
+            #withPreferences,
+          ]),
+          for (final withAuth in [false, true])
+            ..._mixes(
+              'app_router_$withAuth',
+              ({bool withAnalytics = false, bool withSentry = false}) =>
+                  stack.appRouter(
+                    withAuth: withAuth,
+                    withAccountScreens: withAuth,
+                    withAnalytics: withAnalytics,
+                    withSentry: withSentry,
+                  ),
+              [#withAnalytics, #withSentry],
+            ),
+          ..._mixes('core_module', stack.coreModule, [
+            #withPreferences,
+            #withAnalytics,
+            #withMixpanel,
+            #withAnalyticsConsent,
+            #withAppInfo,
           ]),
           for (final withFirestore in [false, true])
             'feature_flags_$withFirestore': FeatureFlagsTemplates.featureFlags(
@@ -120,6 +144,10 @@ void main() {
     final sources = <String, String>{
       ..._mixes('app_theme', ConfigTemplates.appTheme, [#withDark]),
       ..._mixes('app_design', CoreTemplates.appDesign, [#withDark]),
+      ..._mixes('app_logger', CoreTemplates.appLogger, [
+        #withCrashlytics,
+        #withSentry,
+      ]),
       ..._mixes('api_constants', CoreTemplates.apiConstants, [
         #withAuthFeature,
         #withAppleSignIn,
@@ -134,6 +162,16 @@ void main() {
         #encrypted,
         #keepRecords,
       ]),
+      ..._mixes('analytics_service', AnalyticsTemplates.analyticsService, [
+        #withMixpanel,
+        #withConsent,
+      ]),
+      'analytics_consent': AnalyticsTemplates.consent(),
+      'analytics_consent_gate': AnalyticsTemplates.consentGate(),
+      'app_info': AppInfoTemplates.appInfo(
+        androidApplicationId: 'com.acme.shop',
+      ),
+      'app_flavor': FlavorTemplates.appFlavor(['dev', 'staging', 'prod']),
       ..._mixes('local_cache', CacheTemplates.localCache, [#withSync]),
       ..._mixes('safe_firebase_call', CoreTemplates.safeFirebaseCall, [
         #withAuth,
@@ -154,15 +192,23 @@ void main() {
             bool withFirestore = false,
             bool withFirebaseAuth = false,
             bool withBiometric = false,
+            bool withPreferences = false,
           }) => option.template(
             ServiceVariant(
               withDio: withDio,
               withFirestore: withFirestore,
               withFirebaseAuth: withFirebaseAuth,
               withBiometric: withBiometric,
+              withPreferences: withPreferences,
             ),
           ),
-          [#withDio, #withFirestore, #withFirebaseAuth, #withBiometric],
+          [
+            #withDio,
+            #withFirestore,
+            #withFirebaseAuth,
+            #withBiometric,
+            #withPreferences,
+          ],
         ),
     };
 

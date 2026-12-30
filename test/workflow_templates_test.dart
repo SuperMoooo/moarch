@@ -1,3 +1,4 @@
+import 'package:moarch/src/templates/misc/docs_templates.dart';
 import 'package:moarch/src/templates/misc/ios_templates.dart';
 import 'package:moarch/src/templates/misc/workflow_templates.dart';
 import 'package:test/test.dart';
@@ -94,8 +95,11 @@ void main() {
       WorkflowTemplates.buildIOS(
         withFirebase: true,
         withPushEntitlements: true,
+        withSentry: true,
+        flavors: const ['dev', 'prod'],
       ),
     ]) {
+      expect(output, isNot(matches(RegExp(r'(?<!\$)\{\{'))));
       final doc = loadYaml(output) as YamlMap;
       expect(doc['jobs'], isA<YamlMap>());
     }
@@ -121,8 +125,137 @@ void main() {
       contains('dart format --output=none --set-exit-if-changed .'),
     );
     expect(output, isNot(contains('sast')));
-    expect(output, isNot(contains('osv')));
     expect(output, contains('cancel-in-progress: true'));
+  });
+
+  test('CI runs every test outside test/integration as the gate', () {
+    final output = WorkflowTemplates.unifiedWorkflow();
+
+    expect(
+      output,
+      contains("find test -name '*_test.dart' -not -path 'test/integration/*'"),
+    );
+  });
+
+  test('a scanner that fails to run fails CI, on a private repo too', () {
+    final output = WorkflowTemplates.unifiedWorkflow();
+    final jobs = (loadYaml(output) as YamlMap)['jobs'] as YamlMap;
+
+    for (final job in ['secrets', 'dependencies']) {
+      final steps = (jobs[job] as YamlMap)['steps'] as YamlList;
+      final scan = (steps.last as YamlMap)['run'] as String;
+      expect(scan, contains('docker run'));
+      expect(scan, isNot(contains('|| true')));
+    }
+    expect(output, contains('--lockfile=/src/pubspec.lock'));
+    // Needs a GitHub Advanced Security licence on a private repository.
+    expect(output, isNot(contains('dependency-review-action')));
+  });
+
+  test('the secret scan lets the committed Firebase client config through', () {
+    final output = WorkflowTemplates.unifiedWorkflow();
+
+    expect(output, contains(r"'google-services\.json$'"));
+    expect(output, contains(r"'firebase_options\w*\.dart$'"));
+  });
+
+  group('the Android build', () {
+    test('signs, keeps the symbols and uploads to the internal track', () {
+      final source = WorkflowTemplates.buildAndroid(
+        packageNames: const {'': 'com.acme.shop'},
+      );
+      expect(() => loadYaml(source), returnsNormally);
+      expect(
+        source,
+        isNot(contains(RegExp(r'(?<!\$)\{\{'))),
+        reason: 'a placeholder is left',
+      );
+      expect(source, contains('packageName: com.acme.shop'));
+      expect(source, contains('track: internal'));
+      expect(source, contains('--obfuscate --split-debug-info='));
+      expect(source, contains('if: always()'));
+      expect(source, isNot(contains('schedule:')));
+    });
+
+    test('asks for the flavor and uploads under its id', () {
+      final source = WorkflowTemplates.buildAndroid(
+        packageNames: const {
+          'dev': 'com.acme.shop.dev',
+          'prod': 'com.acme.shop',
+        },
+        flavors: const ['dev', 'prod'],
+        withSentry: true,
+        withMixpanel: true,
+      );
+      final inputs =
+          (((loadYaml(source) as Map)['on'] as Map)['workflow_dispatch']
+                  as Map)['inputs']
+              as Map;
+      expect((inputs['flavor'] as Map)['options'], ['dev', 'prod']);
+      expect((inputs['flavor'] as Map)['default'], 'prod');
+      expect(source, contains('package=com.acme.shop.dev'));
+      expect(source, contains(r'--flavor "$FLAVOR"'));
+      expect(source, contains("format('BASE_URL_{0}', inputs.flavor)"));
+      expect(source, contains('MIXPANEL_TOKEN'));
+    });
+  });
+
+  test('every workflow asks for read access only', () {
+    for (final output in [
+      WorkflowTemplates.unifiedWorkflow(),
+      WorkflowTemplates.csaWorkflow(),
+      WorkflowTemplates.buildIOS(),
+    ]) {
+      final doc = loadYaml(output) as YamlMap;
+      expect(doc['permissions'], {'contents': 'read'});
+    }
+  });
+
+  test('buildIOS builds with the Sentry DSN and uploads the symbols', () {
+    final output = WorkflowTemplates.buildIOS(withSentry: true);
+
+    expect(output, contains(r'--dart-define=SENTRY_DSN="$SENTRY_DSN"'));
+    expect(output, contains(r'SENTRY_DSN: ${{ secrets.SENTRY_DSN }}'));
+    expect(output, contains('::warning::SENTRY_DSN is not set'));
+    expect(output, contains('debug-files upload'));
+    expect(
+      output.indexOf('Upload to TestFlight'),
+      lessThan(output.indexOf('Upload debug symbols to Sentry')),
+    );
+    expect(WorkflowTemplates.buildIOS(), isNot(contains('SENTRY')));
+  });
+
+  test('buildIOS builds the flavor picked at dispatch', () {
+    final output = WorkflowTemplates.buildIOS(flavors: const ['dev', 'prod']);
+
+    expect(output, contains('options: [dev, prod]'));
+    expect(output, contains('default: prod'));
+    expect(output, contains(r'--flavor "$FLAVOR"'));
+    expect(output, contains(r'-scheme "$FLAVOR"'));
+    expect(output, contains(r'-configuration "Release-$FLAVOR"'));
+
+    final single = WorkflowTemplates.buildIOS();
+    expect(single, contains('-scheme Runner'));
+    expect(single, isNot(contains('FLAVOR')));
+  });
+
+  test('the secrets guide lists the Sentry secrets only with Sentry', () {
+    final withSentry = DocsTemplates.stepsForWorkflow(withSentry: true);
+
+    for (final secret in ['SENTRY_DSN', 'SENTRY_AUTH_TOKEN', 'SENTRY_ORG']) {
+      expect(withSentry, contains('| `$secret` |'));
+    }
+    expect(DocsTemplates.stepsForWorkflow(), isNot(contains('SENTRY')));
+    expect(withSentry, isNot(contains('{{')));
+    expect(DocsTemplates.stepsForWorkflow(), isNot(contains('{{')));
+  });
+
+  test('the security checklist ticks only what the workflows do', () {
+    final checklist = DocsTemplates.securityChecklist();
+
+    expect(checklist, contains('OSV-Scanner'));
+    expect(checklist, isNot(contains('dependency-review')));
+    expect(checklist, isNot(contains('weekly')));
   });
 
   test('entitlements templates declare the APNs environment', () {

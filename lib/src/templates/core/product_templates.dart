@@ -232,7 +232,79 @@ class ShareService {
 ''';
 
   /// `core/services/review_service.dart`: the store's in-app rating prompt.
-  static String reviewService() => r'''
+  ///
+  /// [withPreferences] counts successes and decides when to ask; without
+  /// somewhere to keep the count, the caller decides.
+  static String reviewService({bool withPreferences = false}) =>
+      withPreferences ? _timedReviewService : _reviewService;
+
+  static const String _timedReviewService = r'''
+import 'package:in_app_review/in_app_review.dart';
+
+import 'preferences_service.dart';
+
+/// The store's own rating prompt, asked for once the app has proved useful.
+class ReviewService {
+  ReviewService(this._preferences, {this._now = DateTime.now});
+
+  /// Successes before the first prompt, and again before each later one.
+  static const successesBeforeAsking = 5;
+
+  /// How long after the first success the app waits.
+  static const minimumUse = Duration(days: 7);
+
+  /// The least time between two prompts. iOS shows three a year at most.
+  static const cooldown = Duration(days: 120);
+
+  static const _successesKey = 'review_successes';
+  static const _firstSuccessKey = 'review_first_success';
+  static const _lastPromptKey = 'review_last_prompt';
+
+  final PreferencesService _preferences;
+  final DateTime Function() _now;
+  final InAppReview _review = InAppReview.instance;
+
+  /// Counts a moment that went well (an order placed, a workout finished) and
+  /// asks for a rating when it is time.
+  Future<void> recordSuccess() async {
+    final now = _now();
+    final firstSuccess = _dateAt(_firstSuccessKey) ?? now;
+    final successes =
+        (int.tryParse(_preferences.getString(_successesKey) ?? '') ?? 0) + 1;
+    await _preferences.setString(
+      _firstSuccessKey,
+      firstSuccess.toIso8601String(),
+    );
+    await _preferences.setString(_successesKey, '$successes');
+
+    final lastPrompt = _dateAt(_lastPromptKey);
+    final isDue =
+        successes >= successesBeforeAsking &&
+        now.difference(firstSuccess) >= minimumUse &&
+        (lastPrompt == null || now.difference(lastPrompt) >= cooldown);
+    if (!isDue) return;
+
+    await _preferences.setString(_lastPromptKey, now.toIso8601String());
+    await _preferences.setString(_successesKey, '0');
+    await requestReview();
+  }
+
+  /// Asks for a rating now, when the store can show the prompt. The store may
+  /// show nothing, so a "Rate us" button calls [openStoreListing] instead.
+  Future<void> requestReview() async {
+    if (await _review.isAvailable()) await _review.requestReview();
+  }
+
+  /// Opens the app's store page, for a "Rate us" button.
+  Future<void> openStoreListing({String? appStoreId}) =>
+      _review.openStoreListing(appStoreId: appStoreId);
+
+  DateTime? _dateAt(String key) =>
+      DateTime.tryParse(_preferences.getString(key) ?? '');
+}
+''';
+
+  static const String _reviewService = r'''
 import 'package:in_app_review/in_app_review.dart';
 
 /// The store's own rating prompt, without leaving the app.

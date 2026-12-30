@@ -42,8 +42,8 @@ void main() {
     expect(yamlAt(flavors, 'staging.app.name'), 'Cool Shop Staging');
   });
 
-  test('instructions run the native processors and flutter:flavors — '
-      'never the processors that generate main_<flavor>.dart', () {
+  test('instructions run the native processors, the Xcode targets and schemes '
+      'among them, and none that writes Dart', () {
     final doc = loadYaml(render()) as YamlMap;
     final instructions = (doc['instructions'] as YamlList).cast<String>();
 
@@ -52,12 +52,10 @@ void main() {
       'android:buildGradle',
       'android:androidManifest',
       'ios:xcconfig',
+      'ios:buildTargets',
+      'ios:schema',
       'ios:plist',
-      'flutter:flavors',
     ]);
-    expect(instructions, isNot(contains('flutter:main')));
-    expect(instructions, isNot(contains('flutter:app')));
-    expect(instructions, isNot(contains('flutter:targets')));
   });
 
   test('follows a custom flavor list', () {

@@ -2,6 +2,96 @@
 
 All notable changes to this package are documented in this file, newest first.
 
+## 12.3.0
+
+What an app needs between "it builds" and "it is in both stores", and workflows
+that do what they say.
+
+### Added
+
+- **An Android release workflow.** `build_aab.yml` runs by hand: a signed,
+  obfuscated app bundle, its symbols, and an upload to Google Play's internal
+  track. `docs/STEPS_FOR_WORKFLOW.md` has its secrets.
+- **`docs/STORE_RELEASE.md`**: App Store Connect and Google Play in the order that
+  works, with what gets apps rejected.
+- **`AppInfo`**: the support email, the privacy and terms addresses and the store
+  ids in one file. The "App info from the backend" option lets the backend
+  override them; the built-in values stay the fallback.
+- **Landing page, privacy policy and terms** (option, off by default): `site/` and
+  a workflow that publishes it on GitHub Pages. They are drafts, not legal advice,
+  and are not published while a placeholder is left.
+- **Store screenshots** (option): a Maestro flow and Fastlane lanes, run on your
+  machine.
+- **Code push** (option): a Shorebird workflow for Android and a guide.
+- **Mixpanel** (option), beside Firebase Analytics behind the same
+  `AnalyticsService`.
+- **The update gate also suggests.** `latest_version` shows a card the user can
+  dismiss once per version; `min_version` still blocks.
+- **The review prompt picks its moment.** `ReviewService.recordSuccess()` asks
+  after 5 successes and 7 days, at most every 120 days.
+- **`moarch env <flavor>`** makes `.env.<flavor>` the active values.
+  **`moarch create firebase-apps <project>`** registers an app per flavor in one
+  Firebase project.
+- **Debugging a flavor in VS Code uses that flavor's values.** `moarch create
+  flavors` writes `.vscode/tasks.json`, and each entry in `launch.json` runs
+  `moarch env` for its flavor first: about a second when nothing changed.
+- With Sentry, each navigation is a breadcrumb.
+- **The iOS workflow builds a flavor**, with that flavor's own secrets when they
+  exist (`BASE_URL_DEV`).
+- Every workflow asks GitHub for no more access than it uses.
+
+### Changed
+
+- **Analytics wait for the user's consent.** Nothing is collected before a yes, in
+  Firebase or Mixpanel. A new project asks once; put `AnalyticsConsentSwitch` in
+  your settings screen.
+
+### Fixed
+
+- **`--flavor` works on iOS.** `flavorizr.yaml` never asked for the Xcode
+  configurations and schemes. `moarch doctor --fix` adds the two instructions;
+  then run `dart run flutter_flavorizr`.
+- **Reading the flavor no longer throws.** The docs sent you to `F.appFlavor`, which
+  nothing set. `AppFlavor.current` replaces it.
+- `.env.<flavor>` files are git-ignored, iOS has an icon set per flavor, and
+  `launch.json` follows the flavors you have: one debug entry each, `dev`,
+  `staging` and `prod`. Entries that cannot run are gone: flavored ones before
+  there are flavors, plain ones after. Profile and release builds of a flavor
+  run from the command line.
+- `doctor` accepts Firebase config files kept per flavor.
+- The guides give the real path of a flavored app bundle.
+- **iOS builds from CI report to Sentry.** `build_ipa.yml` never passed the DSN,
+  so an app built there sent nothing. Add a `SENTRY_DSN` secret. The workflow
+  warns when it is missing.
+- **Obfuscated traces are readable in Sentry.** With `SENTRY_AUTH_TOKEN`,
+  `SENTRY_ORG` and `SENTRY_PROJECT`, the iOS build uploads its symbols. So
+  does the Android build. The security checklist has the commands for
+  Crashlytics.
+- **The secret scan can fail.** A scanner that crashed counted as "no secrets".
+  It is now gitleaks, which reads the whole git history, so the first run may
+  find an old secret: replace that secret, then list the finding in
+  `.gitleaksignore`.
+- **The CVE check works in private repositories and on every push.** OSV-Scanner
+  reads `pubspec.lock`. The dependency review it replaces needs a GitHub
+  Advanced Security licence in a private repository.
+- **CI runs every test outside `test/integration/`**, not only `test/unit/`.
+- **The supply-chain report runs on Node 24**, which its SBOM tool now requires.
+- The security checklist no longer ticks a weekly run and a scan that did not
+  exist.
+
+### Existing projects
+
+- With flavors, run `moarch create flavors` again: it adds the debug tasks, the
+  `.env.<flavor>` files and the icon sets, and keeps what you have.
+- `moarch doctor --fix` offers the Android workflow, `AppInfo`, the analytics
+  consent and the new guide, and says what to run next.
+- Run `moarch update workflows` and `moarch update docs`. Files you edited are left
+  alone.
+- Some files only compile together. Update them in one go:
+  `moarch update analytics-service di-core main` for analytics (then
+  `moarch doctor --fix`, for its platform entries), and
+  `moarch update review-service di-core` for the review prompt.
+
 ## 12.2.0
 
 From April 2027 Google Play requires an app with sign-in to open signed in after

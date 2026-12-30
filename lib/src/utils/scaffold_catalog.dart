@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../templates/config/config_templates.dart';
+import '../templates/config/flavor_templates.dart';
 import '../templates/core/api_client_templates.dart';
 import '../templates/core/analytics_templates.dart';
+import '../templates/core/app_info_templates.dart';
 import '../templates/core/cache_templates.dart';
 import '../templates/core/core_templates.dart';
 import '../templates/core/error_templates.dart';
@@ -23,10 +25,13 @@ import '../templates/misc/offline_docs_templates.dart';
 import '../templates/misc/project_docs_templates.dart';
 import '../templates/misc/ios_templates.dart';
 import '../templates/misc/readme_templates.dart';
+import '../templates/misc/screenshot_templates.dart';
+import '../templates/misc/site_templates.dart';
 import '../templates/misc/skills_templates.dart';
 import '../templates/misc/workflow_templates.dart';
 import '../templates/core/product_templates.dart';
 import '../templates/stack_templates.dart';
+import 'flavorizr_config.dart';
 import 'service_options.dart';
 import 'project_file.dart';
 import 'state_management.dart';
@@ -142,6 +147,21 @@ class ScaffoldContext {
   /// `AnalyticsService` was generated (with Firebase Analytics).
   bool get hasAnalytics => hasFile('lib/core/services/analytics_service.dart');
 
+  /// Analytics also go to Mixpanel.
+  bool get hasMixpanel => hasAnalytics && hasPackage('mixpanel_flutter');
+
+  /// Analytics wait for the user's consent. A project from before it existed
+  /// keeps collecting as it did.
+  bool get hasAnalyticsConsent =>
+      hasFile('lib/core/services/analytics_consent.dart');
+
+  /// The consent question was generated; `main.dart` mounts it.
+  bool get hasAnalyticsConsentGate =>
+      hasFile('lib/shared/widgets/analytics_consent_gate.dart');
+
+  /// `AppInfo` was generated.
+  bool get hasAppInfo => hasFile('lib/core/constants/app_info.dart');
+
   /// The GoRouter setup was generated.
   bool get hasRouter => hasFile('lib/config/router/app_router.dart');
 
@@ -190,6 +210,7 @@ class ScaffoldContext {
     withFirestore: hasFirestore,
     withFirebaseAuth: hasFirebaseAuth,
     withBiometric: hasBiometric,
+    withPreferences: hasPreferences,
   );
 
   /// The Dio client pins certificates (`certificate_pins.dart`).
@@ -361,6 +382,12 @@ class ScaffoldContext {
     withAppleSignIn: hasAppleSignIn,
     withZeroTapSignIn: hasZeroTapSignIn,
     withApiClient: hasApiClient,
+    withMixpanel: hasMixpanel,
+    withAppInfo: hasAppInfo,
+    withAndroidWorkflow: hasAndroidWorkflow,
+    withLandingSite: hasLandingSite,
+    withStoreScreenshots: hasStoreScreenshots,
+    withCodePush: hasCodePush,
     services: {for (final option in services) option.name},
   );
 
@@ -486,34 +513,85 @@ class ScaffoldContext {
       ).firstMatch(pubspec)?.group(1) ??
       'app';
 
-  /// The flavors declared in `flavorizr.yaml`, or empty when the project has
-  /// not run `moarch create flavors`.
-  ///
-  /// Scanned rather than parsed as YAML on purpose: `flavorizr.yaml` is a file
-  /// the developer edits, and a malformed one should leave the README without
-  /// a flavor list, not make every template in the catalog throw.
-  List<String> get flavorNames {
-    final file = File(resolve('flavorizr.yaml'));
+  /// The flavors `flavorizr.yaml` declares with their ids, or empty when the
+  /// project has not run `moarch create flavors`.
+  List<FlavorIds> get flavors {
+    final file = File(resolve(FlavorizrConfig.path));
+    return file.existsSync() ? FlavorizrConfig.flavors(_read(file)) : const [];
+  }
+
+  /// The names of [flavors].
+  List<String> get flavorNames => [for (final flavor in flavors) flavor.name];
+
+  /// The flavors `.vscode/tasks.json` has a `moarch env` task for. VS Code
+  /// stops a debug session that names a task it cannot find.
+  List<String> get flavorsWithEnvTask {
+    final file = File(resolve('.vscode/tasks.json'));
     if (!file.existsSync()) return const [];
-    final names = <String>[];
-    var inFlavors = false;
-    for (final line in _read(file).split('\n')) {
-      if (RegExp(r'^flavors:\s*$').hasMatch(line)) {
-        inFlavors = true;
-        continue;
-      }
-      if (!inFlavors) continue;
-      // Any other top-level key ends the block — `instructions:` follows it.
-      if (RegExp(r'^\S').hasMatch(line)) break;
-      final match = RegExp(r'^  ([a-z][a-z0-9]*):\s*$').firstMatch(line);
-      if (match != null) names.add(match.group(1)!);
-    }
-    return names;
+    final tasks = _read(file);
+    return [
+      for (final flavor in flavorNames)
+        if (tasks.contains('"${DevTemplates.envTaskLabel(flavor)}"')) flavor,
+    ];
   }
 
   /// The GitHub Actions workflows were generated — what the README's CI/CD
   /// section describes, and skips when they are absent.
   bool get hasWorkflows => hasFile('.github/workflows/build_ipa.yml');
+
+  /// The Android release workflow was generated.
+  bool get hasAndroidWorkflow => hasFile('.github/workflows/build_aab.yml');
+
+  /// The landing page, privacy policy and terms.
+  bool get hasLandingSite => hasFile('site/index.html');
+
+  /// The Maestro flow and Fastlane lanes for store screenshots.
+  bool get hasStoreScreenshots => hasFile('fastlane/Fastfile');
+
+  /// The Shorebird workflow.
+  bool get hasCodePush => hasFile('.github/workflows/shorebird.yml');
+
+  /// The ids the stores know the app by: production's, with flavors.
+  ({String android, String ios}) get storeIds {
+    final declared = flavors;
+    final production = declared.isEmpty
+        ? null
+        : declared.firstWhere(
+            (flavor) => flavor.name == FlavorTemplates.defaultOf(flavorNames),
+          );
+    final android = production?.androidId ?? androidApplicationId;
+    final ios = production?.iosId ?? iosBundleId;
+    return (
+      android: android ?? 'com.example.app',
+      ios: ios ?? android ?? 'com.example.app',
+    );
+  }
+
+  /// What the site's privacy policy draft mentions.
+  SiteOptions get siteOptions => SiteOptions(
+    projectName: projectName,
+    withAccounts: hasAuthFeature,
+    withAnalytics: hasAnalytics,
+    withMixpanel: hasMixpanel,
+    withCrashlytics: hasCrashlytics,
+    withSentry: hasSentry,
+    withPush: hasFirebaseNotifications,
+    withLocation: services.contains(ServiceOptions.location),
+    withHealth: services.contains(ServiceOptions.health),
+  );
+
+  /// Each flavor's application id, or the app's own under the empty string:
+  /// what Google Play's API is asked for.
+  Map<String, String> get androidPackageNames {
+    final appId = androidApplicationId ?? 'com.example.app';
+    final declared = flavors;
+    return declared.isEmpty
+        ? {'': appId}
+        : {
+            for (final flavor in declared)
+              flavor.name: flavor.androidId ?? appId,
+          };
+  }
 
   /// The `applicationId` in `android/app/build.gradle(.kts)`, or null when
   /// there is no Android project or it declares none.
@@ -637,6 +715,7 @@ abstract final class ScaffoldCatalog {
     'Docs',
     'AI agents',
     'Workflows',
+    'Store',
     'Project',
     'iOS',
     'Android',
@@ -656,6 +735,7 @@ abstract final class ScaffoldCatalog {
     'docs': 'Docs',
     'ai': 'AI agents',
     'workflows': 'Workflows',
+    'store': 'Store',
     'project': 'Project',
     'ios': 'iOS',
     'android': 'Android',
@@ -830,6 +910,18 @@ abstract final class ScaffoldCatalog {
       description: 'The paths of the files bundled from `assets/`.',
     ),
     ScaffoldSpec(
+      name: 'app-info',
+      title: 'AppInfo',
+      path: 'lib/core/constants/app_info.dart',
+      category: 'Core',
+      template: (c) => AppInfoTemplates.appInfo(
+        androidApplicationId: c.androidApplicationId,
+      ),
+      description:
+          'The support email, the legal page addresses and the store ids, in '
+          'one place.',
+    ),
+    ScaffoldSpec(
       name: 'api-constants',
       title: 'ApiConstants',
       path: 'lib/core/constants/api_constants.dart',
@@ -868,6 +960,7 @@ abstract final class ScaffoldCatalog {
         withMaintenanceGate: c.hasMaintenanceGate,
         withUpdateGate: c.hasUpdateGate,
         withOnboarding: c.hasOnboarding,
+        withAnalyticsConsent: c.hasAnalyticsConsentGate,
         withMoAdapt: c.hasMoAdapt,
         withDarkTheme: c.hasDarkTheme,
         withThemeMode: c.hasThemeMode,
@@ -1121,10 +1214,33 @@ abstract final class ScaffoldCatalog {
       title: 'AnalyticsService',
       path: 'lib/core/services/analytics_service.dart',
       category: 'Services',
-      template: (_) => AnalyticsTemplates.analyticsService(),
+      template: (c) => AnalyticsTemplates.analyticsService(
+        withMixpanel: c.hasMixpanel,
+        withConsent: c.hasAnalyticsConsent,
+      ),
       description:
           'Events, the signed-in user and screen views through one '
-          'interface, on Firebase Analytics.',
+          'interface, on Firebase Analytics (and Mixpanel).',
+    ),
+    ScaffoldSpec(
+      name: 'analytics-consent',
+      title: 'AnalyticsConsent',
+      path: 'lib/core/services/analytics_consent.dart',
+      category: 'Services',
+      template: (_) => AnalyticsTemplates.consent(),
+      description:
+          "The user's yes or no to analytics, saved; nothing is collected "
+          'until a yes.',
+    ),
+    ScaffoldSpec(
+      name: 'analytics-consent-gate',
+      title: 'AnalyticsConsentGate / AnalyticsConsentSwitch',
+      path: 'lib/shared/widgets/analytics_consent_gate.dart',
+      category: 'Services',
+      template: (_) => AnalyticsTemplates.consentGate(),
+      description:
+          'Asks for the consent once, over the app, and the switch that '
+          'changes it from the settings screen.',
     ),
     ScaffoldSpec(
       name: 'feature-flags',
@@ -1193,6 +1309,18 @@ abstract final class ScaffoldCatalog {
       description: 'The envied-backed view of .env (needs build_runner).',
     ),
     ScaffoldSpec(
+      name: 'app-flavor',
+      title: 'AppFlavor',
+      path: 'lib/config/env/app_flavor.dart',
+      category: 'Config',
+      // Without flavorizr.yaml there is nothing to list, and an empty enum
+      // does not compile.
+      template: (c) => FlavorTemplates.appFlavor(
+        c.flavorNames.isEmpty ? FlavorTemplates.defaultFlavors : c.flavorNames,
+      ),
+      description: 'The flavor the running build is, as an enum.',
+    ),
+    ScaffoldSpec(
       name: 'theme',
       title: 'AppTheme',
       path: 'lib/config/theme/app_theme.dart',
@@ -1232,6 +1360,7 @@ abstract final class ScaffoldCatalog {
         withAuth: c.hasAuthFeature,
         withAccountScreens: c.hasAuthAccountScreens,
         withAnalytics: c.hasAnalytics,
+        withSentry: c.hasSentry,
       ),
       description:
           'GoRouter with the auth-aware redirect and rootNavigatorKey.',
@@ -1311,6 +1440,9 @@ abstract final class ScaffoldCatalog {
         services: c.services,
         serviceVariant: c.serviceVariant,
         withAnalytics: c.hasAnalytics,
+        withMixpanel: c.hasMixpanel,
+        withAnalyticsConsent: c.hasAnalyticsConsent,
+        withAppInfo: c.hasAppInfo,
         withFeatureFlags: c.hasFeatureFlags,
         flagsFromFirestore: c.hasFirestore,
       ),
@@ -1609,6 +1741,7 @@ abstract final class ScaffoldCatalog {
         withFeatureFlags: c.hasFeatureFlags,
         withApiClient: c.hasApiClient,
         withZeroTapSignIn: c.hasZeroTapSignIn,
+        withAppInfo: c.hasAppInfo,
       ),
       description:
           'The rules coding agents (Codex, Cursor, Copilot, Claude) '
@@ -1718,7 +1851,10 @@ abstract final class ScaffoldCatalog {
       title: 'Workflow setup guide',
       path: 'docs/STEPS_FOR_WORKFLOW.md',
       category: 'Docs',
-      template: (_) => DocsTemplates.stepsForWorkflow(),
+      template: (c) => DocsTemplates.stepsForWorkflow(
+        withSentry: c.hasSentry,
+        withMixpanel: c.hasMixpanel,
+      ),
       description: 'The secrets and steps the GitHub Actions workflows expect.',
     ),
 
@@ -1786,15 +1922,16 @@ abstract final class ScaffoldCatalog {
         stateManagement: c.stateManagement,
         withApiClient: c.hasApiClient,
       ),
-      description: 'Analyze, test and build on every push.',
+      description:
+          'Analyze, test, and scan for secrets and known CVEs on every push.',
     ),
     ScaffoldSpec(
       name: 'workflow-scan',
-      title: 'Code scanning workflow',
+      title: 'Supply-chain report workflow',
       path: '.github/workflows/csa.yml',
       category: 'Workflows',
       template: (_) => WorkflowTemplates.csaWorkflow(),
-      description: 'Static/code-scanning analysis.',
+      description: 'SBOM and licence report, on release tags and by hand.',
     ),
     ScaffoldSpec(
       name: 'workflow-ios',
@@ -1806,10 +1943,112 @@ abstract final class ScaffoldCatalog {
         // Signs with Runner.entitlements whenever it declares anything.
         withPushEntitlements:
             c.hasPushEntitlement || c.hasAppleSignInEntitlement,
+        withSentry: c.hasSentry,
+        withMixpanel: c.hasMixpanel,
+        flavors: c.flavorNames,
       ),
       description:
           'Signs and builds the IPA (development, ad hoc or App Store), and '
           'uploads to TestFlight with an App Store Connect key.',
+    ),
+    ScaffoldSpec(
+      name: 'workflow-android',
+      title: 'Android build workflow',
+      path: '.github/workflows/build_aab.yml',
+      category: 'Workflows',
+      template: (c) => WorkflowTemplates.buildAndroid(
+        packageNames: c.androidPackageNames,
+        withSentry: c.hasSentry,
+        withMixpanel: c.hasMixpanel,
+        flavors: c.flavorNames,
+      ),
+      description:
+          'Signs and builds the app bundle, and uploads it to Google '
+          "Play's internal track with a service account.",
+    ),
+    ScaffoldSpec(
+      name: 'workflow-shorebird',
+      title: 'Shorebird workflow',
+      path: '.github/workflows/shorebird.yml',
+      category: 'Workflows',
+      template: (c) => WorkflowTemplates.shorebird(
+        withSentry: c.hasSentry,
+        withMixpanel: c.hasMixpanel,
+        flavors: c.flavorNames,
+      ),
+      description:
+          'Builds an Android release Shorebird can patch, or sends a patch '
+          'to one.',
+    ),
+    ScaffoldSpec(
+      name: 'workflow-site',
+      title: 'Site workflow',
+      path: '.github/workflows/site.yml',
+      category: 'Workflows',
+      template: (_) => SiteTemplates.workflow(),
+      description: 'Publishes site/ on GitHub Pages.',
+    ),
+
+    // ── Store ───────────────────────────────────────────────────────────────
+    ScaffoldSpec(
+      name: 'site-landing',
+      title: 'Landing page',
+      path: 'site/index.html',
+      category: 'Store',
+      template: (c) => SiteTemplates.landing(c.siteOptions),
+      description: 'The landing page draft.',
+    ),
+    ScaffoldSpec(
+      name: 'site-privacy',
+      title: 'Privacy policy',
+      path: 'site/privacy.html',
+      category: 'Store',
+      template: (c) => SiteTemplates.privacy(c.siteOptions),
+      description: 'The privacy policy draft, with what the project collects.',
+    ),
+    ScaffoldSpec(
+      name: 'site-terms',
+      title: 'Terms of service',
+      path: 'site/terms.html',
+      category: 'Store',
+      template: (c) => SiteTemplates.terms(c.siteOptions),
+      description: 'The terms of service draft.',
+    ),
+    ScaffoldSpec(
+      name: 'site-style',
+      title: 'Site stylesheet',
+      path: 'site/style.css',
+      category: 'Store',
+      template: (_) => SiteTemplates.css(),
+      description: 'The style of the three pages, light and dark.',
+    ),
+    ScaffoldSpec(
+      name: 'screenshots-flow',
+      title: 'Screenshots flow',
+      path: '.maestro/screenshots.yaml',
+      category: 'Store',
+      template: (c) =>
+          ScreenshotTemplates.maestroFlow(withAuth: c.hasAuthFeature),
+      description: 'The Maestro flow that takes the store screenshots.',
+    ),
+    ScaffoldSpec(
+      name: 'fastfile',
+      title: 'Fastfile',
+      path: 'fastlane/Fastfile',
+      category: 'Store',
+      template: (c) => ScreenshotTemplates.fastfile(
+        androidApplicationId: c.storeIds.android,
+        iosBundleId: c.storeIds.ios,
+      ),
+      description: 'The lanes that take and upload the store screenshots.',
+    ),
+    ScaffoldSpec(
+      name: 'gemfile',
+      title: 'Gemfile',
+      path: 'Gemfile',
+      category: 'Store',
+      template: (_) => ScreenshotTemplates.gemfile(),
+      description: 'Pins the Fastlane version.',
     ),
 
     // ── Project ─────────────────────────────────────────────────────────────
@@ -1884,13 +2123,24 @@ abstract final class ScaffoldCatalog {
           'Points the Dart/Flutter extension at the fvm SDK the .fvmrc pins.',
     ),
     ScaffoldSpec(
+      name: 'vscode-tasks',
+      title: '.vscode/tasks.json',
+      path: '.vscode/tasks.json',
+      category: 'Project',
+      template: (c) => DevTemplates.vscodeTasks(c.flavorNames),
+      description: 'A `moarch env` task per flavor, which launch.json runs.',
+    ),
+    ScaffoldSpec(
       name: 'vscode-launch',
       title: '.vscode/launch.json',
       path: '.vscode/launch.json',
       category: 'Project',
-      template: (_) => DevTemplates.vscodeLaunch(),
+      template: (c) => DevTemplates.vscodeLaunch(
+        flavors: c.flavorNames,
+        flavorsWithEnvTask: c.flavorsWithEnvTask,
+      ),
       description:
-          'Run & Debug configurations: debug/profile/release, flavored and not.',
+          'Run & Debug configurations: one per build mode, or per flavor.',
     ),
 
     // ── iOS ─────────────────────────────────────────────────────────────────

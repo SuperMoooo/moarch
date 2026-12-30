@@ -80,7 +80,7 @@ void main() {
     final source = bloc.UpdateGateTemplates.updateGate(withDio: true);
     expect(
       source,
-      contains('class UpdateGateCubit extends Cubit<UpdatePolicy?>'),
+      contains('class UpdateGateCubit extends Cubit<UpdateDecision>'),
     );
     expect(source, contains('// ignore: prefer_file_naming_conventions'));
     expect(source, contains('create: (_) => _createUpdateGateCubit()'));

@@ -1,3 +1,4 @@
+import '../templates/core/app_info_templates.dart';
 import '../templates/core/product_templates.dart';
 import 'platform_requirements.dart';
 
@@ -10,6 +11,7 @@ class ServiceVariant {
     this.withFirestore = false,
     this.withFirebaseAuth = false,
     this.withBiometric = false,
+    this.withPreferences = false,
   });
 
   /// The project has the Dio client.
@@ -23,6 +25,9 @@ class ServiceVariant {
 
   /// The project has `BiometricService`.
   final bool withBiometric;
+
+  /// The project has `PreferencesService`.
+  final bool withPreferences;
 
   /// Moderation goes to Firestore when it can name the signed-in user there,
   /// and to the REST API otherwise.
@@ -62,6 +67,7 @@ class ServiceOption {
     this.requirement,
     this.endpoints = _noEndpoints,
     this.disposes = false,
+    this.isEager = false,
   });
 
   static List<String> _none(ServiceVariant _) => const [];
@@ -88,6 +94,10 @@ class ServiceOption {
   /// The get_it factory, as source: what goes inside
   /// `registerLazySingleton<Title>(…)`.
   final String Function(ServiceVariant variant)? registration;
+
+  /// Whether the service is built when the locator is set up instead of on
+  /// first use. [registration] is then the instance itself.
+  final bool isEager;
 
   /// Whether the registration disposes the service (`dispose()`).
   final bool disposes;
@@ -116,6 +126,7 @@ class ServiceOption {
   /// The core module's registration entry.
   String entry(ServiceVariant variant) {
     final factory = registration?.call(variant) ?? '$title.new';
+    if (isEager) return '    ..registerSingleton<$title>($factory)';
     return disposes
         ? '    ..registerLazySingleton<$title>(\n'
               '        $factory,\n'
@@ -229,15 +240,41 @@ abstract final class ServiceOptions {
     title: 'ReviewService',
     label: 'In-app review prompt',
     description:
-        'The store\'s rating prompt, inside the app, after a moment that '
-        'went well.',
+        'The store\'s rating prompt, inside the app, once the user has had a '
+        'few successes over a week, and rarely after that.',
     path: 'lib/core/services/review_service.dart',
     template: _review,
+    registration: _reviewFactory,
     packages: ['in_app_review'],
     list: ServiceList.features,
     docs:
-        '`requestReview()` after a success (never on launch); '
-        '`openStoreListing(appStoreId:)` for a "Rate us" button.',
+        '`recordSuccess()` each time something goes well: it asks after '
+        '`successesBeforeAsking` of them, a week in, at most every '
+        '`cooldown`. `openStoreListing(appStoreId:)` for a "Rate us" button.',
+  );
+
+  /// `AppInfo` overridden by the backend.
+  static const appInfo = ServiceOption(
+    name: 'app-info-service',
+    title: 'AppInfoService',
+    label: 'App info from the backend',
+    description:
+        'The support email and the legal page addresses read from the '
+        'backend, over the ones built into AppInfo, so they change without a '
+        'release (Firestore or Dio).',
+    path: 'lib/core/services/app_info_service.dart',
+    template: _appInfo,
+    registration: _appInfoInstance,
+    packageImports: _appInfoImports,
+    endpoints: _appInfoEndpoints,
+    isEager: true,
+    list: ServiceList.features,
+    docs:
+        'Nothing to call: `getIt<AppInfo>()` returns the backend\'s values '
+        'once they are read (at launch), and the built-in ones until then or '
+        'offline. The backend sends any of `company_name`, `support_email`, '
+        '`website_url`, `privacy_url`, `terms_url`, `play_store_id`, '
+        '`app_store_id`.',
   );
 
   /// Location.
@@ -386,6 +423,7 @@ abstract final class ServiceOptions {
     moderation,
     share,
     review,
+    appInfo,
     location,
     scanner,
     health,
@@ -416,7 +454,15 @@ abstract final class ServiceOptions {
         withFirestore: v.moderationOverFirestore,
       );
   static String _share(ServiceVariant _) => ProductTemplates.shareService();
-  static String _review(ServiceVariant _) => ProductTemplates.reviewService();
+  static String _review(ServiceVariant v) =>
+      ProductTemplates.reviewService(withPreferences: v.withPreferences);
+  static String _reviewFactory(ServiceVariant v) => v.withPreferences
+      ? '() => ReviewService(getIt<PreferencesService>())'
+      : 'ReviewService.new';
+  static String _appInfo(ServiceVariant v) =>
+      AppInfoTemplates.service(withFirestore: v.withFirestore);
+  static String _appInfoInstance(ServiceVariant v) =>
+      'AppInfoService(getIt<${v.withFirestore ? 'FirebaseFirestore' : 'Dio'}>())..start()';
   static String _location(ServiceVariant _) =>
       ProductTemplates.locationService();
   static String _scanner(ServiceVariant _) => ProductTemplates.scannerService();
@@ -451,6 +497,9 @@ abstract final class ServiceOptions {
   ];
   static List<String> _dioImportWhenDio(ServiceVariant v) =>
       v.withDio ? const ["import 'package:dio/dio.dart';"] : const [];
+  static List<String> _appInfoImports(ServiceVariant v) => v.withFirestore
+      ? const ["import 'package:cloud_firestore/cloud_firestore.dart';"]
+      : const ["import 'package:dio/dio.dart';"];
   static List<String> _moderationImports(ServiceVariant v) =>
       v.moderationOverFirestore
       ? const [
@@ -460,6 +509,9 @@ abstract final class ServiceOptions {
       : const ["import 'package:dio/dio.dart';"];
 
   // ── Endpoints ─────────────────────────────────────────────────────────────
+
+  static Map<String, String> _appInfoEndpoints(ServiceVariant v) =>
+      v.withFirestore ? const {} : {'configAppInfo': AppInfoTemplates.endpoint};
 
   static Map<String, String> _integrityEndpoints(ServiceVariant _) => const {
     'integrityChallenge': '/integrity/challenge',

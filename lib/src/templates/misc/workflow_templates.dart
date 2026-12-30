@@ -1,4 +1,5 @@
 import '../../utils/state_management.dart';
+import '../config/flavor_templates.dart';
 
 /// Generates CI and security workflow templates.
 class WorkflowTemplates {
@@ -61,6 +62,9 @@ on:
         branches: [main]
     workflow_dispatch: {}
 
+permissions:
+    contents: read
+
 concurrency:
     group: ci-${{ github.ref }}
     cancel-in-progress: true
@@ -94,12 +98,14 @@ jobs:
             - name: Analyze
               run: flutter analyze
 {{bloc_lint}}
-            - name: Unit tests
+            # Everything but test/integration, which the next job runs against the API.
+            - name: Unit and widget tests
               run: |
-                  if [ -d test/unit ] && [ -n "$(find test/unit -name '*_test.dart')" ]; then
-                    flutter test test/unit/
+                  TESTS=$(find test -name '*_test.dart' -not -path 'test/integration/*' 2>/dev/null || true)
+                  if [ -n "$TESTS" ]; then
+                    echo "$TESTS" | xargs flutter test
                   else
-                    echo "No tests found in test/unit/ — skipping."
+                    echo "No unit or widget tests found — skipping."
                   fi
 
     integration:
@@ -137,63 +143,38 @@ jobs:
     secrets:
         runs-on: ubuntu-latest
         timeout-minutes: 10
-        needs: unit
 
         steps:
             - uses: actions/checkout@v7
               with:
                   fetch-depth: 0
 
-            - uses: dart-lang/setup-dart@v1
-              with:
-                  sdk: stable
-
-            - name: Install dart_secrets_scanner
-              run: dart pub global activate dart_secrets_scanner
-
-            - name: Run secrets scanner
+            # Reads the whole history. A finding that is not a secret goes in .gitleaksignore.
+            - name: Secret scan (gitleaks)
+              env:
+                  # Firebase's client config identifies the app and is committed on purpose.
+                  GITLEAKS_CONFIG_TOML: |
+                      [extend]
+                      useDefault = true
+                      [[allowlists]]
+                      description = "Firebase client config"
+                      paths = ['google-services\.json$', 'GoogleService-Info\.plist$', 'firebase_options\w*\.dart$']
               run: |
-                  export PATH="$PATH":"$HOME/.pub-cache/bin"
-                  dart_secrets_scanner scan \
-                    --path . \
-                    --output json > secrets-report.json || true
+                  docker run --rm -e GITLEAKS_CONFIG_TOML -v "$PWD:/repo" \
+                    ghcr.io/gitleaks/gitleaks:v8.30.1 git --no-banner --redact --verbose /repo
 
-            - name: Parse and report secrets
-              run: |
-                  echo "=== Secret Scan Results ==="
-                  cat secrets-report.json | jq .findings 2>/dev/null || echo "No findings"
-
-                  FOUND=$(cat secrets-report.json | jq '.findings | length' 2>/dev/null || echo 0)
-                  if [ "$FOUND" -gt 0 ]; then
-                    echo "❌ Found $FOUND potential secrets"
-                    exit 1
-                  else
-                    echo "✅ No secrets detected"
-                  fi
-
-            - name: Upload secrets report
-              if: always()
-              uses: actions/upload-artifact@v7
-              with:
-                  name: secrets-report
-                  path: secrets-report.json
-                  retention-days: 30
-
-    dependency-review:
+    dependencies:
         runs-on: ubuntu-latest
         timeout-minutes: 10
-        needs: unit
-        if: github.event_name == 'pull_request'
 
         steps:
             - uses: actions/checkout@v7
 
-            - name: Dependency review
-              uses: actions/dependency-review-action@v5
-              with:
-                  fail-on-severity: high
-                  # Uncomment to block specific licenses:
-                  # deny-licenses: GPL-2.0, GPL-3.0
+            # Ignore a CVE that has no fix yet in osv-scanner.toml, with a reason and an ignoreUntil date.
+            - name: Known vulnerabilities (OSV-Scanner)
+              run: |
+                  docker run --rm -v "$PWD:/src" \
+                    ghcr.io/google/osv-scanner:v2.8.1 scan source --lockfile=/src/pubspec.lock
 
 ''';
 
@@ -204,6 +185,12 @@ jobs:
   /// [withPushEntitlements] signs the archive with Runner.entitlements so
   /// the APNs (push) capability is embedded in the IPA.
   ///
+  /// [withSentry] passes the DSN to the build and uploads its symbols: the
+  /// app reads the DSN at build time, so a build without it reports nothing.
+  /// [withMixpanel] passes the Mixpanel token the same way.
+  /// [flavors] adds the choice of flavor and builds that flavor's scheme,
+  /// with that flavor's secrets.
+  ///
   /// The app is compiled once: `flutter build ios --config-only` writes the
   /// Xcode configuration (build number, obfuscation) and installs the pods,
   /// and `xcodebuild archive` does the only build. A macOS runner costs ten
@@ -211,9 +198,27 @@ jobs:
   static String buildIOS({
     bool withFirebase = false,
     bool withPushEntitlements = false,
+    bool withSentry = false,
+    bool withMixpanel = false,
+    List<String> flavors = const [],
   }) {
+    final hasFlavors = flavors.isNotEmpty;
+    final sentryCheck = withSentry ? _sentryCheck : '';
+    final buildEnv = [
+      if (withSentry) r'SENTRY_DSN: ${{ secrets.SENTRY_DSN }}',
+      if (withMixpanel) r'MIXPANEL_TOKEN: ${{ secrets.MIXPANEL_TOKEN }}',
+      if (hasFlavors) _flavorEnv,
+    ];
+    final buildEnvBlock = buildEnv.isEmpty
+        ? ''
+        : '              env:\n${buildEnv.map((line) => '                  $line\n').join()}';
+    final buildFlags = [
+      if (hasFlavors) r'--flavor "$FLAVOR"',
+      if (withSentry) r'--dart-define=SENTRY_DSN="$SENTRY_DSN"',
+      if (withMixpanel) r'--dart-define=MIXPANEL_TOKEN="$MIXPANEL_TOKEN"',
+    ].map((flag) => '                    $flag \\\n').join();
     final firebaseStep = withFirebase
-        ? '''            - name: Install xcodeproj gem
+        ? '''${hasFlavors ? _flavorFirebaseStep : ''}            - name: Install xcodeproj gem
               run: gem install xcodeproj
 
             - name: Register files in Xcode
@@ -239,6 +244,9 @@ on:
                 type: choice
                 options: [development, ad-hoc, app-store]
                 default: development
+{{flavor_input}}
+permissions:
+    contents: read
 
 concurrency:
     group: build-ipa-${{ github.ref }}
@@ -250,7 +258,7 @@ jobs:
         outputs:
             has_secrets: ${{ steps.check.outputs.has_secrets }}
             has_app_store_key: ${{ steps.check.outputs.has_app_store_key }}
-        steps:
+{{sentry_output}}        steps:
             - name: Check required secrets
               id: check
               run: |
@@ -270,7 +278,7 @@ jobs:
                   else
                     echo "has_app_store_key=false" >> "$GITHUB_OUTPUT"
                   fi
-
+{{sentry_check}}
     build-ios:
         runs-on: macos-latest
         timeout-minutes: 45
@@ -292,7 +300,7 @@ jobs:
             - name: Create .env & generate env code
               run: |
                   cat <<EOF > .env
-                  BASE_URL=${{ secrets.BASE_URL }}
+                  BASE_URL={{base_url}}
                   EOF
                   dart run build_runner build --delete-conflicting-outputs
 
@@ -313,7 +321,7 @@ jobs:
 
             - name: Install provisioning profile
               env:
-                  PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+                  PROFILE_BASE64: {{profile}}
               run: |
                   mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
                   echo "$PROFILE_BASE64" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/profile.mobileprovision
@@ -332,9 +340,9 @@ jobs:
 ''';
 
     const mid = r'''            - name: Configure the Xcode project
-              run: |
+{{build_env}}              run: |
                   flutter build ios --config-only --release \
-                    --obfuscate --split-debug-info=${{ github.workspace }}/build/debug-info/ios
+{{build_flags}}                    --obfuscate --split-debug-info=${{ github.workspace }}/build/debug-info/ios
 
             - name: Archive and export IPA
               env:
@@ -342,7 +350,7 @@ jobs:
                   PROFILE_NAME: ${{ steps.profile_info.outputs.profile_name }}
                   BUNDLE_ID: ${{ steps.profile_info.outputs.bundle_id }}
                   METHOD: ${{ inputs.export_method }}
-              run: |
+{{flavor_env}}              run: |
                   case "$METHOD" in
                     development) IDENTITY="Apple Development";  EXPORT_METHOD=debugging ;;
                     ad-hoc)      IDENTITY="Apple Distribution"; EXPORT_METHOD=release-testing ;;
@@ -351,9 +359,9 @@ jobs:
 
                   cd ios
                   xcodebuild -workspace Runner.xcworkspace \
-                    -scheme Runner \
+                    -scheme {{scheme}} \
                     -sdk iphoneos \
-                    -configuration Release \
+                    -configuration {{configuration}} \
                     -archivePath build/Runner.xcarchive \
                     archive \
                     CODE_SIGN_STYLE=Manual \
@@ -390,7 +398,7 @@ jobs:
             - name: Upload IPA artifact
               uses: actions/upload-artifact@v7
               with:
-                  name: release-ipa-${{ inputs.export_method }}-${{ github.run_number }}
+                  name: release-ipa-{{artifact_flavor}}${{ inputs.export_method }}-${{ github.run_number }}
                   path: ios/build/ipa/*.ipa
                   retention-days: 30
 
@@ -417,7 +425,7 @@ jobs:
                   VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}')
                   echo "Uploaded $VERSION — it shows in TestFlight once Apple has processed it." >> $GITHUB_STEP_SUMMARY
 
-            - name: Cleanup keychain
+{{sentry_upload}}            - name: Cleanup keychain
               if: always()
               run: |
                   rm -f certificate.p12
@@ -427,8 +435,433 @@ jobs:
 
     // Dart eats the newline right after an opening ''', so tail supplies its
     // own indentation and the \n before it lives here instead.
-    return '$head$firebaseStep$mid$entitlementsArg\n$tail';
+    return '$head$firebaseStep$mid$entitlementsArg\n$tail'
+        .replaceFirst('{{flavor_input}}', _flavorInput(flavors))
+        .replaceFirst('{{sentry_output}}', withSentry ? _sentryOutput : '')
+        .replaceFirst('{{sentry_check}}', sentryCheck)
+        .replaceFirst('{{base_url}}', _secret('BASE_URL', hasFlavors))
+        .replaceFirst(
+          '{{profile}}',
+          _secret('IOS_PROVISIONING_PROFILE_BASE64', hasFlavors),
+        )
+        .replaceFirst('{{build_env}}', buildEnvBlock)
+        .replaceFirst('{{build_flags}}', buildFlags)
+        .replaceFirst(
+          '{{flavor_env}}',
+          hasFlavors ? '                  $_flavorEnv\n' : '',
+        )
+        .replaceFirst('{{scheme}}', hasFlavors ? r'"$FLAVOR"' : 'Runner')
+        .replaceFirst(
+          '{{configuration}}',
+          hasFlavors ? r'"Release-$FLAVOR"' : 'Release',
+        )
+        .replaceFirst(
+          '{{artifact_flavor}}',
+          hasFlavors ? r'${{ inputs.flavor }}-' : '',
+        )
+        .replaceFirst('{{sentry_upload}}', withSentry ? _sentryUpload : '');
   }
+
+  /// BUILD ANDROID WORKFLOW
+  ///
+  /// Builds the signed app bundle and uploads it to Google Play's internal
+  /// track. [packageNames] maps each flavor to its application id, under the
+  /// empty string when there are no [flavors]: Play's API asks for the id.
+  static String buildAndroid({
+    Map<String, String> packageNames = const {'': 'com.example.app'},
+    bool withSentry = false,
+    bool withMixpanel = false,
+    List<String> flavors = const [],
+  }) {
+    final hasFlavors = flavors.isNotEmpty;
+    final buildEnv = [
+      if (withSentry) r'SENTRY_DSN: ${{ secrets.SENTRY_DSN }}',
+      if (withMixpanel) r'MIXPANEL_TOKEN: ${{ secrets.MIXPANEL_TOKEN }}',
+      if (hasFlavors) _flavorEnv,
+    ].map((line) => '                  $line\n').join();
+    final buildFlags = [
+      if (hasFlavors) r'--flavor "$FLAVOR"',
+      if (withSentry) r'--dart-define=SENTRY_DSN="$SENTRY_DSN"',
+      if (withMixpanel) r'--dart-define=MIXPANEL_TOKEN="$MIXPANEL_TOKEN"',
+    ].map((flag) => '                    $flag \\\n').join();
+    final packageStep = hasFlavors
+        ? '''
+            - name: Application id of the flavor
+              id: app
+              env:
+                  $_flavorEnv
+              run: |
+                  case "\$FLAVOR" in
+${[for (final flavor in flavors) '                    $flavor) echo "package=${packageNames[flavor]}" >> "\$GITHUB_OUTPUT" ;;'].join('\n')}
+                  esac
+
+'''
+        : '';
+
+    return _buildAndroid
+        .replaceFirst('{{prepare}}', _androidPrepare)
+        .replaceFirst('{{flavor_input}}', _flavorInput(flavors))
+        .replaceFirst('{{sentry_output}}', withSentry ? _sentryOutput : '')
+        .replaceFirst('{{sentry_check}}', withSentry ? _sentryCheck : '')
+        .replaceFirst('{{base_url}}', _secret('BASE_URL', hasFlavors))
+        .replaceFirst(
+          '{{build_env}}',
+          buildEnv.isEmpty ? '' : '              env:\n$buildEnv',
+        )
+        .replaceFirst('{{build_flags}}', buildFlags)
+        .replaceAll(
+          '{{artifact_flavor}}',
+          hasFlavors ? r'${{ inputs.flavor }}-' : '',
+        )
+        .replaceFirst('{{package_step}}', packageStep)
+        .replaceFirst(
+          '{{package}}',
+          hasFlavors
+              ? r'${{ steps.app.outputs.package }}'
+              : packageNames[''] ?? 'com.example.app',
+        )
+        .replaceFirst(
+          '{{sentry_upload}}',
+          withSentry ? _sentryUploadAndroid : '',
+        );
+  }
+
+  static const String _buildAndroid = r'''
+# Builds a signed app bundle on demand and sends it to Google Play's internal track; docs/STEPS_FOR_WORKFLOW.md lists its secrets.
+
+name: Build Android App Bundle
+
+on:
+    workflow_dispatch:
+        inputs:
+            release_status:
+                description: completed (testers get it now) or draft (publish it by hand; the only one Play takes before the app's first release)
+                type: choice
+                options: [completed, draft]
+                default: completed
+{{flavor_input}}
+permissions:
+    contents: read
+
+concurrency:
+    group: build-aab-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    check-android-secrets:
+        runs-on: ubuntu-latest
+        outputs:
+            has_secrets: ${{ steps.check.outputs.has_secrets }}
+            has_play_account: ${{ steps.check.outputs.has_play_account }}
+{{sentry_output}}        steps:
+            - name: Check required secrets
+              id: check
+              run: |
+                  if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ] && \
+                     [ -n "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" ] && \
+                     [ -n "${{ secrets.ANDROID_KEY_PASSWORD }}" ] && \
+                     [ -n "${{ secrets.ANDROID_KEY_ALIAS }}" ]; then
+                    echo "has_secrets=true" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "has_secrets=false" >> "$GITHUB_OUTPUT"
+                    echo "::warning::Android signing secrets not fully configured — the build is skipped."
+                  fi
+                  if [ "${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}" = "true" ]; then
+                    echo "has_play_account=true" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "has_play_account=false" >> "$GITHUB_OUTPUT"
+                    echo "::warning::PLAY_SERVICE_ACCOUNT_JSON is not set — the bundle is kept as an artifact, not uploaded to Google Play."
+                  fi
+{{sentry_check}}
+    build-android:
+        runs-on: ubuntu-latest
+        timeout-minutes: 45
+        needs: [check-android-secrets]
+        if: needs.check-android-secrets.outputs.has_secrets == 'true'
+        steps:
+{{prepare}}            - name: Build the app bundle
+{{build_env}}              run: |
+                  flutter build appbundle --release \
+{{build_flags}}                    --obfuscate --split-debug-info=build/debug-info/android
+
+            - name: Upload the app bundle artifact
+              uses: actions/upload-artifact@v7
+              with:
+                  name: release-aab-{{artifact_flavor}}${{ github.run_number }}
+                  path: build/app/outputs/bundle/**/*.aab
+                  if-no-files-found: error
+                  retention-days: 30
+
+            # Without this build's symbols its crash traces stay unreadable, and they cannot be made later.
+            - name: Upload debug symbols
+              uses: actions/upload-artifact@v7
+              with:
+                  name: debug-info-android-{{artifact_flavor}}${{ github.run_number }}
+                  path: build/debug-info/android/
+                  retention-days: 90
+{{package_step}}
+            - name: Upload to Google Play (internal track)
+              if: needs.check-android-secrets.outputs.has_play_account == 'true'
+              uses: r0adkll/upload-google-play@v1
+              with:
+                  serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+                  packageName: {{package}}
+                  releaseFiles: build/app/outputs/bundle/**/*.aab
+                  track: internal
+                  status: ${{ inputs.release_status }}
+
+{{sentry_upload}}            - name: Remove the signing files
+              if: always()
+              run: rm -f android/app/upload-keystore.jks android/key.properties
+''';
+
+  /// From the checkout to the signing files: what every Android build needs.
+  static const String _androidPrepare = r'''
+            - uses: actions/checkout@v7
+
+            - uses: actions/setup-java@v6
+              with:
+                  distribution: temurin
+                  java-version: '17'
+                  cache: gradle
+
+            - uses: subosito/flutter-action@v2
+              with:
+                  flutter-version-file: .fvmrc
+                  cache: true
+
+            - name: Install dependencies
+              run: flutter pub get
+
+            - name: Create .env & generate env code
+              run: |
+                  cat <<EOF > .env
+                  BASE_URL={{base_url}}
+                  EOF
+                  dart run build_runner build --delete-conflicting-outputs
+
+            # Without the signing config Gradle signs with the debug key, which Play refuses only after the upload.
+            - name: Check Gradle reads key.properties
+              run: |
+                  if ! grep -q "key.properties" android/app/build.gradle*; then
+                    echo "::error::android/app/build.gradle.kts has no release signing config — see docs/GENERATE_JKS_FILE.md."
+                    exit 1
+                  fi
+
+            - name: Write the signing files
+              env:
+                  KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+                  KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+                  KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+                  KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+              run: |
+                  echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+                  {
+                    echo "storePassword=$KEYSTORE_PASSWORD"
+                    echo "keyPassword=$KEY_PASSWORD"
+                    echo "keyAlias=$KEY_ALIAS"
+                    echo "storeFile=upload-keystore.jks"
+                  } > android/key.properties
+
+''';
+
+  /// SHOREBIRD WORKFLOW
+  ///
+  /// Releases an Android build Shorebird can patch, or patches one. It is not
+  /// obfuscated, and it signs with the secrets [buildAndroid] uses.
+  static String shorebird({
+    bool withSentry = false,
+    bool withMixpanel = false,
+    List<String> flavors = const [],
+  }) {
+    final hasFlavors = flavors.isNotEmpty;
+    final arguments = [
+      if (hasFlavors) r'--flavor=${{ inputs.flavor }}',
+      if (withSentry) r'--dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }}',
+      if (withMixpanel)
+        r'--dart-define=MIXPANEL_TOKEN=${{ secrets.MIXPANEL_TOKEN }}',
+    ].join(' ');
+    return _shorebird
+        .replaceFirst('{{prepare}}', _androidPrepare)
+        .replaceFirst('{{flavor_input}}', _flavorInput(flavors))
+        .replaceFirst('{{base_url}}', _secret('BASE_URL', hasFlavors))
+        .replaceAll(
+          '{{args}}',
+          arguments.isEmpty ? '' : '                  args: $arguments\n',
+        )
+        .replaceAll(
+          '{{artifact_flavor}}',
+          hasFlavors ? r'${{ inputs.flavor }}-' : '',
+        );
+  }
+
+  static const String _shorebird = r'''
+# Releases an Android build that can be patched, or patches one already out; see docs/CODE_PUSH.md.
+
+name: Shorebird (Android)
+
+on:
+    workflow_dispatch:
+        inputs:
+            action:
+                description: release (a new build for Google Play) or patch (Dart changes for a build already out)
+                type: choice
+                options: [release, patch]
+                default: release
+            release_version:
+                description: The release to patch, such as 1.4.2+37, or latest
+                default: latest
+            track:
+                description: Who gets the patch
+                type: choice
+                options: [staging, stable]
+                default: staging
+{{flavor_input}}
+permissions:
+    contents: read
+
+concurrency:
+    group: shorebird
+    cancel-in-progress: false
+
+jobs:
+    shorebird-android:
+        runs-on: ubuntu-latest
+        timeout-minutes: 45
+        env:
+            SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+
+        steps:
+            - name: Check the secrets
+              env:
+                  KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+              run: |
+                  if [ -z "$SHOREBIRD_TOKEN" ] || [ -z "$KEYSTORE_BASE64" ]; then
+                    echo "::error::Set SHOREBIRD_TOKEN and the ANDROID_* signing secrets first — see docs/CODE_PUSH.md."
+                    exit 1
+                  fi
+
+{{prepare}}            - name: Check shorebird.yaml
+              run: |
+                  if [ ! -f shorebird.yaml ]; then
+                    echo "::error::No shorebird.yaml — run 'shorebird init' and commit it."
+                    exit 1
+                  fi
+
+            - uses: shorebirdtech/setup-shorebird@v1
+              with:
+                  cache: true
+
+            - name: Read the Flutter version
+              id: flutter
+              run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+
+            - name: Release
+              if: inputs.action == 'release'
+              uses: shorebirdtech/shorebird-release@v1
+              with:
+                  platform: android
+                  flutter-version: ${{ steps.flutter.outputs.version }}
+{{args}}
+            - name: Upload the app bundle artifact
+              if: inputs.action == 'release'
+              uses: actions/upload-artifact@v7
+              with:
+                  name: shorebird-aab-{{artifact_flavor}}${{ github.run_number }}
+                  path: build/app/outputs/bundle/**/*.aab
+                  if-no-files-found: error
+                  retention-days: 30
+
+            - name: Patch
+              if: inputs.action == 'patch'
+              uses: shorebirdtech/shorebird-patch@v1
+              with:
+                  platform: android
+                  release-version: ${{ inputs.release_version }}
+                  track: ${{ inputs.track }}
+{{args}}
+            - name: Remove the signing files
+              if: always()
+              run: rm -f android/app/upload-keystore.jks android/key.properties
+''';
+
+  static String _flavorInput(List<String> flavors) => flavors.isEmpty
+      ? ''
+      : '''            flavor:
+                description: The flavor to build
+                type: choice
+                options: [${flavors.join(', ')}]
+                default: ${FlavorTemplates.defaultOf(flavors)}
+''';
+
+  /// The secret [name], or `<name>_<FLAVOR>` when that one is set.
+  static String _secret(String name, bool hasFlavors) => hasFlavors
+      ? "\${{ secrets[format('${name}_{0}', inputs.flavor)] || secrets.$name }}"
+      : '\${{ secrets.$name }}';
+
+  static const String _flavorEnv = r'FLAVOR: ${{ inputs.flavor }}';
+
+  /// The build phase flutterfire added to the Xcode project calls
+  /// `flutterfire` to copy the flavor's plist; the copy into `Runner/` is
+  /// what `add_files_to_xcode.rb` links.
+  static const String _flavorFirebaseStep = r'''
+            - name: Use the flavor's Firebase config
+              env:
+                  FLAVOR: ${{ inputs.flavor }}
+              run: |
+                  dart pub global activate flutterfire_cli
+                  echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
+                  if [ -f "ios/config/$FLAVOR/GoogleService-Info.plist" ]; then
+                    cp "ios/config/$FLAVOR/GoogleService-Info.plist" ios/Runner/GoogleService-Info.plist
+                  fi
+
+''';
+
+  /// Makes the obfuscated Dart traces of this build readable.
+  static const String _sentryUploadAndroid = r'''
+            - name: Upload debug symbols to Sentry
+              if: needs.check-android-secrets.outputs.has_sentry_token == 'true'
+              env:
+                  SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+                  SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+                  SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+              run: |
+                  npx --yes @sentry/cli@4 debug-files upload build/debug-info/android
+
+''';
+
+  static const String _sentryOutput =
+      '            has_sentry_token: '
+      r'${{ steps.check.outputs.has_sentry_token }}'
+      '\n';
+
+  static const String _sentryCheck = r'''
+                  if [ -z "${{ secrets.SENTRY_DSN }}" ]; then
+                    echo "::warning::SENTRY_DSN is not set — this build will report no errors to Sentry."
+                  fi
+                  if [ -n "${{ secrets.SENTRY_AUTH_TOKEN }}" ] && \
+                     [ -n "${{ secrets.SENTRY_ORG }}" ] && \
+                     [ -n "${{ secrets.SENTRY_PROJECT }}" ]; then
+                    echo "has_sentry_token=true" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "has_sentry_token=false" >> "$GITHUB_OUTPUT"
+                  fi
+''';
+
+  /// After the TestFlight upload, so a Sentry outage does not hold a build
+  /// back: the symbols are also kept as an artifact.
+  static const String _sentryUpload = r'''
+            - name: Upload debug symbols to Sentry
+              if: needs.check-ios-secrets.outputs.has_sentry_token == 'true'
+              env:
+                  SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+                  SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+                  SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+              run: |
+                  npx --yes @sentry/cli@4 debug-files upload \
+                    ios/build/Runner.xcarchive/dSYMs build/debug-info/ios
+
+''';
 
   /// Returns the supply chain analysis (reporting) workflow.
   static String csaWorkflow() => r'''
@@ -441,6 +874,9 @@ on:
         tags:
             - 'v*'
     workflow_dispatch: {}
+
+permissions:
+    contents: read
 
 jobs:
     sbom:
@@ -460,11 +896,11 @@ jobs:
             - name: Setup Node (for cdxgen)
               uses: actions/setup-node@v7
               with:
-                  node-version: '20'
+                  node-version: '24'
 
             - name: Generate SBOM (CycloneDX JSON via cdxgen)
               run: |
-                  npx --yes @cyclonedx/cdxgen@latest -t dart -o sbom.json .
+                  npx --yes @cyclonedx/cdxgen@13 -t dart -o sbom.json .
 
             - name: Upload SBOM
               uses: actions/upload-artifact@v7
@@ -523,7 +959,7 @@ jobs:
               run: |
                   echo "## Supply Chain Analysis — $(date -u +%Y-%m-%d)" >> $GITHUB_STEP_SUMMARY
                   echo "- SBOM (CycloneDX) and license/health report generated." >> $GITHUB_STEP_SUMMARY
-                  echo "- CVE checks on pull requests run in unified_workflow.yml (dependency-review)." >> $GITHUB_STEP_SUMMARY
+                  echo "- CVE checks run on every push in unified_workflow.yml (OSV-Scanner)." >> $GITHUB_STEP_SUMMARY
                   echo "" >> $GITHUB_STEP_SUMMARY
                   echo "### Artifacts" >> $GITHUB_STEP_SUMMARY
                   find reports -type f >> $GITHUB_STEP_SUMMARY

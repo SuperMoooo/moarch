@@ -387,7 +387,7 @@ void main() {
       output,
       contains("import 'package:firebase_core/firebase_core.dart';"),
     );
-    expect(output, contains('_CrashlyticsOutput(),'));
+    expect(output, contains(', _CrashlyticsOutput()]'));
     expect(output, contains('FirebaseCrashlytics.instance.log('));
     // Services log during start-up, before main() initializes Firebase.
     expect(output, contains('if (Firebase.apps.isEmpty) return;'));

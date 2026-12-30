@@ -40,6 +40,7 @@ class AgentsTemplates {
     bool withFeatureFlags = false,
     bool withApiClient = false,
     bool withZeroTapSignIn = false,
+    bool withAppInfo = false,
   }) {
     final bloc = stateManagement.isBloc;
     return <String>[
@@ -53,6 +54,7 @@ class AgentsTemplates {
         withFirebase: withFirebase,
         withFeatureModule: withFeatureModule,
         withZeroTapSignIn: withZeroTapSignIn,
+        withAppInfo: withAppInfo,
       ),
       if (withApiClient) _apiClient(),
       bloc ? _blocRules() : _riverpodRules(),
@@ -217,6 +219,7 @@ test/
     required bool withFirebase,
     required bool withFeatureModule,
     required bool withZeroTapSignIn,
+    required bool withAppInfo,
   }) {
     final boundary = [
       if (withDio) '`safeApiCall` (`core/network/safe_api_call.dart`)',
@@ -252,7 +255,8 @@ test/
   hand-written `MethodChannel`, and never named `*.g.dart`.${withZeroTapSignIn ? '\n- **Anything that starts or ends a session goes through `SessionRestorer`**:\n  `createKey()` after a sign-in, `clearKey()` when it ends. Without it the\n  user is signed out, or stays signed in, on their next Android phone\n  (`docs/AUTH.md`).' : ''}
 - Configuration comes from `AppEnv` (`lib/config/env/app_env.dart`). Add a key
   to `.env`, `.env.example` and an `@EnviedField` together; never read `.env`
-  any other way, and never commit `.env`.
+  any other way, and never commit `.env`. With flavors, every
+  `.env.<flavor>` gets the key too, and `moarch env <flavor>` picks one.${withAppInfo ? '\n- The support email, the privacy and terms addresses and the store ids are in\n  `AppInfo` (`lib/core/constants/app_info.dart`), read with\n  `getIt<AppInfo>()`; never write one in a screen.' : ''}
 ''';
   }
 
@@ -509,7 +513,9 @@ ${withAuthFeature ? '''- The auth repository empties the cache whenever a sessio
       '${['## Analytics and feature flags\n', if (withAnalytics) '- Log through `AnalyticsService` (`getIt<AnalyticsService>()`), never '
             'the\n  Firebase SDK: `logEvent` with a snake_case name, `setUser` '
             'with an opaque\n  id (never an email). Screen views are logged by '
-            '`AnalyticsRouteObserver`;\n  do not log them by hand.', if (withFeatureFlags) '- A remote switch is a getter on `FeatureFlags`\n'
+            '`AnalyticsRouteObserver`;\n  do not log them by hand. Nothing is sent until '
+            'the user agrees\n  (`AnalyticsConsent`): never turn '
+            'collection on anywhere else.', if (withFeatureFlags) '- A remote switch is a getter on `FeatureFlags`\n'
             '  (`lib/core/services/feature_flags.dart`) with the value it has '
             'while the\n  backend has not answered — never a raw map lookup in '
             'a screen. Read them\n  through '

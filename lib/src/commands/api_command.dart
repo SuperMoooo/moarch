@@ -17,6 +17,7 @@ import '../utils/project_file.dart';
 import '../utils/project_manifest.dart';
 import '../utils/pubspec_utils.dart';
 import '../utils/scaffold_catalog.dart';
+import '../utils/scaffold_refresh.dart';
 
 /// `moarch api` — the API client generated from the backend's API spec.
 class ApiCommand extends Command<int> {
@@ -498,7 +499,13 @@ class ApiGenerateCommand extends Command<int> {
     final context = ScaffoldContext.detect(root);
     for (final slug in describingSpecs) {
       final spec = ScaffoldCatalog.byName(slug);
-      if (spec != null) _refresh(root, context, manifest, spec, todo);
+      if (spec == null) continue;
+      if (refreshUntouched(context, manifest, spec) == RefreshOutcome.edited) {
+        todo.add(
+          '${spec.pathIn(context)} was edited: `moarch update ${spec.name} '
+          '--diff` shows what the API client adds to it.',
+        );
+      }
     }
     if (context.hasAgentSkills) {
       _writeApiSkill(root, context, manifest);
@@ -506,34 +513,6 @@ class ApiGenerateCommand extends Command<int> {
     if (!await manifest.save(root)) {
       _logger.warn(ProjectManifest.unrecordedWarning(root));
     }
-  }
-
-  /// Rewrites [spec]'s file with what the template gives now, if nobody has
-  /// edited it since moarch wrote it; otherwise adds the `update` command
-  /// that shows the change to [todo]. A file the project does not have is
-  /// left out, as `update` would.
-  void _refresh(
-    String root,
-    ScaffoldContext context,
-    ProjectManifest manifest,
-    ScaffoldSpec spec,
-    List<String> todo,
-  ) {
-    final file = File(context.resolve(spec.pathIn(context)));
-    if (!file.existsSync()) return;
-    final current = file.readAsStringSync();
-    final next = spec.template(context);
-    if (_normalize(current) == _normalize(next)) return;
-    final recorded = manifest.recordedHash(root, file.path);
-    if (recorded != null && recorded == ProjectManifest.hashContent(current)) {
-      file.writeAsStringSync(next);
-      manifest.record(root, file.path, next);
-      return;
-    }
-    todo.add(
-      '${spec.pathIn(context)} was edited: `moarch update ${spec.name} '
-      '--diff` shows what the API client adds to it.',
-    );
   }
 
   /// Writes the `moarch-api` skill beside the project's other skills.
@@ -619,8 +598,6 @@ class ApiGenerateCommand extends Command<int> {
       _logger.info('  • $step');
     }
   }
-
-  static String _normalize(String source) => source.replaceAll('\r\n', '\n');
 }
 
 /// An address (`https://…`) given to `--from`, which takes only a file.

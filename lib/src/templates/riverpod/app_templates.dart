@@ -24,6 +24,7 @@ class AppTemplates {
     bool withMaintenanceGate = false,
     bool withUpdateGate = false,
     bool withOnboarding = false,
+    bool withAnalyticsConsent = false,
     bool withMoAdapt = false,
     bool withDarkTheme = false,
     bool withThemeMode = false,
@@ -211,6 +212,8 @@ final locale = ref.watch(languageProvider).locale;
         "\nimport 'shared/widgets/maintenance_gate.dart';",
       if (withUpdateGate) "\nimport 'shared/widgets/update_gate.dart';",
       if (withOnboarding) "\nimport 'shared/widgets/onboarding_gate.dart';",
+      if (withAnalyticsConsent)
+        "\nimport 'shared/widgets/analytics_consent_gate.dart';",
       if (withOfflineGate) ...[
         "\nimport 'core/services/connectivity_service.dart';",
         "\nimport 'shared/widgets/offline_gate.dart';",
@@ -249,6 +252,8 @@ final locale = ref.watch(languageProvider).locale;
       // After the two that can block the app outright.
       if (withOnboarding) 'OnboardingGate(child: ',
       if (withOfflineGate) 'OfflineGate(child: ',
+      // Once the app is there to answer about.
+      if (withAnalyticsConsent) 'AnalyticsConsentGate(child: ',
       // Toasts the writes the server refused, wherever the user is.
       if (syncStatus) 'SyncStatusListener(child: ',
     ].join();
@@ -258,6 +263,7 @@ final locale = ref.watch(languageProvider).locale;
             (withUpdateGate ? 1 : 0) +
             (withOnboarding ? 1 : 0) +
             (withOfflineGate ? 1 : 0) +
+            (withAnalyticsConsent ? 1 : 0) +
             (syncStatus ? 1 : 0));
 
     // Offline sync: the queue is sent now, on every reconnect and resume, and
@@ -496,6 +502,7 @@ mixin ActionNotifierMixin<S extends ActionState<S>> on AsyncNotifier<S> {
     bool withAuth = false,
     bool withAccountScreens = false,
     bool withAnalytics = false,
+    bool withSentry = false,
   }) {
     final accountScreens = withAuth && withAccountScreens;
     final relativeImports = withAuth
@@ -513,9 +520,11 @@ mixin ActionNotifierMixin<S extends ActionState<S>> on AsyncNotifier<S> {
     refreshListenable: _AuthRefresh(ref),
     redirect: (context, state) => _redirect(ref, state),'''
         : '    initialLocation: AppRoutes.home,';
-    final observer = withAnalytics
-        ? '\n${AnalyticsTemplates.routerObserver('    ')}'
-        : '';
+    final observers = AnalyticsTemplates.routerObservers(
+      '    ',
+      withAnalytics: withAnalytics,
+      withSentry: withSentry,
+    );
 
     final authRoutes = withAuth
         ? '''
@@ -557,15 +566,16 @@ mixin ActionNotifierMixin<S extends ActionState<S>> on AsyncNotifier<S> {
               .replaceFirst('{{home}}', 'from ?? AppRoutes.home')
               .replaceFirst('{{verify_rules}}', '');
 
+    final source = _appRouter(
+      withAnalytics
+          ? AnalyticsTemplates.withRouterImports(relativeImports)
+          : relativeImports,
+      '$options$observers',
+      authRoutes,
+      authGuard,
+    );
     return DartSource.format(
-      _appRouter(
-        withAnalytics
-            ? AnalyticsTemplates.withRouterImports(relativeImports)
-            : relativeImports,
-        '$options$observer',
-        authRoutes,
-        authGuard,
-      ),
+      withSentry ? AnalyticsTemplates.withSentryImport(source) : source,
     );
   }
 

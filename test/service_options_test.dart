@@ -97,7 +97,14 @@ void main() {
     test('imports and registers each service', () {
       for (final option in ServiceOptions.all) {
         expect(module, contains(option.import));
-        expect(module, contains('registerLazySingleton<${option.title}>'));
+        expect(
+          module,
+          contains(
+            option.isEager
+                ? '${option.title}('
+                : 'registerLazySingleton<${option.title}>',
+          ),
+        );
       }
     });
 

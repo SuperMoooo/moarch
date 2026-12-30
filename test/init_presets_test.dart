@@ -1,4 +1,5 @@
 import 'package:moarch/src/commands/init_command.dart';
+import 'package:moarch/src/utils/service_options.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -25,6 +26,24 @@ void main() {
       });
     });
   }
+
+  test('Mixpanel and the backend app info go without what they need', () {
+    final stack = {
+      'Mixpanel (beside Firebase Analytics)',
+      ServiceOptions.appInfo.label,
+    };
+    expect(InitCommand.reconcileSelection(stack), hasLength(2));
+    expect(stack, isEmpty);
+
+    final complete = {
+      'Mixpanel (beside Firebase Analytics)',
+      'Firebase Analytics',
+      'Dio (REST API)',
+      ServiceOptions.appInfo.label,
+    };
+    expect(InitCommand.reconcileSelection(complete), isEmpty);
+    expect(complete, hasLength(4));
+  });
 
   test('reconcileSelection still drops what an option needs', () {
     final stack = {

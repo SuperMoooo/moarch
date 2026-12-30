@@ -28,6 +28,7 @@ class AppTemplates {
     bool withMaintenanceGate = false,
     bool withUpdateGate = false,
     bool withOnboarding = false,
+    bool withAnalyticsConsent = false,
     bool withMoAdapt = false,
     bool withDarkTheme = false,
     bool withThemeMode = false,
@@ -163,6 +164,8 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
         "\nimport 'shared/widgets/maintenance_gate.dart';",
       if (withUpdateGate) "\nimport 'shared/widgets/update_gate.dart';",
       if (withOnboarding) "\nimport 'shared/widgets/onboarding_gate.dart';",
+      if (withAnalyticsConsent)
+        "\nimport 'shared/widgets/analytics_consent_gate.dart';",
       if (withOfflineGate) ...[
         "\nimport 'core/services/connectivity_service.dart';",
         "\nimport 'shared/widgets/offline_gate.dart';",
@@ -210,6 +213,8 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
       // After the two that can block the app outright.
       if (withOnboarding) 'OnboardingGate(child: ',
       if (withOfflineGate) 'OfflineGate(child: ',
+      // Once the app is there to answer about.
+      if (withAnalyticsConsent) 'AnalyticsConsentGate(child: ',
       // Toasts the writes the server refused, wherever the user is.
       if (syncStatus) 'SyncStatusListener(child: ',
     ].join();
@@ -219,6 +224,7 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
             (withUpdateGate ? 1 : 0) +
             (withOnboarding ? 1 : 0) +
             (withOfflineGate ? 1 : 0) +
+            (withAnalyticsConsent ? 1 : 0) +
             (syncStatus ? 1 : 0));
 
     // Offline sync: the queue is sent now, on every reconnect and resume, and
@@ -496,6 +502,7 @@ $localizationConfig$routerConfig      debugShowCheckedModeBanner: false,
     bool withAuth = false,
     bool withAccountScreens = false,
     bool withAnalytics = false,
+    bool withSentry = false,
   }) {
     final accountScreens = withAuth && withAccountScreens;
     final imports = withAuth
@@ -564,17 +571,20 @@ $localizationConfig$routerConfig      debugShowCheckedModeBanner: false,
               .replaceFirst('{{home}}', 'from ?? AppRoutes.home')
               .replaceFirst('{{verify_rules}}', '');
 
-    final observer = withAnalytics
-        ? '\n${AnalyticsTemplates.routerObserver('  ')}'
-        : '';
+    final observers = AnalyticsTemplates.routerObservers(
+      '  ',
+      withAnalytics: withAnalytics,
+      withSentry: withSentry,
+    );
+    final source = _appRouter(
+      withAnalytics ? AnalyticsTemplates.withRouterImports(imports) : imports,
+      '$options$observers',
+      authRoutes,
+      authGuard,
+      withAuth,
+    );
     return DartSource.format(
-      _appRouter(
-        withAnalytics ? AnalyticsTemplates.withRouterImports(imports) : imports,
-        '$options$observer',
-        authRoutes,
-        authGuard,
-        withAuth,
-      ),
+      withSentry ? AnalyticsTemplates.withSentryImport(source) : source,
     );
   }
 

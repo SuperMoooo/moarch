@@ -161,7 +161,7 @@ void main() {
         output,
         contains("import 'package:sentry_flutter/sentry_flutter.dart';"),
       );
-      expect(output, contains('_SentryOutput(),'));
+      expect(output, contains(', _SentryOutput()]'));
       expect(output, contains('Sentry.addBreadcrumb('));
       expect(output, isNot(contains('FirebaseCrashlytics')));
     });

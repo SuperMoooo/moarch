@@ -15,6 +15,8 @@ import 'package:moarch/src/templates/misc/offline_docs_templates.dart';
 import 'package:moarch/src/templates/misc/project_docs_templates.dart';
 import 'package:moarch/src/templates/misc/ios_templates.dart';
 import 'package:moarch/src/templates/misc/readme_templates.dart';
+import 'package:moarch/src/templates/misc/screenshot_templates.dart';
+import 'package:moarch/src/templates/misc/site_templates.dart';
 import 'package:moarch/src/templates/misc/workflow_templates.dart';
 import 'package:moarch/src/utils/checklist.dart';
 import 'package:path/path.dart' as p;
@@ -23,6 +25,7 @@ import '../templates/misc/assets_templates.dart';
 import '../templates/assets/bundled_fonts.dart';
 import '../templates/config/config_templates.dart';
 import '../templates/core/analytics_templates.dart';
+import '../templates/core/app_info_templates.dart';
 import '../templates/core/cache_templates.dart';
 import '../templates/core/core_templates.dart';
 import '../templates/core/feature_flags_templates.dart';
@@ -32,6 +35,7 @@ import '../templates/core/zero_tap_templates.dart';
 import '../templates/stack_templates.dart';
 import '../utils/app_id_utils.dart';
 import '../utils/file_utils.dart';
+import '../utils/gitignore_utils.dart';
 import '../utils/init_presets.dart';
 import '../utils/gradle_utils.dart';
 import '../utils/kotlin_utils.dart';
@@ -64,6 +68,7 @@ const _kFirestore = 'Firebase Firestore';
 const _kFirebaseAuth = 'Firebase Auth';
 const _kCrashlytics = 'Firebase Crashlytics';
 const _kAnalytics = 'Firebase Analytics';
+const _kMixpanel = 'Mixpanel (beside Firebase Analytics)';
 const _kSentry = 'Error reporting (Sentry)';
 const _kOfflineFirst = 'Offline-first cache (drift)';
 const _kSync = 'Offline sync (outbox + background)';
@@ -79,6 +84,9 @@ const _kGoogleSignIn = 'Sign in with Google (REST auth)';
 const _kZeroTapSignIn = 'Zero-tap sign-in on a new Android phone (REST auth)';
 const _kRouter = 'Router (GoRouter)';
 const _kWorkflows = 'Workflows (security, tests, build)';
+const _kLandingSite = 'Landing page, privacy policy and terms (GitHub Pages)';
+const _kStoreScreenshots = 'Store screenshots (Maestro + Fastlane)';
+const _kCodePush = 'Code push (Shorebird)';
 const _kMediaService = 'Media Service (Image Picker and File Picker)';
 const _kLaunchUrlService = 'Url launcher for links';
 const _kDebouncerService = 'Debouncer for actions';
@@ -111,6 +119,7 @@ final _kSessionLock = ServiceOptions.sessionLock.label;
 final _kModeration = ServiceOptions.moderation.label;
 final _kShare = ServiceOptions.share.label;
 final _kReview = ServiceOptions.review.label;
+final _kAppInfoBackend = ServiceOptions.appInfo.label;
 final _kLocation = ServiceOptions.location.label;
 final _kScanner = ServiceOptions.scanner.label;
 final _kHealth = ServiceOptions.health.label;
@@ -470,6 +479,21 @@ class InitCommand extends Command<int> {
         'feature flags skipped — they are read over Dio or from Firestore.',
       );
     }
+    // The same document or endpoint, for the addresses.
+    if (stack.contains(_kAppInfoBackend) &&
+        !stack.contains(_kDio) &&
+        !stack.contains(_kFirestore)) {
+      stack.remove(_kAppInfoBackend);
+      notes.add(
+        'app info from the backend skipped — it is read over Dio or from '
+        'Firestore. AppInfo keeps the built-in values.',
+      );
+    }
+    // Both providers sit behind the AnalyticsService that Firebase brings.
+    if (stack.contains(_kMixpanel) && !stack.contains(_kAnalytics)) {
+      stack.remove(_kMixpanel);
+      notes.add('Mixpanel skipped — it needs Firebase Analytics.');
+    }
     // An app that works offline has no business covering itself when the
     // connection drops.
     if (stack.contains(_kOfflineFirst) && stack.contains(_kOfflineGate)) {
@@ -678,8 +702,15 @@ class InitCommand extends Command<int> {
               _kAnalytics,
               defaultOn: false,
               description:
-                  'Events and screen views through an AnalyticsService '
-                  '(requires Firebase setup).',
+                  'Events and screen views through an AnalyticsService, '
+                  'collected once the user agrees (requires Firebase setup).',
+            ),
+            const ChecklistItem(
+              _kMixpanel,
+              defaultOn: false,
+              description:
+                  'The same events to Mixpanel as well (needs Firebase '
+                  'Analytics; MIXPANEL_TOKEN at build time).',
             ),
             const ChecklistItem(
               _kOfflineFirst,
@@ -764,7 +795,31 @@ class InitCommand extends Command<int> {
               _kWorkflows,
               defaultOn: true,
               description:
-                  'GitHub Actions: CI, code scanning, Android/iOS build, store deploy.',
+                  'GitHub Actions: CI, a supply-chain report, and signed '
+                  'iOS and Android builds uploaded to TestFlight and Google '
+                  "Play's internal track.",
+            ),
+            const ChecklistItem(
+              _kLandingSite,
+              defaultOn: false,
+              description:
+                  'Drafts of the pages both stores ask for, in site/, and a '
+                  'workflow that publishes them. Leave it off when a web '
+                  'team makes them.',
+            ),
+            const ChecklistItem(
+              _kStoreScreenshots,
+              defaultOn: false,
+              description:
+                  'A flow that takes the store screenshots on your '
+                  'emulator or simulator, and lanes that upload them.',
+            ),
+            const ChecklistItem(
+              _kCodePush,
+              defaultOn: false,
+              description:
+                  'Dart fixes sent without a store review: a workflow for '
+                  'Android and a guide (needs a Shorebird account).',
             ),
             const ChecklistItem(
               _kMediaService,
@@ -975,8 +1030,8 @@ class InitCommand extends Command<int> {
     final unreadable = _unreadableFilesIn(
       p.absolute(targetPath),
       readsGoogleServices: _googleSignIn(stack),
-      readsAndroidId: stack.contains(_kSync) || stack.contains(_kDeepLinks),
-      readsIosId: stack.contains(_kDeepLinks),
+      readsIosId:
+          stack.contains(_kDeepLinks) || stack.contains(_kStoreScreenshots),
     );
     if (unreadable.isNotEmpty) {
       _logger.err('Nothing was written: moarch cannot read these files.');
@@ -1140,6 +1195,7 @@ class InitCommand extends Command<int> {
         PackageVersions.entry('firebase_crashlytics'),
       if (stack.contains(_kAnalytics))
         PackageVersions.entry('firebase_analytics'),
+      if (stack.contains(_kMixpanel)) PackageVersions.entry('mixpanel_flutter'),
       if (stack.contains(_kSentry)) PackageVersions.entry('sentry_flutter'),
       if (stack.contains(_kSentry) && stack.contains(_kDio))
         PackageVersions.entry('sentry_dio'),
@@ -1152,9 +1208,11 @@ class InitCommand extends Command<int> {
       if (stack.contains(_kMediaService)) PackageVersions.entry('file_picker'),
       if (stack.contains(_kMediaService)) PackageVersions.entry('image_picker'),
       PackageVersions.entry('permission_handler'),
-      // The update gate opens the store through url_launcher, so it needs the
-      // package whether or not the links service was picked.
-      if (stack.contains(_kLaunchUrlService) || stack.contains(_kUpdateGate))
+      // The update gate opens the store and the consent question the privacy
+      // policy, whether or not the links service was picked.
+      if (stack.contains(_kLaunchUrlService) ||
+          stack.contains(_kUpdateGate) ||
+          stack.contains(_kAnalytics))
         PackageVersions.entry('url_launcher'),
       if (stack.contains(_kUpdateGate))
         PackageVersions.entry('package_info_plus'),
@@ -1272,6 +1330,7 @@ class InitCommand extends Command<int> {
           withMaintenanceGate: stack.contains(_kMaintenanceGate),
           withUpdateGate: stack.contains(_kUpdateGate),
           withOnboarding: stack.contains(_kOnboarding),
+          withAnalyticsConsent: stack.contains(_kAnalytics),
           withMoAdapt: stack.contains(_kMoAdapt),
           withDarkTheme: stack.contains(_kDarkTheme),
           withThemeMode: stack.contains(_kDarkTheme),
@@ -1384,6 +1443,12 @@ class InitCommand extends Command<int> {
         withPreferences: _wantsPreferences(stack),
         withAppleSignIn: _appleSignIn(stack),
         withZeroTapSignIn: _zeroTapSignIn(stack),
+        withMixpanel: stack.contains(_kMixpanel),
+        withAppInfo: true,
+        withAndroidWorkflow: stack.contains(_kWorkflows),
+        withLandingSite: stack.contains(_kLandingSite),
+        withStoreScreenshots: stack.contains(_kStoreScreenshots),
+        withCodePush: stack.contains(_kCodePush),
         services: {for (final option in _services(stack)) option.name},
       );
       await FileUtils.writeFile(
@@ -1428,6 +1493,7 @@ class InitCommand extends Command<int> {
             withEasyLocalization: stack.contains(_kEasyLocalization),
             withFeatureModule: true,
             withSkills: true,
+            withAppInfo: true,
             withDartMcp: true,
             withEncryptedDatabase: stack.contains(_kEncryptedDb),
             withAnalytics: stack.contains(_kAnalytics),
@@ -1500,7 +1566,10 @@ class InitCommand extends Command<int> {
       );
       await FileUtils.writeFile(
         p.join(p.absolute(targetPath), 'docs', 'STEPS_FOR_WORKFLOW.md'),
-        DocsTemplates.stepsForWorkflow(),
+        DocsTemplates.stepsForWorkflow(
+          withSentry: stack.contains(_kSentry),
+          withMixpanel: stack.contains(_kMixpanel),
+        ),
       );
 
       if (stack.contains(_kOfflineFirst)) {
@@ -1581,9 +1650,27 @@ class InitCommand extends Command<int> {
             withFirebase: _usesFirebase(stack),
             withPushEntitlements:
                 stack.contains(_kFirebaseNotifications) || _appleSignIn(stack),
+            withSentry: stack.contains(_kSentry),
+            withMixpanel: stack.contains(_kMixpanel),
+          ),
+        );
+        await FileUtils.writeFile(
+          p.join(
+            p.absolute(targetPath),
+            '.github',
+            'workflows',
+            'build_aab.yml',
+          ),
+          WorkflowTemplates.buildAndroid(
+            packageNames: ScaffoldContext.detect(
+              p.absolute(targetPath),
+            ).androidPackageNames,
+            withSentry: stack.contains(_kSentry),
+            withMixpanel: stack.contains(_kMixpanel),
           ),
         );
       }
+      await _buildStoreFiles(p.absolute(targetPath), stack);
 
       // Secrets and generated files that must never be committed.
       const ignoreRules = [
@@ -1611,29 +1698,14 @@ class InitCommand extends Command<int> {
 
       // `flutter create` projects already have a .gitignore, and writeFile
       // never overwrites existing files — so append the missing rules instead.
-      final gitignoreFile = File(p.join(p.absolute(targetPath), '.gitignore'));
+      final gitignoreFile = GitignoreUtils.fileIn(p.absolute(targetPath));
       if (!gitignoreFile.existsSync() || dryRun) {
         await FileUtils.writeFile(
           gitignoreFile.path,
-          '# Secrets & generated files (moarch)\n${ignoreRules.join('\n')}\n',
+          GitignoreUtils.render(ignoreRules),
         );
       } else {
-        final gitignore = await gitignoreFile.readAsString();
-        final existingRules = gitignore
-            .split('\n')
-            .map((line) => line.trim())
-            .where((line) => line.isNotEmpty)
-            .toSet();
-        final missingRules = ignoreRules.where(
-          (rule) => !existingRules.contains(rule),
-        );
-        if (missingRules.isNotEmpty) {
-          await gitignoreFile.writeAsString(
-            '${gitignore.trimRight()}\n\n'
-            '# Secrets & generated files (moarch)\n'
-            '${missingRules.join('\n')}\n',
-          );
-        }
+        await GitignoreUtils.ensureRules(p.absolute(targetPath), ignoreRules);
       }
 
       if (dryRun) {
@@ -2183,7 +2255,9 @@ class InitCommand extends Command<int> {
             when requirement.usageDescriptions.isNotEmpty)
           requirement,
     ];
+    final wantsAnalytics = stack.contains(_kAnalytics);
     if (serviceRequirements.isEmpty &&
+        !wantsAnalytics &&
         !wantsLocales &&
         !wantsMedia &&
         !wantsUrlLauncher &&
@@ -2196,6 +2270,7 @@ class InitCommand extends Command<int> {
 
     final additions = [
       if (wantsLocales) 'CFBundleLocalizations (en, pt)',
+      if (wantsAnalytics) 'FIREBASE_ANALYTICS_COLLECTION_ENABLED (off)',
       if (wantsMedia) 'camera/photo library/microphone usage descriptions',
       if (wantsUrlLauncher) 'LSApplicationQueriesSchemes',
       if (wantsFcm)
@@ -2253,6 +2328,9 @@ class InitCommand extends Command<int> {
       // A background app refresh only runs for an identifier listed here.
       content = PlatformRequirement.backgroundSync.patchPlist(content);
     }
+    if (wantsAnalytics) {
+      content = PlatformRequirement.analyticsConsent.patchPlist(content);
+    }
     for (final requirement in serviceRequirements) {
       content = requirement.patchPlist(content);
     }
@@ -2268,7 +2346,6 @@ class InitCommand extends Command<int> {
   static UnreadableFiles _unreadableFilesIn(
     String root, {
     required bool readsGoogleServices,
-    required bool readsAndroidId,
     required bool readsIosId,
   }) {
     final unreadable = UnreadableFiles();
@@ -2298,7 +2375,7 @@ class InitCommand extends Command<int> {
       if (file.existsSync()) unreadable.read(file);
     }
     final context = ScaffoldContext.detect(root, read: unreadable.read);
-    if (readsAndroidId) context.androidApplicationId;
+    context.androidApplicationId;
     if (readsIosId) context.iosBundleId;
     return unreadable;
   }
@@ -2488,6 +2565,7 @@ class InitCommand extends Command<int> {
         PlatformRequirement.localNotifications,
       if (stack.contains(_kFirebaseNotifications))
         PlatformRequirement.pushNotifications,
+      if (stack.contains(_kAnalytics)) PlatformRequirement.analyticsConsent,
       if (stack.contains(_kLaunchUrlService)) PlatformRequirement.urlLauncher,
       if (stack.contains(_kBiometricAuth)) PlatformRequirement.biometric,
       if (stack.contains(_kSync)) PlatformRequirement.backgroundSync,
@@ -2667,11 +2745,71 @@ class InitCommand extends Command<int> {
     withFirestore: stack.contains(_kFirestore),
     withFirebaseAuth: stack.contains(_kFirebaseAuth),
     withBiometric: stack.contains(_kBiometricAuth),
+    withPreferences: _wantsPreferences(stack),
   );
 
-  /// PreferencesService: the theme-mode choice and the onboarding flag.
-  static bool _wantsPreferences(Set<String> stack) =>
-      stack.contains(_kDarkTheme) || stack.contains(_kOnboarding);
+  /// PreferencesService: the theme-mode choice, the onboarding flag, the
+  /// analytics consent, the refused update and the rating's timing.
+  static bool _wantsPreferences(Set<String> stack) => {
+    _kDarkTheme,
+    _kOnboarding,
+    _kAnalytics,
+    _kUpdateGate,
+    _kReview,
+  }.any(stack.contains);
+
+  /// What a release needs outside the app: the public pages, the store
+  /// screenshots and the code push workflow.
+  static Future<void> _buildStoreFiles(String root, Set<String> stack) async {
+    Future<void> write(String path, String source) =>
+        FileUtils.writeFile(p.joinAll([root, ...p.posix.split(path)]), source);
+
+    final context = ScaffoldContext.detect(root);
+    if (stack.contains(_kLandingSite)) {
+      final options = SiteOptions(
+        projectName: context.projectName,
+        withAccounts: stack.contains(_kAuthFeature),
+        withAnalytics: stack.contains(_kAnalytics),
+        withMixpanel: stack.contains(_kMixpanel),
+        withCrashlytics: stack.contains(_kCrashlytics),
+        withSentry: stack.contains(_kSentry),
+        withPush: stack.contains(_kFirebaseNotifications),
+        withLocation: stack.contains(_kLocation),
+        withHealth: stack.contains(_kHealth),
+      );
+      await write('site/index.html', SiteTemplates.landing(options));
+      await write('site/privacy.html', SiteTemplates.privacy(options));
+      await write('site/terms.html', SiteTemplates.terms(options));
+      await write('site/style.css', SiteTemplates.css());
+      await write('.github/workflows/site.yml', SiteTemplates.workflow());
+    }
+    if (stack.contains(_kStoreScreenshots)) {
+      final ids = context.storeIds;
+      await write(
+        '.maestro/screenshots.yaml',
+        ScreenshotTemplates.maestroFlow(
+          withAuth: stack.contains(_kAuthFeature),
+        ),
+      );
+      await write(
+        'fastlane/Fastfile',
+        ScreenshotTemplates.fastfile(
+          androidApplicationId: ids.android,
+          iosBundleId: ids.ios,
+        ),
+      );
+      await write('Gemfile', ScreenshotTemplates.gemfile());
+    }
+    if (stack.contains(_kCodePush)) {
+      await write(
+        '.github/workflows/shorebird.yml',
+        WorkflowTemplates.shorebird(
+          withSentry: stack.contains(_kSentry),
+          withMixpanel: stack.contains(_kMixpanel),
+        ),
+      );
+    }
+  }
 
   Future<void> _buildCore(
     String libPath,
@@ -2746,7 +2884,18 @@ class InitCommand extends Command<int> {
     if (stack.contains(_kAnalytics)) {
       await FileUtils.writeFile(
         p.join(c, 'services', 'analytics_service.dart'),
-        AnalyticsTemplates.analyticsService(),
+        AnalyticsTemplates.analyticsService(
+          withMixpanel: stack.contains(_kMixpanel),
+          withConsent: true,
+        ),
+      );
+      await FileUtils.writeFile(
+        p.join(c, 'services', 'analytics_consent.dart'),
+        AnalyticsTemplates.consent(),
+      );
+      await FileUtils.writeFile(
+        p.join(libPath, 'shared', 'widgets', 'analytics_consent_gate.dart'),
+        AnalyticsTemplates.consentGate(),
       );
     }
     if (stack.contains(_kFeatureFlags)) {
@@ -2792,6 +2941,14 @@ class InitCommand extends Command<int> {
     await FileUtils.writeFile(
       p.join(c, 'constants', 'api_constants.dart'),
       _apiConstants(stack),
+    );
+    await FileUtils.writeFile(
+      p.join(c, 'constants', 'app_info.dart'),
+      AppInfoTemplates.appInfo(
+        androidApplicationId: ScaffoldContext.detect(
+          p.dirname(libPath),
+        ).androidApplicationId,
+      ),
     );
     if (stack.contains(_kDio)) {
       await FileUtils.writeFile(
@@ -3178,6 +3335,7 @@ class InitCommand extends Command<int> {
           withAuth: stack.contains(_kAuthFeature),
           withAccountScreens: stack.contains(_kAuthFeature),
           withAnalytics: stack.contains(_kAnalytics),
+          withSentry: stack.contains(_kSentry),
         ),
       );
       await FileUtils.writeFile(
@@ -3238,6 +3396,9 @@ class InitCommand extends Command<int> {
         withLocalCache: stack.contains(_kOfflineFirst),
         withSync: stack.contains(_kSync),
         withAnalytics: stack.contains(_kAnalytics),
+        withMixpanel: stack.contains(_kMixpanel),
+        withAnalyticsConsent: stack.contains(_kAnalytics),
+        withAppInfo: true,
         withFeatureFlags: stack.contains(_kFeatureFlags),
         flagsFromFirestore: stack.contains(_kFirestore),
         services: _services(stack),
@@ -3282,6 +3443,7 @@ class InitCommand extends Command<int> {
       hasFirestore: stack.contains(_kFirestore),
       hasDio: stack.contains(_kDio),
       hasDarkTheme: stack.contains(_kDarkTheme),
+      hasPreferences: _wantsPreferences(stack),
       // Written by _buildConfig, which runs first.
       // AppDesign is written by _buildCore, with the curves.
       // And ApiConstants, with every path this checklist calls.

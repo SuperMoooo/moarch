@@ -21,33 +21,38 @@ have selected say so.
 
 `moarch create flavors` sets `dev` / `staging` / `prod` up for both platforms
 through **flutter_flavorizr**, and keeps one `main.dart` — yours, untouched. It
-runs the native-side processors only, generates `lib/flavors.dart`, and gives
-non-production flavors suffixed ids so the builds install side by side. The
-flavored entries `init` wrote into `.vscode/launch.json` start working as soon
-as it has run.
+gives non-production flavors suffixed ids so the builds install side by side,
+an `.env.<flavor>` each, and `AppFlavor` to read in code. `docs/FLAVORS.md`.
 
 - [ ] Flavors set up, if this project needs them (`moarch create flavors`)
-- [ ] With Firebase: each suffixed application id registered in the console,
-      then `flutterfire configure` re-run
-
-- https://pub.dev/packages/flutter_flavorizr
-
----
-
-## Over-the-Air Updates (Code Push)
-
-**shorebird_code_push** — allows pushing Dart code changes directly to users without going through the stores. Ideal for bug fixes and small updates. Requires a Shorebird account and `shorebird init` in the project.
-
-- https://pub.dev/packages/shorebird_code_push
-- https://shorebird.dev
+- [ ] The release was built with production's values: `moarch env prod` before
+      a local build, `BASE_URL_PROD` or `BASE_URL` in GitHub for CI
+- [ ] With Firebase: one app per flavor, `moarch create firebase-apps
+      <firebase-project-id>`
 
 ---
 
-## Store Version Check
+## The stores
 
-**upgrader** — compares the installed app version against the current version on the App Store / Play Store and prompts the user to update when a new version is available.
+`docs/STORE_RELEASE.md` is the order that works for a first release.
 
-- https://pub.dev/packages/upgrader
+- [ ] `lib/core/constants/app_info.dart` filled in: the support email, the
+      privacy policy and terms addresses, the store ids
+- [ ] The privacy policy is public, and says what the app really collects
+- [ ] App Privacy (Apple) and Data safety (Google) answered, SDKs included
+- [ ] A demo account for the reviewers, if users sign in
+- [ ] A personal Google account from after November 2023: the closed test with
+      12 testers for 14 days is started
+
+---
+
+## Updates
+
+- **Asking users to update**: the update gate option (`moarch create widget
+  update-gate`) reads `min_version`, which blocks, and `latest_version`, which
+  only suggests, from your backend.
+- **Dart fixes without a store review**: [Shorebird](https://docs.shorebird.dev),
+  the code push option in `moarch init`.
 
 ---
 
@@ -74,9 +79,8 @@ as it has run.
 - [ ] Signing config reading `key.properties` — `GENERATE_JKS_FILE.md`
 - [ ] `android:debuggable` not set in the manifest
 - [ ] Built as an **app bundle** for Play (`fvm flutter build appbundle
-      --release`), on your machine — an APK is for testing and direct
-      distribution, not for the store. There is no Android CI build:
-      `docs/BUILD_AND_RELEASE.md` has the commands
+      --release`), or by `build_aab.yml` — an APK is for testing and direct
+      distribution, not for the store
 - [ ] Tested on a physical device
 
 ## iOS
@@ -162,7 +166,7 @@ Secrets and credentials must never be hardcoded or bundled in the binary.
 - [x] The environment is injected at CI time — every generated workflow writes
       `.env` from `secrets.BASE_URL` and runs `build_runner` before it builds
 - [x] Leaked secrets are scanned for on every push — the `secrets` job in
-      `unified_workflow.yml`
+      `unified_workflow.yml`, which reads the whole git history
 - [ ] `.env.example` committed with dummy values, so a fresh clone can see
       which keys it needs. `init` writes `.env`, not the example — copy it and
       blank the values
@@ -210,10 +214,10 @@ fvm dart run build_runner build --delete-conflicting-outputs
 
 Third-party packages can introduce vulnerabilities into your app.
 
-- [x] CVEs gate the build — `osv-scan` runs on every push and
-      `dependency-review` on every PR (`unified_workflow.yml`)
+- [x] Known CVEs fail the build — OSV-Scanner checks `pubspec.lock` on every
+      push and pull request (`unified_workflow.yml`)
 - [x] An SBOM (CycloneDX) and a `pana` license/health report are produced
-      weekly and on every `v*` tag (`csa.yml`)
+      on every `v*` tag and by hand (`csa.yml`)
 - [ ] `pubspec.lock` committed, so every machine and every CI run resolves the
       same versions
 - [ ] New dependencies reviewed before adding — pub.dev score, publisher, last
@@ -417,9 +421,9 @@ The compiled binary should be hardened against reverse engineering.
 - [x] The iOS CI build obfuscates the Dart code — `build_ipa.yml` configures
       the project with `flutter build ios --config-only --obfuscate`, which the
       archive's build phase reads, and uploads the symbols as an artifact
-- [ ] Symbols kept for every release — the CI artifact expires after 90 days,
-      and an Android build's `build/debug-info/` lives only on the machine
-      that built it — see below
+- [ ] Symbols kept for every release — the CI artifacts expire after 90 days,
+      and a local build's `build/debug-info/` lives only on the machine that
+      built it — see below
 - [ ] App integrity / tamper detection, for high-risk apps
 
 ### Obfuscation
@@ -442,13 +446,26 @@ flutter build ipa --release \
 > Crashlytics and in both store consoles — and you cannot regenerate them
 > afterwards.
 
-**Keeping the symbols.** `build_ipa.yml` uploads the iOS build's symbols as
-the `debug-info-ios-<run number>` artifact, next to the IPA. For Android, keep
-the `build/debug-info/android` folder of each build you upload to Play.
+**Keeping the symbols.** `build_ipa.yml` and `build_aab.yml` upload the symbols
+as the `debug-info-ios-<run number>` and `debug-info-android-<run number>`
+artifacts. For a build made on your machine, keep its `build/debug-info/`.
 
 > 90 days is an artifact retention limit, not a crash-report lifetime. For
-> anything you actually shipped, move the folder somewhere permanent, or upload
-> it to Crashlytics.
+> anything you actually shipped, move the folder somewhere permanent, and
+> upload it to the crash reporter you use.
+
+**Uploading an Android build's symbols**, right after building it:
+
+```bash
+# Crashlytics: the Android app id from the Firebase console, not the package name
+firebase crashlytics:symbols:upload --app=<firebase-android-app-id> build/debug-info/android
+
+# Sentry: reads SENTRY_AUTH_TOKEN, SENTRY_ORG and SENTRY_PROJECT
+npx @sentry/cli@4 debug-files upload build/debug-info/android
+```
+
+Both build workflows upload them to Sentry when its secrets are set. For
+Crashlytics, `flutterfire configure` adds an Xcode build phase that does it.
 
 **How the iOS CI build obfuscates.** `xcodebuild archive` runs the Flutter
 tool again through the Xcode build phase, so flags given to a separate
@@ -863,6 +880,21 @@ keytool -keystore my-release-key.jks -list -v
         'plugins Android needs.',
       )
       ..writeln()
+      ..writeln(
+        '**With flavors**, run this instead: one Firebase project, one app '
+        'per flavor in it.',
+      )
+      ..writeln()
+      ..writeln('```bash')
+      ..writeln('moarch create firebase-apps <firebase-project-id>')
+      ..writeln('```')
+      ..writeln()
+      ..writeln(
+        'Each flavor then reads its own config file, so leave '
+        '`Firebase.initializeApp()` as',
+      )
+      ..writeln('it is and skip the rest of this section.')
+      ..writeln()
       ..writeln('Then pass the generated options in `lib/main.dart`:')
       ..writeln()
       ..writeln('```dart')
@@ -1123,7 +1155,53 @@ that step asks the user to confirm with Apple once more.
 ''';
 
   /// Returns the CI/CD secrets setup guide for the build workflows.
-  static String stepsForWorkflow() => r'''
+  ///
+  /// [withSentry] adds the secrets that turn error reports on in the builds
+  /// and upload their symbols, and [withMixpanel] the token events go to.
+  static String stepsForWorkflow({
+    bool withSentry = false,
+    bool withMixpanel = false,
+  }) => _stepsForWorkflow
+      .replaceFirst(
+        '{{sentry_secrets}}',
+        '${withSentry ? _sentrySecrets : ''}'
+            '${withMixpanel ? _mixpanelSecret : ''}',
+      )
+      .replaceFirst('{{sentry_steps}}', withSentry ? _sentrySteps : '');
+
+  static const String _mixpanelSecret =
+      '| `MIXPANEL_TOKEN` | build_ipa, build_aab | Mixpanel → Settings → '
+      'Project Settings → Project Token; without it events only reach '
+      'Firebase |\n';
+
+  static const String _sentrySecrets = '''
+| `SENTRY_DSN` | build_ipa, build_aab | where the app reports errors; without it the build reports nothing |
+| `SENTRY_AUTH_TOKEN` | build_ipa, build_aab (symbols) | an organization token |
+| `SENTRY_ORG` | build_ipa, build_aab (symbols) | the organization's slug |
+| `SENTRY_PROJECT` | build_ipa, build_aab (symbols) | the project's slug |
+''';
+
+  static const String _sentrySteps = r'''
+
+## Sentry
+
+1. Sentry → **Settings → Projects → your project → Client Keys (DSN)**: copy
+   the DSN into `SENTRY_DSN`. The app reads it at build time, so a build made
+   without it sends nothing. The workflow warns when it is missing.
+2. **Settings → Auth Tokens → Create New Token** (an organization token):
+   `SENTRY_AUTH_TOKEN`. The slugs in the project's URL are `SENTRY_ORG` and
+   `SENTRY_PROJECT`. With the three set, the workflow uploads the build's
+   symbols, which is what makes an obfuscated stack trace readable.
+
+A build made on your own machine needs the DSN too:
+
+```bash
+fvm flutter build appbundle --release --dart-define=SENTRY_DSN=<dsn> \
+  --obfuscate --split-debug-info=build/debug-info/android
+```
+''';
+
+  static const String _stepsForWorkflow = r'''
 # CI/CD Workflow Setup
 
 Steps to produce every GitHub secret the generated workflows need
@@ -1141,9 +1219,54 @@ Steps to produce every GitHub secret the generated workflows need
 | `APP_STORE_CONNECT_KEY_ID` | build_ipa (TestFlight) | the App Store Connect API key's id |
 | `APP_STORE_CONNECT_ISSUER_ID` | build_ipa (TestFlight) | the API key's issuer id |
 | `APP_STORE_CONNECT_KEY_BASE64` | build_ipa (TestFlight) | base64 of the key's `AuthKey_<id>.p8` |
+| `ANDROID_KEYSTORE_BASE64` | build_aab | base64 of your `.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | build_aab | `storePassword` in `android/key.properties` |
+| `ANDROID_KEY_PASSWORD` | build_aab | `keyPassword` |
+| `ANDROID_KEY_ALIAS` | build_aab | `keyAlias` |
+| `PLAY_SERVICE_ACCOUNT_JSON` | build_aab (Google Play) | the service account's JSON key, as it is |
+{{sentry_secrets}}
+**With flavors**, `BASE_URL` and `IOS_PROVISIONING_PROFILE_BASE64` can also be
+set per flavor by adding its name in capitals: `BASE_URL_DEV`,
+`BASE_URL_STAGING`. A flavor without its own uses the plain one.
 
-Android has no CI build: release builds are signed on your machine with the
-keystore from `GENERATE_JKS_FILE.md`, so it needs no secrets.
+---
+
+## Android — signing
+
+1. Create the keystore and wire it into Gradle: `docs/GENERATE_JKS_FILE.md`.
+   The workflow stops if `android/app/build.gradle.kts` does not read
+   `key.properties`.
+2. Base64 the keystore into `ANDROID_KEYSTORE_BASE64`:
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("android\app\my-release-key.jks")) | Out-File jks-base64.txt -NoNewline
+   ```
+
+   ```bash
+   base64 -i android/app/my-release-key.jks | tr -d '\n' > jks-base64.txt
+   ```
+
+3. Copy the two passwords and the alias from `android/key.properties`.
+4. Delete the text file.
+
+## Android — Google Play upload (optional)
+
+Without `PLAY_SERVICE_ACCOUNT_JSON` the workflow keeps the bundle as an
+artifact, to upload by hand. With it, the bundle goes to the **internal
+testing** track.
+
+1. Upload the first bundle by hand (`docs/STORE_RELEASE.md`): the API answers
+   "Package not found" for an app that has none.
+2. [Google Cloud console](https://console.cloud.google.com) → a project →
+   enable the **Google Play Android Developer API** → **IAM & Admin → Service
+   Accounts → Create**. It needs no Cloud role.
+3. On the account: **Keys → Add key → JSON**. The file's whole content is
+   `PLAY_SERVICE_ACCOUNT_JSON`.
+4. Play Console → **Users and permissions → Invite new user**: the service
+   account's email, with this app and the permission to release to testing
+   tracks. It can take a day to work.
+5. Until the app has been published once, run the workflow with
+   `release_status: draft`: Play refuses a completed release from it.
 
 ---
 
@@ -1248,5 +1371,5 @@ moarch release bump patch    # 1.2.0+14 → 1.2.1+15
 ```
 
 Commit the bump, then run the workflow.
-''';
+{{sentry_steps}}''';
 }

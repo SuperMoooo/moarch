@@ -159,9 +159,13 @@ class PlistUtils {
     return result;
   }
 
-  /// Ensures each of [keys] is set to true in the plist [content]. A key
-  /// already present keeps its value.
-  static String ensureFlags(String content, List<String> keys) {
+  /// Ensures each of [keys] is in the plist [content], adding a missing one
+  /// as [value]. A key already present keeps its own.
+  static String ensureFlags(
+    String content,
+    List<String> keys, {
+    bool value = true,
+  }) {
     var result = content;
     for (final key in keys) {
       if (result.contains('<key>$key</key>')) continue;
@@ -170,7 +174,7 @@ class PlistUtils {
       result = result.replaceRange(
         insertAt,
         insertAt,
-        '\t<key>$key</key>\n\t<true/>\n',
+        '\t<key>$key</key>\n\t<$value/>\n',
       );
     }
     return result;

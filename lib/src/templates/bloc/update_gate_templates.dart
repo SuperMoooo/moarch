@@ -16,9 +16,14 @@ class UpdateGateTemplates {
   /// [withFirestore] watches a document live, [withDio] fetches a config
   /// endpoint at launch and on every return to the foreground. With neither,
   /// it reports no minimum — the gate is identical in all three.
-  static String updateGate({bool withFirestore = false, bool withDio = false}) {
+  /// [withPreferences] remembers a suggestion the user said no to.
+  static String updateGate({
+    bool withFirestore = false,
+    bool withDio = false,
+    bool withPreferences = false,
+  }) {
     final imports = [
-      if (withFirestore || withDio) "import 'dart:async';\n",
+      "import 'dart:async';\n",
       if (withFirestore)
         "import 'package:cloud_firestore/cloud_firestore.dart';",
       if (withDio && !withFirestore) "import 'package:dio/dio.dart';",
@@ -29,10 +34,13 @@ class UpdateGateTemplates {
       "import 'package:package_info_plus/package_info_plus.dart';",
       "import 'package:url_launcher/url_launcher.dart';",
       '',
-      if (withFirestore || withDio) "import '../../config/di/injector.dart';",
+      if (withFirestore || withDio || withPreferences)
+        "import '../../config/di/injector.dart';",
       if (withDio && !withFirestore)
         "import '../../core/constants/api_constants.dart';",
       "import '../../core/constants/app_design.dart';",
+      if (withPreferences)
+        "import '../../core/services/preferences_service.dart';",
     ].join('\n');
 
     final cubit = withFirestore
@@ -43,10 +51,20 @@ class UpdateGateTemplates {
 
     return '$imports\n${UpdatePolicyTemplates.policy}\n'
         '$_installedVersion\n$cubit\n$_gate'
+        '${UpdatePolicyTemplates.suggestion(withPreferences: withPreferences)}'
         '${UpdatePolicyTemplates.view}';
   }
 
   static const _installedVersion = r'''
+/// The backend's policy, and what the installed version has to do about it.
+typedef UpdateDecision = ({UpdateNeed need, UpdatePolicy policy});
+
+/// Lets the app run: what the gate says until it knows better.
+const UpdateDecision _noUpdate = (
+  need: UpdateNeed.none,
+  policy: UpdatePolicy.none(),
+);
+
 Future<String?> _installedVersion() async {
   try {
     final info = await PackageInfo.fromPlatform();
@@ -58,12 +76,11 @@ Future<String?> _installedVersion() async {
 ''';
 
   static const _firestoreCubit = r'''
-/// Watches the one `config/app_version` document, and emits the policy only
-/// while the installed version is below its minimum — null means the app may
-/// run.
+/// Watches the one `config/app_version` document, and emits what the installed
+/// version has to do about it.
 // ignore: prefer_file_naming_conventions
-class UpdateGateCubit extends Cubit<UpdatePolicy?> {
-  UpdateGateCubit(this._firestore) : super(null) {
+class UpdateGateCubit extends Cubit<UpdateDecision> {
+  UpdateGateCubit(this._firestore) : super(_noUpdate) {
     _start();
   }
 
@@ -94,7 +111,7 @@ class UpdateGateCubit extends Cubit<UpdatePolicy?> {
 
   void _apply(String installed, UpdatePolicy policy) {
     if (isClosed) return;
-    emit(policy.requiresUpdate(installed) ? policy : null);
+    emit((need: policy.needOf(installed), policy: policy));
   }
 
   @override
@@ -110,10 +127,10 @@ UpdateGateCubit _createUpdateGateCubit() =>
 
   static const _dioCubit = r'''
 /// Fetches the version policy at launch and on every return to the foreground,
-/// emitting it only while the app is below the minimum.
+/// and emits what the installed version has to do about it.
 // ignore: prefer_file_naming_conventions
-class UpdateGateCubit extends Cubit<UpdatePolicy?> {
-  UpdateGateCubit(this._dio) : super(null) {
+class UpdateGateCubit extends Cubit<UpdateDecision> {
+  UpdateGateCubit(this._dio) : super(_noUpdate) {
     _lifecycle = AppLifecycleListener(onResume: check);
     check();
   }
@@ -140,7 +157,7 @@ class UpdateGateCubit extends Cubit<UpdatePolicy?> {
       policy = const UpdatePolicy.none();
     }
 
-    if (!isClosed) emit(policy.requiresUpdate(installed) ? policy : null);
+    if (!isClosed) emit((need: policy.needOf(installed), policy: policy));
   }
 
   @override
@@ -156,8 +173,8 @@ UpdateGateCubit _createUpdateGateCubit() => UpdateGateCubit(getIt<Dio>());
   static const _stubCubit = r'''
 /// Where the policy comes from.
 // ignore: prefer_file_naming_conventions
-class UpdateGateCubit extends Cubit<UpdatePolicy?> {
-  UpdateGateCubit() : super(null);
+class UpdateGateCubit extends Cubit<UpdateDecision> {
+  UpdateGateCubit() : super(_noUpdate);
 
   /// Re-reads the policy.
   Future<void> check() async {
@@ -171,7 +188,7 @@ UpdateGateCubit _createUpdateGateCubit() => UpdateGateCubit();
 
   static const _gate = r'''
 /// Replaces the whole app while the installed version is below the backend's
-/// minimum.
+/// minimum, and suggests the latest one over it.
 class UpdateGate extends StatelessWidget {
   /// Wraps [child], which is the app.
   const UpdateGate({required this.child, super.key});
@@ -183,9 +200,17 @@ class UpdateGate extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (_) => _createUpdateGateCubit(),
-      child: BlocBuilder<UpdateGateCubit, UpdatePolicy?>(
-        builder: (context, policy) =>
-            policy == null ? child : UpdateRequiredView(policy: policy),
+      child: BlocBuilder<UpdateGateCubit, UpdateDecision>(
+        builder: (context, decision) {
+          final (:need, :policy) = decision;
+          if (need == UpdateNeed.required) {
+            return UpdateRequiredView(policy: policy);
+          }
+          return UpdateSuggestion(
+            policy: need == UpdateNeed.suggested ? policy : null,
+            child: child,
+          );
+        },
       ),
     );
   }

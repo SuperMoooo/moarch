@@ -67,6 +67,8 @@ moarch create model <featureName> <modelName> # generate the model
 moarch create model <featureName> <modelName> --from-json sample.json # infer the fields from a JSON payload
 moarch create model --empty <featureName> <modelName> # Inject a .empty() factory into an existing model.
 moarch create flavors # dev/staging/prod via flutter_flavorizr — one main.dart, untouched
+moarch create firebase-apps <firebase-project-id> # one Firebase app per flavor, in one project
+moarch env [flavor]   # which .env.<flavor> is active, or switch it and regenerate AppEnv
 moarch create empty-factories # generate .empty() in all models
 moarch create bloc <featureName> <blocName> # add a state+event+bloc trio to an existing feature
 moarch create widget <name>        # add a UI-kit widget on demand (e.g. switch, otp, list-tile)
@@ -116,8 +118,10 @@ moarch l10n extract [--dry-run]    # move hard-coded screen strings into the tra
 - a backend: Dio against a REST API, Firebase (Firestore / Auth), or both (see below)
 - `AGENTS.md` + `CLAUDE.md` — the project's rules for coding agents (Codex, Cursor, Copilot, Gemini CLI, Claude Code): the layout, no entity layer, the state stack's patterns, the UI kit and tokens, and the commands that prove a change is done. `CLAUDE.md` is only `@AGENTS.md`, so there is one set of instructions. Both are catalog entries, so `moarch update agents claude-md` keeps them in step with the templates
 - `.agents/skills/` — step-by-step skills for the tasks agents get asked most, written for the project's stack and options: `moarch-add-feature`, `moarch-plan-feature` (an interview that settles a feature's data, screens, actions, route and platform needs before any code, one round of questions at a time, each with a recommended answer), `moarch-add-endpoint`, `moarch-add-action`, `moarch-add-model`, `moarch-build-screen`, `moarch-preview-widget` (`@Preview` functions for Flutter's widget previewer, in the app's theme through a project `AppPreview` annotation), `moarch-add-env-key`, `moarch-native-code` (Pigeon, JNIgen or FFIgen, behind a service), `moarch-write-tests`, `moarch-fix-bug` (reproduce first: a failing test at the layer that owns the symptom, then the fix), `moarch-update-scaffold`, `moarch-review` (a checklist review of a diff against the rules), `moarch-make-readable` (clear names, one job per function and comments that explain why, without changing behaviour) and `moarch-explain` (traces what happens through the project's files and teaches the Flutter and Dart behind each step, with links and something to try). Codex, Cursor, Copilot and Gemini CLI read `.agents/skills/`; Claude Code reads only `.claude/skills/`, so each skill has a pointer there, the same way `CLAUDE.md` imports `AGENTS.md`. Alongside them: `.claude/settings.json` allows the format / analyze / test / build_runner commands without a prompt and denies reading `.env` and editing `*.g.dart`, `*.freezed.dart` and `.moarch.yaml`, and `.gemini/settings.json` points Gemini CLI at `AGENTS.md`. `.mcp.json` (Claude Code) and `.gemini/settings.json` both start the Dart MCP server through FVM (`fvm dart mcp-server`), so an agent can launch the app, hot reload it and read its runtime errors and widget tree; `AGENTS.md` and the build-screen and fix-bug skills tell it to when the server is there. All of it is the `ai` group: `moarch update ai` refreshes it, and `moarch doctor --fix` adds the skills moarch gained since the project was scaffolded. Generic skills can be installed beside these — Flutter ones (like `flutter/skills`' `flutter-fix-layout-issues`) and process ones (like `mattpocock/skills`' `grill-me`); `AGENTS.md` says that where one disagrees with the project's rules, the rules win
-- `.vscode/` — `settings.json` pointing the Dart extension at the fvm SDK `.fvmrc` pins, and `launch.json` with debug/profile/release entries plus a flavored pair for `dev`, `staging` and `prod` (ready for when the native side declares them)
-- `.github/workflows/` (optional) — CI on every push and pull request (format check, analyze, unit tests, then integration tests, a secret scan and a dependency CVE review on PRs, a newer push cancelling the stale run), the supply-chain report on release tags and by hand, and an iOS build on demand: development, ad hoc or App Store, compiled once on the macOS runner, obfuscated, with its debug symbols kept, and uploaded to TestFlight when an App Store Connect key is in the secrets. Nothing runs on a schedule, so an untouched repository never fails on its own. There is no Android workflow: an Android release needs no Mac, so it is cheaper built on your machine (`docs/BUILD_AND_RELEASE.md`)
+- `.vscode/` — `settings.json` pointing the Dart extension at the fvm SDK `.fvmrc` pins, and `launch.json` with an entry each for debug, profile and release. `moarch create flavors` replaces them with one per flavor, and adds a `tasks.json` that switches the values before each run
+- `.github/workflows/` (optional) — CI on every push and pull request (format check, analyze, unit and widget tests, then integration tests, a scan of the git history for secrets and a check of `pubspec.lock` for known CVEs, a newer push cancelling the stale run), the supply-chain report on release tags and by hand, and an iOS build on demand: development, ad hoc or App Store, compiled once on the macOS runner, obfuscated, with its debug symbols kept, and uploaded to TestFlight when an App Store Connect key is in the secrets. An Android build on demand does the same with a signed app bundle and Google Play's internal track. Nothing runs on a schedule, so an untouched repository never fails on its own
+- `core/constants/app_info.dart` — the support email, the privacy and terms addresses and the store ids, in one place; the backend can override them (see below)
+- optional release files: a landing page with privacy policy and terms drafts, store screenshots, code push (see [Releasing](#releasing))
 - `android/app/proguard-rules.pro` — the R8 keep rules for the Flutter engine, Firebase, OkHttp and coroutines. Inert until you enable minification for the release build type, so it costs the debug build nothing; the gradle block that turns it on is in `docs/SECURITY_BEFORE_DEPLOYMENT.md`
 
 ## Start from a kind of app
@@ -161,7 +165,8 @@ Two checklists follow *What to generate*. Each service is one file under
 | Onboarding | `shared/widgets/onboarding_gate.dart` | First-launch pages over the app, seen once (saved in `PreferencesService`). |
 | Report & block | `services/moderation_service.dart` | Required by both stores for user-generated content. Firestore with Firebase Auth, otherwise the REST API. |
 | Share sheet | `services/share_service.dart` | Text, links and files. |
-| Review prompt | `services/review_service.dart` | The store's own rating prompt. |
+| Review prompt | `services/review_service.dart` | The store's own rating prompt. Call `recordSuccess()` when something went well: it asks after 5 of them and 7 days, at most every 120 days. |
+| App info from the backend | `services/app_info_service.dart` | Reads overrides for `AppInfo` at launch; the built-in values stay the fallback. Needs Dio or Firestore. |
 | Location | `services/location_service.dart` | `current()`, `watch()`, permission on demand. |
 | Scanner | `services/scanner_service.dart` | `await scan(context)` returns the first barcode or QR code. |
 | Health data | `services/health_service.dart` | Apple Health and Health Connect, steps to start. Adds the HealthKit entitlement and Health Connect's manifest entries. |
@@ -663,12 +668,15 @@ maintenance gate, so an outage is announced before an update is asked for:
 builder: (context, child) => MaintenanceGate(child: UpdateGate(child: child!)),
 ```
 
-Shared keys apply everywhere and a platform object overrides them, since store
+`min_version` blocks. `latest_version`, optional, only suggests: a card over the
+running app, which the user can dismiss once per version. Shared keys apply
+everywhere and a platform object overrides them, since store
 review can leave one platform a release behind:
 
 ```json
 {
   "min_version": "2.4.0",
+  "latest_version": "2.6.0",
   "android": { "store_url": "https://play.google.com/store/apps/details?id=com.example.app" },
   "ios": { "min_version": "2.3.0", "store_url": "https://apps.apple.com/app/id0000000000" }
 }
@@ -708,9 +716,12 @@ Like the gates, the source is read signed in or not: add the endpoint to
 Tick **Firebase Analytics** (it needs `flutterfire configure`, like
 Crashlytics) and the app logs through `AnalyticsService`
 (`lib/core/services/analytics_service.dart`): `logEvent`, `setUser`,
-`logScreen`. Its one implementation is on Firebase Analytics, so another
+`logScreen`. Its implementation is on Firebase Analytics, so another
 provider is a second class registered in `core_module.dart`, and nothing that
-logs changes. With the router, `AnalyticsRouteObserver` logs a screen view for
+logs changes. **Mixpanel**, a second option, is that class ready made: every
+event goes to both (`--dart-define=MIXPANEL_TOKEN=…`). Nothing is collected until
+the user agrees: `AnalyticsConsentGate` asks once over the app, and
+`AnalyticsConsentSwitch` goes in your settings screen. With the router, `AnalyticsRouteObserver` logs a screen view for
 every page under its route's name or path pattern (`/orders/:id`), so no id
 ends up in a screen name.
 
@@ -1799,30 +1810,49 @@ It writes `flavorizr.yaml` with the app name and the Android/iOS ids read from
 the project (non-production flavors get suffixed ids, so the builds install
 side by side) and adds the dev dependency. The `instructions` list in that
 file is the point: flavorizr runs only the processors that patch the native
-side and generate `lib/flavors.dart` — no `main_<flavor>.dart` entry points,
-no replaced `main.dart`.
+side — no `main_<flavor>.dart` entry points, no replaced `main.dart`. It also
+writes, per flavor, an `.env.<flavor>` (git-ignored) and an icon setup, and
+`lib/config/env/app_flavor.dart`, an `AppFlavor` enum to read in code.
 
 ```bash
 moarch create flavors
 flutter pub get
 dart run flutter_flavorizr    # applies the instructions in flavorizr.yaml
+moarch env dev                # .env.dev becomes .env, AppEnv is regenerated
 flutter run --flavor dev
 ```
 
-That one run is equivalent to applying the processors by hand:
+`--flavor` picks the app and `moarch env` the values: they are compiled in, so
+switch both. In VS Code, **Run & Debug** does it for you: the `dev` entry
+runs `moarch env dev` through `.vscode/tasks.json`, then starts the app with its
+flavor. `moarch env` does nothing when that flavor's values are already compiled
+in. A `tasks.json` of your own is left alone, and then so are the values.
+Run `moarch create flavors` again after editing `flavorizr.yaml`: it reads the
+flavors there and adds what is missing.
+
+With Firebase, use one Firebase project with an app per flavor:
 
 ```bash
-dart run flutter_flavorizr -p android:flavorizrGradle,android:buildGradle,android:androidManifest
-dart run flutter_flavorizr -p ios:xcconfig,ios:plist
-dart run flutter_flavorizr -p flutter:flavors
+moarch create firebase-apps <firebase-project-id>   # flutterfire configure, once per flavor
 ```
 
-The app reads the current flavor off the generated `lib/flavors.dart`, and the
-flavored entries `init` writes into `.vscode/launch.json` (a debug/release
-pair per flavor) work as soon as the native side is patched.
+flutterfire writes the iOS files only on a Mac.
 
-With Firebase, each suffixed application id is its own app in the Firebase
-console — register them there and re-run `flutterfire configure`.
+## Releasing
+
+Every project gets `docs/STORE_RELEASE.md`: App Store Connect and Google Play in
+the order that works. Three more options in `moarch init`, all off by default:
+
+- **Landing page, privacy policy and terms** writes `site/`, plain HTML, and a
+  workflow that publishes it on GitHub Pages. The policy lists what the project's
+  code collects. The pages are drafts, not legal advice: the workflow refuses to
+  publish while a `[[placeholder]]` is left. Leave it off when a web team makes
+  these pages.
+- **Store screenshots** writes a [Maestro](https://docs.maestro.dev) flow and
+  [Fastlane](https://docs.fastlane.tools) lanes that take the screenshots on your
+  emulator or simulator and upload them (`docs/SCREENSHOTS.md`).
+- **Code push** writes a [Shorebird](https://docs.shorebird.dev) workflow for
+  Android and `docs/CODE_PUSH.md`. It needs a Shorebird account.
 
 ## Staying up to date
 
@@ -1853,8 +1883,9 @@ its own:
 | `services` | `media-service`, `notifications-service`, `permission-service`, `debouncer`… |
 | `config` | `theme`, `env`, `router`, `routes`, `firebase-providers`, `injector` |
 | `auth` | the generated auth feature, REST or Firebase, notifier or bloc |
-| `docs` | `ui-kit`, `deploy-checklist`, `security-checklist`, `jks-doc`, `workflow-doc`, `firebase-doc` |
-| `workflows` | the three GitHub Actions workflows |
+| `docs` | `store-doc`, `ui-kit`, `deploy-checklist`, `security-checklist`, `jks-doc`, `workflow-doc`, `firebase-doc` |
+| `workflows` | the GitHub Actions workflows |
+| `store` | the site pages, the screenshots flow, `fastfile`, `gemfile` |
 | `project` | `analysis-options`, `splash`, `launcher-icons`, `fvmrc`, `widget-test`, `vscode-settings`, `vscode-launch` |
 | `ios` | `ios-entitlements`, `ios-profile-entitlements`, `xcode-script` |
 | `android` | `proguard`, `restore-key-channel` |

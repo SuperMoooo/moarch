@@ -59,9 +59,9 @@ command is constructed with.
 
 ## Architecture
 
-`bin/main.dart` → `MoarchRunner` (`lib/src/runner.dart`) → eight `args`
+`bin/main.dart` → `MoarchRunner` (`lib/src/runner.dart`) → nine `args`
 subcommands in `lib/src/commands/`: `init`, `create` (with the subcommands in
-`commands/create/`), `update`, `doctor`, `release` (`bump`: the pubspec
+`commands/create/`), `env`, `update`, `doctor`, `release` (`bump`: the pubspec
 version and build number), `package-name`, `l10n` (`extract`) and `api`
 (`generate`).
 
@@ -117,6 +117,23 @@ notifiers/` + `states/` vs. `presentation/blocs/`, and bloc's extra
 `hasActionBase` is the pattern for "this stack has no equivalent".
 
 State management is the only axis that forks. DI is get_it in both.
+
+### Flavors are read from `flavorizr.yaml`
+
+`utils/flavorizr_config.dart` reads the names and ids, and
+`ScaffoldContext.flavors` is what every template that varies with a flavor asks:
+the workflows, `launch.json`, the docs, the Fastfile (`storeIds`).
+`create flavors` writes them once, copies `.env` to an `.env.<flavor>` each and
+refreshes the untouched files in its `_describingSpecs`: a template that starts
+reading the flavors joins that list. `moarch env <flavor>`
+(`commands/env_command.dart`) is the only way the values switch, since envied
+compiles them in; it checks that `app_env.g.dart` exists afterwards, because
+`fvm` can exit with 0 when the program it ran failed. `launch.json` runs it
+before each flavored debug session, through the tasks in `.vscode/tasks.json`,
+so it returns at once when the hashes in `.dart_tool/moarch_env` still match;
+an entry names a task only when `tasks.json` has it. `create firebase-apps`
+runs `flutterfire configure` per flavor, all in one Firebase project, and
+`main.dart` keeps `Firebase.initializeApp()` without options.
 
 ### Presets only tick the checklists
 

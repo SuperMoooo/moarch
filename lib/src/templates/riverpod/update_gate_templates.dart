@@ -1,7 +1,8 @@
 import '../ui/update_policy_templates.dart';
 
 /// Generates the update gate — the backend's minimum version, below which the
-/// app is replaced by a screen pointing at the store.
+/// app is replaced by a screen pointing at the store, and its latest one,
+/// which is suggested over the app.
 class UpdateGateTemplates {
   UpdateGateTemplates._();
 
@@ -12,11 +13,14 @@ class UpdateGateTemplates {
   /// endpoint at launch and on every return to the foreground. With neither,
   /// the provider is a stub that reports no minimum — the gate is identical in
   /// all three, so swapping the source later touches one provider.
-  static String updateGate({bool withFirestore = false, bool withDio = false}) {
-    // `dart:async` only for the polled variant: its StreamController is the
-    // one async type the Firestore and stub providers do not need.
+  /// [withPreferences] remembers a suggestion the user said no to.
+  static String updateGate({
+    bool withFirestore = false,
+    bool withDio = false,
+    bool withPreferences = false,
+  }) {
     final imports = [
-      if (withDio && !withFirestore) "import 'dart:async';\n",
+      "import 'dart:async';\n",
       if (withFirestore)
         "import 'package:cloud_firestore/cloud_firestore.dart';",
       if (withDio && !withFirestore) "import 'package:dio/dio.dart';",
@@ -27,10 +31,13 @@ class UpdateGateTemplates {
       "import 'package:package_info_plus/package_info_plus.dart';",
       "import 'package:url_launcher/url_launcher.dart';",
       '',
-      if (withFirestore || withDio) "import '../../config/di/injector.dart';",
+      if (withFirestore || withDio || withPreferences)
+        "import '../../config/di/injector.dart';",
       if (withDio && !withFirestore)
         "import '../../core/constants/api_constants.dart';",
       "import '../../core/constants/app_design.dart';",
+      if (withPreferences)
+        "import '../../core/services/preferences_service.dart';",
     ].join('\n');
 
     final provider = withFirestore
@@ -41,6 +48,7 @@ class UpdateGateTemplates {
 
     return '$imports\n${UpdatePolicyTemplates.policy}\n'
         '$_installedProvider\n$provider\n$_gate'
+        '${UpdatePolicyTemplates.suggestion(withPreferences: withPreferences)}'
         '${UpdatePolicyTemplates.view}';
   }
 
@@ -112,7 +120,7 @@ final updatePolicyProvider = StreamProvider<UpdatePolicy>((ref) {
 
   static const _gate = r'''
 /// Replaces the whole app while the installed version is below the backend's
-/// minimum.
+/// minimum, and suggests the latest one over it.
 class UpdateGate extends ConsumerWidget {
   /// Wraps [child], which is the app.
   const UpdateGate({required this.child, super.key});
@@ -126,13 +134,17 @@ class UpdateGate extends ConsumerWidget {
     final installed = ref.watch(installedVersionProvider).value;
     final policy = ref.watch(updatePolicyProvider).value;
 
-    if (installed == null ||
-        policy == null ||
-        !policy.requiresUpdate(installed)) {
-      return child;
+    final need = installed == null || policy == null
+        ? UpdateNeed.none
+        : policy.needOf(installed);
+    if (policy != null && need == UpdateNeed.required) {
+      return UpdateRequiredView(policy: policy);
     }
 
-    return UpdateRequiredView(policy: policy);
+    return UpdateSuggestion(
+      policy: need == UpdateNeed.suggested ? policy : null,
+      child: child,
+    );
   }
 }
 ''';

@@ -25,6 +25,7 @@ class PlatformRequirement {
     this.usageDescriptions = const {},
     this.plistArrays = const {},
     this.plistFlags = const [],
+    this.plistOffFlags = const [],
     this.activityIntentFilter,
     this.activityIntentMarker,
   });
@@ -61,6 +62,9 @@ class PlatformRequirement {
 
   /// iOS `Info.plist` keys set to true.
   final List<String> plistFlags;
+
+  /// iOS `Info.plist` keys set to false, unless the project set them.
+  final List<String> plistOffFlags;
 
   /// An `<intent-filter>` for `MainActivity`, and the string that says it is
   /// already there.
@@ -141,6 +145,19 @@ class PlatformRequirement {
       'UIBackgroundModes': ['remote-notification'],
     },
     plistFlags: ['FirebaseMessagingInstallationIdEnabled'],
+  );
+
+  /// `AnalyticsConsent`: Firebase Analytics collects from the first launch
+  /// unless both platforms start it off. Accepting turns it on at runtime.
+  static const analyticsConsent = PlatformRequirement(
+    service: 'AnalyticsConsent',
+    applicationMarker: 'firebase_analytics_collection_enabled',
+    applicationChild:
+        '        <!-- Off until the user accepts (AnalyticsConsent). -->\n'
+        '        <meta-data\n'
+        '            android:name="firebase_analytics_collection_enabled"\n'
+        '            android:value="false" />',
+    plistOffFlags: ['FIREBASE_ANALYTICS_COLLECTION_ENABLED'],
   );
 
   /// `UrlLauncherService`: Android 11 hides other apps from `canLaunchUrl`
@@ -299,6 +316,7 @@ class PlatformRequirement {
     if (context.hasFile('lib/core/services/media_service.dart')) media,
     if (context.hasNotifications) localNotifications,
     if (context.hasFirebaseNotifications) pushNotifications,
+    if (context.hasAnalyticsConsent) analyticsConsent,
     if (context.hasFile('lib/core/services/url_launcher_service.dart'))
       urlLauncher,
     if (context.hasBiometric) biometric,
@@ -353,7 +371,8 @@ class PlatformRequirement {
     for (final MapEntry(:key, :value) in plistArrays.entries) {
       out = PlistUtils.ensureArrayValues(out, key, value);
     }
-    return PlistUtils.ensureFlags(out, plistFlags);
+    out = PlistUtils.ensureFlags(out, plistFlags);
+    return PlistUtils.ensureFlags(out, plistOffFlags, value: false);
   }
 
   /// Whether [plist] already has every usage description this needs.
