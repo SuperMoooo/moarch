@@ -193,7 +193,7 @@ void main() {
 
   group('DesignSystemView', () {
     test('drops the brightness toggle with a single theme', () {
-      final output = SharedTemplates.designSystemView();
+      final output = designSystemViewTemplate();
 
       expect(output, contains('theme: AppTheme.light,'));
       expect(output, isNot(contains('AppTheme.dark')));
@@ -203,7 +203,7 @@ void main() {
     });
 
     test('previews both themes when the project has both', () {
-      final output = SharedTemplates.designSystemView(withDark: true);
+      final output = designSystemViewTemplate(withDark: true);
 
       expect(output, contains('themeMode: _mode,'));
       expect(output, contains('darkTheme: AppTheme.dark,'));

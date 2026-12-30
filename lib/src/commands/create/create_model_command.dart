@@ -224,10 +224,7 @@ class CreateModelCommand extends Command<int> {
         _logger.info('');
       }
     }
-    _logger.info(
-      '  Then: fvm dart run build_runner build '
-      '--delete-conflicting-outputs',
-    );
+    _logger.info('  Then: fvm dart run build_runner build ');
     _logger.info('');
     return 0;
   }

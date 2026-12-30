@@ -51,7 +51,7 @@ void main() {
     );
     await place(
       'lib/shared/widgets/overlays/app_toast.dart',
-      SharedTemplates.appToast(),
+      appToastTemplate(),
     );
     await place(
       'lib/config/theme/app_status_colors.dart',
@@ -313,7 +313,7 @@ void main() {
 
   test('the preview screen follows the scope', () async {
     await placeLightProject();
-    await place('lib/${_preview.libFile}', SharedTemplates.designSystemView());
+    await place('lib/${_preview.libFile}', designSystemViewTemplate());
 
     expect(await run(['--yes']), 0);
 

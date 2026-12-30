@@ -23,6 +23,7 @@ class PagedTemplates {
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_design.dart';
+import '../../../core/constants/app_texts.dart';
 
 /// A list that asks for its next page as the user nears the end.
 class AppPagedList<T> extends StatelessWidget {
@@ -405,7 +406,7 @@ class _LoadMoreError extends StatelessWidget {
           TextButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh, size: AppDesign.iconSmall),
-            label: const Text('Try again'),
+            label: Text(AppTexts.of(context).tryAgain),
           ),
         ],
       ),

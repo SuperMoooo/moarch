@@ -196,7 +196,14 @@ void main() {
       tempDir = await Directory.systemTemp.createTemp('moarch_table_test');
       root = tempDir.path;
       libPath = p.join(root, 'lib');
-      write('pubspec.yaml', 'name: demo\ndependencies:\n  drift: ^2.35.3\n');
+      write(
+        'pubspec.yaml',
+        'name: demo\ndependencies:\n  dio: ^5.9.0\n  drift: ^2.35.3\n',
+      );
+      write(
+        'lib/features/todo/data/datasources/todo_remote_datasource.dart',
+        'class TodoRemoteDataSource {}\n',
+      );
       write(
         'lib/core/database/app_database.dart',
         CacheTemplates.appDatabase(),
@@ -356,6 +363,59 @@ void registerData() {
         expect(source, contains('      note: Value(item.note),'));
       },
     );
+
+    test('a row mapping the developer rewrote is left alone', () async {
+      expect(await run(), 0);
+      const path =
+          'lib/features/todo/data/datasources/todo_local_datasource.dart';
+      final generated = read(path);
+      final start = generated.indexOf('  TodoRowsCompanion _row(');
+      final edited =
+          '${generated.substring(0, start)}'
+          '  TodoRowsCompanion _row(TodoModel item, int listOrder) =>\n'
+          '      mapped(item, listOrder);\n\n'
+          '  Future<int> countOpen() async {\n    return 0;\n  }\n}\n';
+      write(path, edited);
+      write(
+        'lib/features/todo/data/models/todo_model.dart',
+        _todoModel.replaceFirst(
+          'required String title,',
+          'required String title,\n    String? note,',
+        ),
+      );
+      expect(await run(), 0);
+      expect(read(path), edited);
+    });
+
+    test('a file that cannot be written puts every other one back', () async {
+      const module = 'lib/config/di/data_module.dart';
+      Future<void> setReadOnly({required bool readOnly}) => Platform.isWindows
+          ? Process.run('attrib', [readOnly ? '+R' : '-R', file(module)])
+          : Process.run('chmod', [readOnly ? '444' : '644', file(module)]);
+      Map<String, String> snapshot() => {
+        for (final entry in tempDir.listSync(recursive: true).whereType<File>())
+          entry.path: entry.readAsStringSync(),
+      };
+      final before = snapshot();
+      await setReadOnly(readOnly: true);
+      addTearDown(() => setReadOnly(readOnly: false));
+
+      expect(await run(), 1);
+      expect(snapshot(), before);
+    });
+
+    test('names a Dart file it cannot read, and writes nothing', () async {
+      File(
+        file('lib/core/latin.dart'),
+      ).writeAsBytesSync([...'// caf'.codeUnits, 0xE9]);
+      expect(await run(), 1);
+      expect(
+        File(
+          file('lib/features/todo/data/tables/todo_table.dart'),
+        ).existsSync(),
+        isFalse,
+      );
+    });
 
     test('refuses a model it cannot map, and writes nothing', () async {
       write(

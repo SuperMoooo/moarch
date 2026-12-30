@@ -103,7 +103,7 @@ void main() {
           source,
           contains('**Split a screen by section, not by widget.**'),
         );
-        expect(source, contains("widgets/      # the screens' sections"));
+        expect(source, contains("widgets/         # its sections"));
         // One text field is not a section of its own.
         expect(source, contains('never one file per text field'));
         expect(source, isNot(contains('split into private widget')));
@@ -114,7 +114,7 @@ void main() {
       final source = agents(StateManagement.riverpod);
       expect(source, contains('## State — Riverpod'));
       expect(source, contains('ref.listenAction'));
-      expect(source, contains('notifiers/'));
+      expect(source, contains('<x>_notifier.dart'));
       expect(source, isNot(contains('BlocConsumer')));
       expect(source, isNot(contains('presentation_module.dart')));
     });
@@ -124,7 +124,7 @@ void main() {
       expect(source, contains('## State — Bloc'));
       expect(source, contains('BlocConsumer'));
       expect(source, contains('presentation_module.dart'));
-      expect(source, contains('pages/'));
+      expect(source, contains('<x>_page.dart'));
       expect(source, contains('bloc lint .'));
       expect(source, isNot(contains('ref.listenAction')));
     });

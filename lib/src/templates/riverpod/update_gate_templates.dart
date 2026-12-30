@@ -36,6 +36,7 @@ class UpdateGateTemplates {
       if (withDio && !withFirestore)
         "import '../../core/constants/api_constants.dart';",
       "import '../../core/constants/app_design.dart';",
+      "import '../../core/constants/app_texts.dart';",
       if (withPreferences)
         "import '../../core/services/preferences_service.dart';",
     ].join('\n');

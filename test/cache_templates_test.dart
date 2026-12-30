@@ -1,3 +1,6 @@
+import 'support/screens.dart';
+import 'package:moarch/src/templates/auth/firebase_auth_templates.dart';
+import 'package:moarch/src/templates/auth/rest_auth_templates.dart';
 import 'dart:io';
 
 import 'package:moarch/src/templates/config/injector_templates.dart';
@@ -212,16 +215,12 @@ void main() {
     test('the local-only notifier follows the cache and says why', () {
       const templates = StackTemplates(StateManagement.riverpod);
       final local = templates.featureHolder(
-        'note',
-        'Note',
-        'note',
+        listScreen('note'),
         offlineFirst: true,
         localOnly: true,
       );
       final cached = templates.featureHolder(
-        'note',
-        'Note',
-        'note',
+        listScreen('note'),
         offlineFirst: true,
       );
 
@@ -282,15 +281,15 @@ void main() {
     test('the Riverpod notifier loads, then follows the cache', () {
       final source = const StackTemplates(
         StateManagement.riverpod,
-      ).featureHolder('order', 'Order', 'order', offlineFirst: true);
+      ).featureHolder(listScreen('order'), offlineFirst: true);
 
       expect(source, contains('_repo.watchAll().listen('));
       expect(source, contains('ref.onDispose(subscription.cancel);'));
       expect(
         source,
-        contains('return OrderState(items: await _repo.fetchAll());'),
+        contains('return OrderListState(items: await _repo.fetchAll());'),
       );
-      expect(source, contains('Future<void> refresh() {'));
+      expect(source, contains('Future<void> refresh() => runAction('));
       // Not the Firestore variant's first-snapshot plumbing.
       expect(source, isNot(contains('Completer')));
     });
@@ -299,8 +298,8 @@ void main() {
       const stack = StackTemplates(StateManagement.bloc);
 
       expect(
-        stack.featureHolder('order', 'Order', 'order', offlineFirst: true),
-        stack.featureHolder('order', 'Order', 'order'),
+        stack.featureHolder(listScreen('order'), offlineFirst: true),
+        stack.featureHolder(listScreen('order')),
       );
     });
 
@@ -309,25 +308,21 @@ void main() {
 
       expect(
         stack.featureView(
-          'order',
-          'Order',
-          'order',
+          listScreen('order'),
           hasHolder: true,
           useFirestore: true,
           offlineFirst: true,
         ),
-        contains(r"title: Text('${order.id}'))"),
+        contains(r"title: Text('${item.id}'))"),
       );
       // A Firestore id is already a String.
       expect(
         stack.featureView(
-          'order',
-          'Order',
-          'order',
+          listScreen('order'),
           hasHolder: true,
           useFirestore: true,
         ),
-        contains('title: Text(order.id))'),
+        contains('title: Text(item.id))'),
       );
     });
   });
@@ -391,78 +386,72 @@ void main() {
   });
 
   group('signing out empties the cache', () {
-    for (final stateManagement in StateManagement.values) {
-      final stack = StackTemplates(stateManagement);
+    test('REST auth clears it on logout, delete and sign-in ', () {
+      final source = RestAuthTemplates.repository(withLocalCache: true);
 
-      test('REST auth clears it on logout, delete and sign-in '
-          '($stateManagement)', () {
-        final source = stack.authRepository(withLocalCache: true);
+      expect(
+        source,
+        contains("import '../../../../core/database/local_cache.dart';"),
+      );
+      expect(
+        source,
+        contains('AuthRepository(this._remote, this._tokens, this._cache);'),
+      );
+      // Each clear is its own statement, on its own line.
+      expect(
+        source,
+        contains(
+          '      await _tokens.clearSession();\n'
+          '      await _cache.clearAll();\n'
+          '      _sessionChanges.add(null);\n'
+          '    }',
+        ),
+      );
+      expect(
+        source,
+        contains(
+          '    await _tokens.clearSession();\n'
+          '    await _cache.clearAll();\n'
+          '    _sessionChanges.add(null);\n'
+          '  }',
+        ),
+      );
+      expect(
+        source,
+        contains(
+          'Future<UserModel> _saveSession(AuthTokensModel tokens) async {\n'
+          '    await _cache.clearAll();\n'
+          '    await _tokens.saveSession(',
+        ),
+      );
+      expect(RestAuthTemplates.repository(), isNot(contains('LocalCache')));
+    });
 
-        expect(
-          source,
-          contains("import '../../../../core/database/local_cache.dart';"),
-        );
-        expect(
-          source,
-          contains('AuthRepository(this._remote, this._tokens, this._cache);'),
-        );
-        // Each clear is its own statement, on its own line.
-        expect(
-          source,
-          contains(
-            '      await _tokens.clearSession();\n'
-            '      await _cache.clearAll();\n'
-            '    }',
-          ),
-        );
-        expect(
-          source,
-          contains(
-            '    await _tokens.clearSession();\n'
-            '    await _cache.clearAll();\n'
-            '  }',
-          ),
-        );
-        expect(
-          source,
-          contains(
-            'Future<UserModel> _startSession(AuthTokensModel tokens) async {\n'
-            '    await _cache.clearAll();\n'
-            '    await _tokens.saveSession(',
-          ),
-        );
-        expect(stack.authRepository(), isNot(contains('LocalCache')));
-      });
+    test('Firebase auth clears it on logout and delete ', () {
+      final source = FirebaseAuthTemplates.repository(withLocalCache: true);
 
-      test('Firebase auth clears it on logout and delete '
-          '($stateManagement)', () {
-        final source = stack.firebaseAuthRepository(withLocalCache: true);
-
-        expect(
-          source,
-          contains('const AuthRepository(this._remote, this._cache);'),
-        );
-        expect(
-          source,
-          contains(
-            '  Future<void> logout() async {\n'
-            '    await _remote.logout();\n'
-            '    await _cache.clearAll();\n'
-            '  }',
-          ),
-        );
-        expect(
-          source,
-          contains(
-            '    await _remote.delete();\n    await _cache.clearAll();\n',
-          ),
-        );
-        expect(
-          stack.firebaseAuthRepository(),
-          contains('Future<void> logout() => _remote.logout();'),
-        );
-      });
-    }
+      expect(
+        source,
+        contains('const AuthRepository(this._remote, this._cache);'),
+      );
+      expect(
+        source,
+        contains(
+          '  Future<void> logout() async {\n'
+          '    await _remote.logout();\n'
+          '    await _cache.clearAll();\n'
+          '  }',
+        ),
+      );
+      expect(
+        source,
+        contains('    await _remote.delete();\n    await _cache.clearAll();\n'),
+      );
+      expect(
+        FirebaseAuthTemplates.repository(),
+        contains('Future<void> logout() => _remote.logout();'),
+      );
+    });
 
     test('the data module hands the auth repository LocalCache', () {
       final rest = InjectorTemplates.dataModule(

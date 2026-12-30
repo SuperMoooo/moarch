@@ -202,7 +202,7 @@ part '${name}_model.g.dart';
 /// state holder that drops an equal state then dropped every keystroke after
 /// the first.
 ///
-/// Run `fvm dart run build_runner build --delete-conflicting-outputs` after
+/// Run `fvm dart run build_runner build` after
 /// editing this file.
 @freezed
 abstract class ${cls}Model with _\$${cls}Model {

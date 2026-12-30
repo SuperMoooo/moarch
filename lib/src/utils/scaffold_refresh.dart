@@ -25,7 +25,7 @@ RefreshOutcome refreshUntouched(
   ScaffoldSpec spec,
 ) {
   final root = context.projectRoot;
-  final file = File(context.resolve(spec.pathIn(context)));
+  final file = File(context.resolve(spec.path));
   if (!file.existsSync()) return RefreshOutcome.unchanged;
   final current = file.readAsStringSync();
   final next = spec.template(context);

@@ -155,7 +155,7 @@ abstract final class PackageVersions {
 
     // ── Security and product features (`ServiceOptions`) ─────────────────────
     'safe_device': '^1.4.1',
-    'app_device_integrity': '^1.1.0',
+    'app_attest': '^0.2.2',
     'no_screenshot': '^2.0.1',
     'crypto': '^3.0.8',
     'share_plus': '^13.3.1',

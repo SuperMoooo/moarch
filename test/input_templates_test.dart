@@ -9,7 +9,7 @@ import 'package:test/test.dart';
 
 void main() {
   group('appInputFormat', () {
-    final output = SharedTemplates.appInputFormat();
+    final output = appInputFormatTemplate();
 
     test('covers every format the input family relies on', () {
       for (final format in [
@@ -60,7 +60,7 @@ void main() {
   });
 
   group('appInput', () {
-    final output = SharedTemplates.appInput();
+    final output = appInputTemplate();
 
     test('drives itself from the format', () {
       expect(output, contains("import './app_input_format.dart';"));
@@ -85,7 +85,7 @@ void main() {
     test('leaves the counter to the config unless the field says', () {
       expect(output, contains('showCounter: widget.showCounter'));
       expect(
-        SharedTemplates.appInputStyle(),
+        appInputStyleTemplate(),
         contains(
           "counterText: (showCounter ?? config.showCounter) ? null : ''",
         ),
@@ -118,7 +118,7 @@ void main() {
   });
 
   group('appInputConfig', () {
-    final output = SharedTemplates.appInputConfig();
+    final output = appInputConfigTemplate();
 
     test('owns the vocabulary the whole family speaks', () {
       for (final declaration in [
@@ -127,7 +127,7 @@ void main() {
         'enum AppSize',
       ]) {
         expect(
-          SharedTemplates.appVariants(),
+          appVariantsTemplate(),
           contains(declaration),
           reason: '$declaration is missing',
         );
@@ -156,7 +156,7 @@ void main() {
         'final AppInputLabelMode labelMode;',
         'final bool showRequiredMarker;',
         'final String requiredMarker;',
-        'final String requiredMessage;',
+        'final String? _requiredMessage;',
         'final double labelGap;',
         'final FloatingLabelBehavior floatingLabelBehavior;',
         'final bool showCounter;',
@@ -185,14 +185,14 @@ void main() {
 
   group('input family wiring', () {
     test('every labeled field lays out through InputFieldLayout', () {
-      expect(SharedTemplates.inputTitle(), contains('class InputFieldLayout'));
+      expect(inputTitleTemplate(), contains('class InputFieldLayout'));
 
       for (final template in [
-        SharedTemplates.appInput,
-        SharedTemplates.dateInput,
-        SharedTemplates.timeInput,
-        SharedTemplates.appDropdown,
-        SharedTemplates.appOtpInput,
+        appInputTemplate,
+        dateInputTemplate,
+        timeInputTemplate,
+        appDropdownTemplate,
+        appOtpInputTemplate,
       ]) {
         expect(template(), contains('InputFieldLayout('));
       }
@@ -200,21 +200,21 @@ void main() {
 
     test('no input hardcodes a variant, type, shape or size default', () {
       for (final template in [
-        SharedTemplates.appInput,
-        SharedTemplates.dateInput,
-        SharedTemplates.timeInput,
-        SharedTemplates.appDropdown,
-        SharedTemplates.appOtpInput,
-        SharedTemplates.appCheckbox,
-        SharedTemplates.appCheckboxLabel,
-        SharedTemplates.appSwitch,
-        SharedTemplates.appSegmented,
-        SharedTemplates.appChoiceChip,
-        SharedTemplates.appRadioGroup,
-        SharedTemplates.appSlider,
-        SharedTemplates.appStepper,
-        SharedTemplates.appSearchField,
-        SharedTemplates.appProgressBar,
+        appInputTemplate,
+        dateInputTemplate,
+        timeInputTemplate,
+        appDropdownTemplate,
+        appOtpInputTemplate,
+        appCheckboxTemplate,
+        appCheckboxLabelTemplate,
+        appSwitchTemplate,
+        appSegmentedTemplate,
+        appChoiceChipTemplate,
+        appRadioGroupTemplate,
+        appSliderTemplate,
+        appStepperTemplate,
+        appSearchFieldTemplate,
+        appProgressBarTemplate,
       ]) {
         final output = template();
         for (final hardcoded in [
@@ -229,7 +229,7 @@ void main() {
     });
 
     test('a floating label stays inside a filled field', () {
-      final style = SharedTemplates.appInputStyle();
+      final style = appInputStyleTemplate();
       expect(
         style,
         contains('class _LabelInsideBorder extends OutlineInputBorder'),
@@ -256,13 +256,13 @@ void main() {
 
     test('the date and time inputs show what they open', () {
       expect(
-        SharedTemplates.dateInput(),
+        dateInputTemplate(),
         contains(
           'widget.suffixIcon ?? const Icon(Icons.calendar_today_outlined)',
         ),
       );
       expect(
-        SharedTemplates.timeInput(),
+        timeInputTemplate(),
         contains('widget.suffixIcon ?? const Icon(Icons.schedule_outlined)'),
       );
     });
@@ -271,10 +271,10 @@ void main() {
       // valueStyle defaults to enabled, and its color overrides the one
       // Material gives a disabled field, so every caller has to pass it.
       final callers = {
-        'appInput': SharedTemplates.appInput,
-        'dateInput': SharedTemplates.dateInput,
-        'timeInput': SharedTemplates.timeInput,
-        'appDropdown': SharedTemplates.appDropdown,
+        'appInput': appInputTemplate,
+        'dateInput': dateInputTemplate,
+        'timeInput': timeInputTemplate,
+        'appDropdown': appDropdownTemplate,
         'appMultiSelect': InputsTemplates.appMultiSelect,
         'appDateRangeInput': InputsTemplates.appDateRangeInput,
         'appFilePickerField': InputsTemplates.appFilePickerField,
@@ -298,19 +298,19 @@ void main() {
     // disabled: the control keeps its colors — the value it is showing is real
     // and worth reading — and only stops answering.
     final valueBearing = <String, String Function()>{
-      'appInput': SharedTemplates.appInput,
-      'dateInput': SharedTemplates.dateInput,
-      'timeInput': SharedTemplates.timeInput,
-      'appDropdown': SharedTemplates.appDropdown,
-      'appOtpInput': SharedTemplates.appOtpInput,
-      'appCheckbox': SharedTemplates.appCheckbox,
-      'appCheckboxLabel': SharedTemplates.appCheckboxLabel,
-      'appSwitch': SharedTemplates.appSwitch,
-      'appSegmented': SharedTemplates.appSegmented,
-      'appChoiceChip': SharedTemplates.appChoiceChip,
-      'appRadioGroup': SharedTemplates.appRadioGroup,
-      'appSlider': SharedTemplates.appSlider,
-      'appStepper': SharedTemplates.appStepper,
+      'appInput': appInputTemplate,
+      'dateInput': dateInputTemplate,
+      'timeInput': timeInputTemplate,
+      'appDropdown': appDropdownTemplate,
+      'appOtpInput': appOtpInputTemplate,
+      'appCheckbox': appCheckboxTemplate,
+      'appCheckboxLabel': appCheckboxLabelTemplate,
+      'appSwitch': appSwitchTemplate,
+      'appSegmented': appSegmentedTemplate,
+      'appChoiceChip': appChoiceChipTemplate,
+      'appRadioGroup': appRadioGroupTemplate,
+      'appSlider': appSliderTemplate,
+      'appStepper': appStepperTemplate,
       'appMultiSelect': InputsTemplates.appMultiSelect,
       'appDateRangeInput': InputsTemplates.appDateRangeInput,
       'appFilePickerField': InputsTemplates.appFilePickerField,
@@ -381,14 +381,14 @@ void main() {
       // works out for itself that it should hand over one that is never
       // reached — which is what `|| readOnly` is doing in every one of them.
       final painting = <String, String Function()>{
-        'appCheckbox': SharedTemplates.appCheckbox,
-        'appCheckboxLabel': SharedTemplates.appCheckboxLabel,
-        'appSwitch': SharedTemplates.appSwitch,
-        'appSegmented': SharedTemplates.appSegmented,
-        'appChoiceChip': SharedTemplates.appChoiceChip,
-        'appRadioGroup': SharedTemplates.appRadioGroup,
-        'appSlider': SharedTemplates.appSlider,
-        'appStepper': SharedTemplates.appStepper,
+        'appCheckbox': appCheckboxTemplate,
+        'appCheckboxLabel': appCheckboxLabelTemplate,
+        'appSwitch': appSwitchTemplate,
+        'appSegmented': appSegmentedTemplate,
+        'appChoiceChip': appChoiceChipTemplate,
+        'appRadioGroup': appRadioGroupTemplate,
+        'appSlider': appSliderTemplate,
+        'appStepper': appStepperTemplate,
         'appRating': InputsTemplates.appRating,
       };
       painting.forEach((name, template) {
@@ -403,7 +403,7 @@ void main() {
       // complete way to hear about a pick, so demanding onChanged too would
       // crash a field that is wired up correctly.
       final picking = <String, String Function()>{
-        'appDropdown': SharedTemplates.appDropdown,
+        'appDropdown': appDropdownTemplate,
         'appMultiSelect': InputsTemplates.appMultiSelect,
       };
       picking.forEach((name, template) {
@@ -428,7 +428,7 @@ void main() {
     });
 
     test('the gate is declared once, with the inputs that reach for it', () {
-      final style = SharedTemplates.appInputStyle();
+      final style = appInputStyleTemplate();
       expect(style, contains('class ReadOnlyGate'));
       // Focus goes with the pointer, or a tab lands on something inert.
       expect(
@@ -448,13 +448,13 @@ void main() {
 
   group('theme-first painting', () {
     test('the config names no variant, so the theme is what paints', () {
-      final config = SharedTemplates.appInputConfig();
+      final config = appInputConfigTemplate();
       expect(config, contains('final AppVariant? variant;'));
       expect(config, isNot(contains('this.variant = AppVariant')));
     });
 
     test('accentOrNull is what hands a color slot back to the theme', () {
-      final style = SharedTemplates.appInputStyle();
+      final style = appInputStyleTemplate();
       expect(style, contains('static Color? accentOrNull('));
       expect(style, contains('static Color? onAccentOrNull('));
       expect(style, contains('AppAccent.orNull(context, variantOf(variant))'));
@@ -464,7 +464,7 @@ void main() {
       );
       expect(
         'if (variant == null) return null;'
-            .allMatches(SharedTemplates.appVariants())
+            .allMatches(appVariantsTemplate())
             .length,
         2,
       );
@@ -476,7 +476,7 @@ void main() {
     test('a filled field with no variant takes the theme fill untinted', () {
       // Which is the color AppCard paints too, so a field and a card standing
       // next to each other read as one surface.
-      final style = SharedTemplates.appInputStyle();
+      final style = appInputStyleTemplate();
       expect(
         style,
         contains('theme.inputDecorationTheme.fillColor ?? theme.colorScheme'),
@@ -486,7 +486,7 @@ void main() {
     });
 
     test('AppCard is painted by cardTheme', () {
-      final card = SharedTemplates.appCard();
+      final card = appCardTemplate();
       expect(card, contains('final cardTheme = theme.cardTheme;'));
       expect(card, contains('cardTheme.color ??'));
       expect(card, contains('boxShadow: context.shadows.card,'));
@@ -499,7 +499,7 @@ void main() {
     });
 
     test('AppListTile reads listTileTheme, being no ListTile itself', () {
-      final tile = SharedTemplates.appListTile();
+      final tile = appListTileTemplate();
       expect(tile, contains('final tileTheme = theme.listTileTheme;'));
       expect(tile, contains('tileTheme.contentPadding ??'));
       expect(tile, contains('theme.listTileTheme.iconColor ??'));
@@ -509,12 +509,12 @@ void main() {
       // Each of these wraps a widget the theme already has an opinion about,
       // so passing a color unasked is what stopped the theme applying.
       final wrapping = <String, String Function()>{
-        'appCheckbox': SharedTemplates.appCheckbox,
-        'appSwitch': SharedTemplates.appSwitch,
-        'appSlider': SharedTemplates.appSlider,
-        'appChoiceChip': SharedTemplates.appChoiceChip,
-        'appSegmented': SharedTemplates.appSegmented,
-        'appRadioGroup': SharedTemplates.appRadioGroup,
+        'appCheckbox': appCheckboxTemplate,
+        'appSwitch': appSwitchTemplate,
+        'appSlider': appSliderTemplate,
+        'appChoiceChip': appChoiceChipTemplate,
+        'appSegmented': appSegmentedTemplate,
+        'appRadioGroup': appRadioGroupTemplate,
       };
       wrapping.forEach((name, template) {
         expect(
@@ -546,10 +546,10 @@ void main() {
   group('validation copy', () {
     // Every field that can reject an empty value, wherever its template lives.
     final validating = {
-      'appInput': SharedTemplates.appInput(),
-      'dateInput': SharedTemplates.dateInput(),
-      'timeInput': SharedTemplates.timeInput(),
-      'appDropdown': SharedTemplates.appDropdown(),
+      'appInput': appInputTemplate(),
+      'dateInput': dateInputTemplate(),
+      'timeInput': timeInputTemplate(),
+      'appDropdown': appDropdownTemplate(),
       'appMultiSelect': InputsTemplates.appMultiSelect(),
       'appDateRangeInput': InputsTemplates.appDateRangeInput(),
       'appFilePickerField': InputsTemplates.appFilePickerField(),
@@ -559,14 +559,14 @@ void main() {
 
     test('the required message is declared once, in the config', () {
       expect(
-        SharedTemplates.appInputConfig(),
-        contains("this.requiredMessage = 'This field is required',"),
+        appInputConfigTemplate(),
+        contains('_requiredMessage ?? AppTexts.current.requiredField'),
       );
     });
 
     validating.forEach((name, output) {
       test('$name reads the message rather than spelling it out', () {
-        expect(output, isNot(contains('This field is required')));
+        expect(output, isNot(contains('AppTexts.current.requiredField')));
         expect(output, contains('AppInputStyle.config.requiredMessage'));
       });
     });
@@ -574,7 +574,7 @@ void main() {
 
   group('error alignment', () {
     test('the shift off the content padding is worked out in one place', () {
-      final style = SharedTemplates.appInputStyle();
+      final style = appInputStyleTemplate();
       expect(style, contains('static Widget decorationError('));
       expect(style, contains('static Widget? decorationErrorOrNull('));
       expect(style, contains('static TextStyle? errorStyle(BuildContext'));
@@ -586,10 +586,10 @@ void main() {
     });
 
     final decorated = {
-      'appInput': SharedTemplates.appInput(),
-      'dateInput': SharedTemplates.dateInput(),
-      'timeInput': SharedTemplates.timeInput(),
-      'appDropdown': SharedTemplates.appDropdown(),
+      'appInput': appInputTemplate(),
+      'dateInput': dateInputTemplate(),
+      'timeInput': timeInputTemplate(),
+      'appDropdown': appDropdownTemplate(),
       'appMultiSelect': InputsTemplates.appMultiSelect(),
       'appDateRangeInput': InputsTemplates.appDateRangeInput(),
       'appCountryPicker': CountryTemplates.appCountryPicker(),
@@ -605,7 +605,7 @@ void main() {
 
     test('the controls that draw their own line start at the same x', () {
       for (final output in [
-        SharedTemplates.inputTitle(),
+        inputTitleTemplate(),
         InputsTemplates.appFilePickerField(),
       ]) {
         expect(output, contains('AppInputStyle.errorStyle(context)'));
@@ -620,8 +620,8 @@ void main() {
 
   group('adaptive date & time pickers', () {
     final pickers = {
-      'dateInput': SharedTemplates.dateInput(),
-      'timeInput': SharedTemplates.timeInput(),
+      'dateInput': dateInputTemplate(),
+      'timeInput': timeInputTemplate(),
     };
 
     pickers.forEach((name, output) {
@@ -656,7 +656,7 @@ void main() {
     });
 
     test('the date picker holds both platforms to one range', () {
-      final output = SharedTemplates.dateInput();
+      final output = dateInputTemplate();
       expect(output, contains('static final DateTime _firstDate'));
       expect(output, contains('static final DateTime _lastDate'));
       expect(output, contains('firstDate: _firstDate'));
@@ -666,15 +666,15 @@ void main() {
     });
 
     test('both wheels stay on 24-hour time, like the Material dialogs', () {
-      expect(SharedTemplates.timeInput(), contains('use24hFormat: true'));
+      expect(timeInputTemplate(), contains('use24hFormat: true'));
       expect(
-        SharedTemplates.cupertinoPickerSheet(),
+        cupertinoPickerSheetTemplate(),
         contains('alwaysUse24HourFormat: true'),
       );
     });
 
     test('the sheet wears the app theme, not the Cupertino one', () {
-      final output = SharedTemplates.cupertinoPickerSheet();
+      final output = cupertinoPickerSheetTemplate();
       expect(output, contains('color: theme.colorScheme.surface'));
       expect(output, contains('brightness: theme.brightness'));
       expect(output, contains('primaryColor: accent'));
@@ -716,7 +716,7 @@ void main() {
         contains('input-config'),
       );
       expect(
-        SharedTemplates.appInputStyle(),
+        appInputStyleTemplate(),
         contains("export './app_input_config.dart';"),
       );
     });

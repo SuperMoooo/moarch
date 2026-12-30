@@ -508,8 +508,9 @@ the request leaves. When one comes back **401**:
 1. the client calls `AuthRepository.refresh()`, which trades the stored
    refresh token for a new session;
 2. it replays the original request once, with the new token;
-3. if the refresh itself fails, the session is cleared and the error goes on
-   to the caller — the router then sends the user to sign in.
+3. if the server refuses the refresh token (a 4xx), the repository clears the
+   session and says so on `sessionChanges` — the router then sends the user to
+   sign in. A server that is down or a lost connection keeps the session.
 
 Concurrent 401s share one refresh, so the refresh token is spent once. The
 routes that never get a token or a retry are listed in `_kPublicEndpoints`
@@ -648,8 +649,7 @@ Future<List<OrderModel>> fetchAll() => safeApiCall(
    as a string at the call site. `moarch create feature` adds each feature's
    above the `// moarch:endpoints` comment — keep that line where it is.
 2. **The datasource makes the call** and parses the JSON into the model.
-3. **`safeApiCall` translates the failure.** No connection or a timeout
-   becomes `NetworkException`, a 404 `NotFoundException`, and any other
+3. **`safeApiCall` translates the failure.** No connection becomes `NetworkException`, a 404 `NotFoundException`, and any other
    status `ServerException`, carrying the `message` the server sent when it
    sent one. Nothing above the datasource sees a `DioException`.
 4. **The repository** passes the model up; the $holder shows
@@ -657,10 +657,11 @@ Future<List<OrderModel>> fetchAll() => safeApiCall(
 
 $apiClient${o.withRequestId ? requestIds : ''}## Retries and timeouts
 
-`dio_smart_retry` retries a request that failed on a transient error — a
-dropped connection, a timeout, a 408, 429 or 5xx — a few times with a growing
-delay, before `safeApiCall` sees it. Any other 4xx is not retried: the request
-itself is wrong. Connect and receive timeouts are
+`dio_smart_retry` sends a **GET** again before `safeApiCall` sees the failure:
+twice after a 408, 429 or 5xx, once after a dropped connection. A POST, PUT,
+PATCH or DELETE is never sent again by itself — the server may have done the
+work and only the answer got lost, and a second one would be a second order.
+To retry one, have the backend accept an idempotency key first. Connect and receive timeouts are
 `ApiConstants.connectTimeout` / `receiveTimeout`.
 $refresh
 $paging
@@ -683,11 +684,12 @@ release builds log nothing.
   static String auth(DocsOptions o) {
     final holder = o.bloc ? 'AuthBloc' : 'AuthNotifier';
     final holderPath = o.bloc
-        ? 'presentation/blocs/auth_bloc.dart'
-        : 'presentation/notifiers/auth_notifier.dart';
+        ? 'presentation/shared/auth_bloc.dart'
+        : 'presentation/shared/auth_notifier.dart';
     final call = o.bloc
-        ? "context.read<AuthBloc>().add(AuthLoginRequested(email: email, password: password));"
-        : 'ref.read(authNotifierProvider.notifier).login(email: email, password: password);';
+        ? 'context.read<AuthBloc>().add(const AuthLogoutRequested());'
+        : 'ref.read(authNotifierProvider.notifier).logout();';
+    final screenHolder = o.bloc ? 'bloc' : 'notifier';
     final cache = o.withLocalCache
         ? '\nStarting or ending a session also empties the offline cache '
               '(`LocalCache.clearAll()`), so the next account never sees the '
@@ -698,8 +700,9 @@ release builds log nothing.
         ? '''
 ## The redirect
 
-`lib/config/router/app_router.dart` re-runs its redirect whenever the auth
-state changes:
+`authRedirect` (`lib/config/router/auth_redirect.dart`) runs on every
+navigation and whenever the session changes. It is one function of the session
+and the location, tested in `test/unit/config/router/`:
 
 - signed out, on a route that is not in `AppRoutes.publicRoutes` → the login
   screen, with `?from=` carrying where the user was going;
@@ -722,13 +725,13 @@ lands on the login screen. Add a route that needs no account to
 | `data/datasources/auth_remote_datasource.dart` | FirebaseAuth: email/password, Google and Apple sign-in, password reset, verification, sign-out, delete |
 | `data/models/auth_user_model.dart` | The signed-in user, plus the Firestore profile document |
 | `data/repositories/auth_repository.dart` | What the state holder calls |
-| `$holderPath` | Every action, and the session as state |
-| `presentation/views/` | Login, register, forgot password, verify email |
+| `$holderPath` | The session: who is signed in, logout, delete account |
+| `presentation/{login,register,forgot_password,verify_email}/` | One folder per screen, with its own state and $screenHolder |
 
 Firebase owns the session: it persists the user across launches and refreshes
-its token on its own, so there is no token storage to manage. The state
-follows `authStateChanges()`, which is why signing in on one screen updates
-every other one.
+its token on its own, so there is no token storage to manage. The session
+follows `userChanges()`, which is why signing in on one screen updates every
+other one.
 
 Google and Apple sign-in need the console and platform steps in
 `docs/FIREBASE_SETUP.md` (the SHA fingerprints, the iOS URL scheme, the Apple
@@ -759,8 +762,8 @@ verified already.
 | `data/models/auth_tokens_model.dart` | The access/refresh token pair, as the API sends it |
 | `data/models/user_model.dart` | The signed-in user, as `GET /auth/me` returns it |
 | `data/repositories/auth_repository.dart` | The session: tokens saved, refreshed and cleared |
-| `$holderPath` | Every action, and the session as state |
-| `presentation/views/` | Login, register, forgot password, verify email |
+| `$holderPath` | The session: who is signed in, logout, delete account |
+| `presentation/{login,register,forgot_password,verify_email}/` | One folder per screen, with its own state and $screenHolder |
 | `core/security/secure_storage.dart` | `TokenStorage`: the tokens, in the Keychain / Keystore |
 
 The paths are in `ApiConstants` (`authLogin`, `authRegister`, `authRefresh`,
@@ -811,7 +814,11 @@ state.
     return '''
 ${header('Authentication', 'How a user signs in, and how the session is kept.')}
 The auth feature lives in `lib/features/auth/`, built like any other feature
-(`docs/ARCHITECTURE.md`). The screens call `$holder`, never the repository:
+(`docs/ARCHITECTURE.md`). A screen that starts a session, like the login, only
+has its $screenHolder call the repository. The repository announces it on
+`sessionChanges`, `$holder` follows that${o.withRouter ? ', and the router follows `$holder`' : ''}: no
+screen tells another that someone signed in. Ending the session goes through
+`$holder`:
 
 ```dart
 $call
@@ -821,7 +828,8 @@ $backend$cache$redirect$zeroTap
 
 - **A field on the user** → add it to the model, run `build_runner`.
 - **Another sign-in method** → a datasource call, a repository method that
-  starts the session the same way, a ${o.bloc ? 'bloc event' : 'notifier method'} through `runAction`.
+  starts the session the same way, and a ${o.bloc ? 'bloc event' : 'notifier method'} on the login screen through
+  `runAction`.
 - **Who may see a screen** → the redirect${o.withRouter ? ' and `AppRoutes.publicRoutes`' : ''}, never a check
   in the screen.
 ''';
@@ -829,12 +837,23 @@ $backend$cache$redirect$zeroTap
 
   /// `docs/ROUTING.md` — GoRouter as the project sets it up.
   static String routing(DocsOptions o) {
+    final accountScreens = o.withAuthFeature
+        ? '''
+
+## The account screens
+
+`AppRoutes.forgotPassword` is public, so it opens signed out.
+`AppRoutes.verifyEmail` is where the redirect holds a signed-in user whose
+address is not verified, and it leaves by itself once it is. Neither needs a
+check in the screen.
+'''
+        : '';
     final target = o.bloc
-        ? 'the feature\'s **page** (`presentation/pages/<x>_page.dart`), which provides its bloc'
-        : 'the feature\'s **view** (`presentation/views/<x>_view.dart`)';
+        ? 'the screen\'s **page** (`<x>_page.dart`), which provides its bloc'
+        : 'the screen\'s **view** (`<x>_view.dart`)';
     final router = o.bloc
         ? '`appRouter`, built once, with `rootNavigatorKey`'
-        : '`routerProvider`, so the redirect can read the auth state';
+        : '`routerProvider`, with `rootNavigatorKey`';
     final noContext = o.bloc
         ? '`appRouter.go(...)`'
         : '`ref.read(routerProvider).go(...)`';
@@ -842,7 +861,8 @@ $backend$cache$redirect$zeroTap
         ? '''
 ## The auth redirect
 
-The router re-runs its redirect whenever the auth state changes. Signed out
+`authRedirect` runs on every navigation and whenever the session changes:
+one `switch` over the session, tested in `test/unit/config/router/`. Signed out
 on a route outside `AppRoutes.publicRoutes` sends the user to the login
 screen with `?from=` set; signing in sends them back there. A screen never
 checks the session itself. `docs/AUTH.md` has the full rules.
@@ -867,41 +887,56 @@ and survives the app being restored by the OS.
 ''';
     return '''
 ${header('Routing', 'How screens are reached and how navigation works.')}
-Routing is [go_router](https://pub.dev/packages/go_router), in
-`lib/config/router/`:
+Routing is [go_router](https://pub.dev/packages/go_router). Each file has one
+job, so the router does not grow with the app:
 
 | File | What it holds |
 |---|---|
-| `app_routes.dart` | `AppRoutes`: every path as a constant, and `publicRoutes` |
-| `app_router.dart` | $router, the route table and the redirect |
+| `config/router/app_routes.dart` | `AppRoutes`: every path as a constant${o.withAuthFeature ? ', and `publicRoutes`' : ''} |
+| `config/router/app_router.dart` | $router: the setup, and each feature's list put together |
+${o.withAuthFeature ? '| `config/router/auth_redirect.dart` | `authRedirect`: who may see which route |\n' : ''}| `features/<f>/presentation/<f>_routes.dart` | The `GoRoute` of each screen of that feature |
 
 ## Navigating
 
 ```dart
 context.go(AppRoutes.orders);            // replace the stack: tabs, after sign-in
-context.push(AppRoutes.orderDetail);     // on top: a detail, a form
+context.push(AppRoutes.ordersCreate);    // on top: a detail, a form
 context.pop();                           // back
 ```
 
 Always use the `AppRoutes` constant, never a string. Outside the widget tree
 (a notification tap, a service), navigate with $noContext.
-
-## The account screens
-
-`AppRoutes.forgotPassword` is public, so it opens signed out.
-`AppRoutes.verifyEmail` is where the redirect holds a signed-in user whose
-address is not verified, and it leaves by itself once it is. Neither needs a
-check in the screen.
-
+$accountScreens
 ## Adding a screen
 
-`moarch create feature <name>` adds `AppRoutes.<name>` and its `GoRoute` for
-you, above the `// moarch:routes` comment in each file — keep those lines
-where they are. By hand:
+`moarch create feature orders` adds `AppRoutes.orders` and `ordersRoutes`;
+`moarch create screen orders create` adds `AppRoutes.ordersCreate` and its
+`GoRoute` to that list. Both write above the `// moarch:routes` comment in
+each file — keep those lines where they are. By hand:
 
 1. Add the path to `AppRoutes`.
-2. Add a `GoRoute` to `app_router.dart` pointing at $target.
-3. A route with a parameter reads it from `state.pathParameters['id']`.
+2. Add a `GoRoute` to the feature's routes, pointing at $target.
+
+## A path with a parameter
+
+The constant is the pattern the router matches. A helper beside it builds the
+location, so no screen puts the string together:
+
+```dart
+// AppRoutes
+static const ordersDetail = '/orders/:id';
+static String ordersDetailOf(String id) => '/orders/\$id';
+
+// ordersRoutes, below any fixed path such as /orders/create
+GoRoute(
+  path: AppRoutes.ordersDetail,
+  builder: (context, state) =>
+      OrdersDetail${o.bloc ? 'Page' : 'View'}(id: state.pathParameters['id']!),
+),
+
+// a tap
+context.push(AppRoutes.ordersDetailOf(order.id));
+```
 $auth$links''';
   }
 
@@ -1090,6 +1125,7 @@ one file shows the raw key in that language — easy to miss in review.
 1. Add `assets/translations/<code>.json` with every key.
 2. Add the `Locale` to `supportedLocales` in `main.dart`.
 3. On iOS, add the language to `CFBundleLocalizations` in `Info.plist`.
+4. Translate `AppTexts` too, as below.
 '''
         : '''
 ## Where strings live
@@ -1122,9 +1158,22 @@ easy to miss in review.
 1. Add `lib/l10n/app_<code>.arb` with every key.
 2. Run `fvm flutter gen-l10n`; `supportedLocales` picks it up.
 3. On iOS, add the language to `CFBundleLocalizations` in `Info.plist`.
+4. Translate `AppTexts` too, as below.
 ''';
     return '''
 ${header('Localization', 'How the app is translated.')}$body
+## What the app says by itself
+
+The words of the shared widgets, the validators and the errors ("Try again",
+"This field is required", "No internet connection") are in
+`lib/core/constants/app_texts.dart` and not in the translation files:
+`moarch update` refreshes the code that reads them, and never touches your
+translations, so a new text cannot be a missing key. A widget reads `AppTexts.of(context)`, other code
+`AppTexts.current`, which `main.dart` keeps on the language in use.
+
+For another language, add a class like `PortugueseTexts` and its case in
+`_in`. A text the class does not override stays in English.
+
 ## Moving hard-coded strings
 
 ```bash

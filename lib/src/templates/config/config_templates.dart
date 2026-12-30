@@ -4,36 +4,11 @@ import '../../utils/dart_source.dart';
 class ConfigTemplates {
   ConfigTemplates._();
 
-  /// Returns the generated appRoutes template.
-  static String appRoutes() => r'''
-abstract final class AppRoutes {
-  static const home = '/';
-  static const splash = '/splash';
-  static const login = '/login';
-  static const register = '/register';
-  static const forgotPassword = '/forgot-password';
-
-  /// Where the router holds a signed-in user whose email is not verified.
-  static const verifyEmail = '/verify-email';
-
-  /// Routes reachable without a session.
-  static const publicRoutes = {login, register, forgotPassword};
-
-  // `moarch create feature` adds each feature's path above the next line — keep it.
-  // moarch:routes
-
-  // A pattern GoRouter matches, and an `Of` helper that builds the location.
-  static const featureDetail = '/detail/:id';
-
-  static String featureDetailOf(String id) => '/detail/$id';
-}
-''';
-
   /// Returns the generated appEnv template.
   static String appEnv() => r'''
 import 'package:envied/envied.dart';
 
-// Needs BASE_URL in .env, then: fvm dart run build_runner build --delete-conflicting-outputs
+// Needs BASE_URL in .env, then: fvm dart run build_runner build
 
 part 'app_env.g.dart';
 

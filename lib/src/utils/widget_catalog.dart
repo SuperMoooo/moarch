@@ -258,9 +258,7 @@ class WidgetSpec {
   /// The directory under `lib/shared/` this entry is written into.
   ///
   /// `widgets` for the kit itself, and `views` for the one entry that is a
-  /// route rather than a piece of the kit. The generated shape already draws
-  /// that line — a feature's screens live in `presentation/views/` — so a
-  /// screen belonging to no feature is a `shared/views/` file, not a widget.
+  /// route rather than a piece of the kit: a screen belonging to no feature.
   final String dir;
 
   /// Path relative to `lib/`, forward-slash form: what the manifest keys on
@@ -349,8 +347,8 @@ abstract final class WidgetCatalog {
       title: 'DesignSystemView',
       file: 'design_system_view.dart',
       dir: 'views',
-      template: SharedTemplates.designSystemView,
-      variantTemplate: (v) => SharedTemplates.designSystemView(
+      template: designSystemViewTemplate,
+      variantTemplate: (v) => designSystemViewTemplate(
         withDark: v.hasDarkTheme,
         stateManagement: v.stateManagement,
       ),
@@ -368,7 +366,7 @@ abstract final class WidgetCatalog {
       name: 'variants',
       title: 'AppVariant',
       file: 'app_variants.dart',
-      template: SharedTemplates.appVariants,
+      template: appVariantsTemplate,
       category: 'Layout & content',
       common: true,
       description:
@@ -379,7 +377,7 @@ abstract final class WidgetCatalog {
       name: 'input-config',
       title: 'AppInputConfig',
       file: 'inputs/app_input_config.dart',
-      template: SharedTemplates.appInputConfig,
+      template: appInputConfigTemplate,
       category: 'Inputs',
       deps: ['variants'],
       common: true,
@@ -390,7 +388,7 @@ abstract final class WidgetCatalog {
       name: 'input-style',
       title: 'AppInputStyle',
       file: 'inputs/app_input_style.dart',
-      template: SharedTemplates.appInputStyle,
+      template: appInputStyleTemplate,
       category: 'Inputs',
       common: true,
       deps: ['input-config'],
@@ -401,7 +399,7 @@ abstract final class WidgetCatalog {
       name: 'input-title',
       title: 'InputTitle',
       file: 'inputs/input_title.dart',
-      template: SharedTemplates.inputTitle,
+      template: inputTitleTemplate,
       category: 'Inputs',
       common: true,
       deps: ['input-style'],
@@ -412,7 +410,7 @@ abstract final class WidgetCatalog {
       name: 'input-format',
       title: 'AppInputFormat',
       file: 'inputs/app_input_format.dart',
-      template: SharedTemplates.appInputFormat,
+      template: appInputFormatTemplate,
       category: 'Inputs',
       common: true,
       description:
@@ -422,7 +420,7 @@ abstract final class WidgetCatalog {
       name: 'input',
       title: 'AppInput',
       file: 'inputs/app_input.dart',
-      template: SharedTemplates.appInput,
+      template: appInputTemplate,
       category: 'Inputs',
       common: true,
       deps: ['input-style', 'input-title', 'input-format'],
@@ -433,7 +431,7 @@ abstract final class WidgetCatalog {
       name: 'picker-sheet',
       title: 'CupertinoPickerSheet',
       file: 'inputs/cupertino_picker_sheet.dart',
-      template: SharedTemplates.cupertinoPickerSheet,
+      template: cupertinoPickerSheetTemplate,
       category: 'Inputs',
       description:
           'Cancel/Done bottom sheet around an iOS wheel, on the app\'s own surface colors — what the date and time fields open off Android.',
@@ -442,7 +440,7 @@ abstract final class WidgetCatalog {
       name: 'date-input',
       title: 'AppDateInput',
       file: 'inputs/app_date_input.dart',
-      template: SharedTemplates.dateInput,
+      template: dateInputTemplate,
       category: 'Inputs',
       deps: ['input-style', 'input-title', 'picker-sheet'],
       description:
@@ -452,7 +450,7 @@ abstract final class WidgetCatalog {
       name: 'time-input',
       title: 'AppTimeInput',
       file: 'inputs/app_time_input.dart',
-      template: SharedTemplates.timeInput,
+      template: timeInputTemplate,
       category: 'Inputs',
       deps: ['input-style', 'input-title', 'picker-sheet'],
       description:
@@ -462,7 +460,7 @@ abstract final class WidgetCatalog {
       name: 'search-sheet',
       title: 'SearchPickerSheet',
       file: 'inputs/search_picker_sheet.dart',
-      template: SharedTemplates.searchPickerSheet,
+      template: searchPickerSheetTemplate,
       category: 'Inputs',
       deps: ['input-style', 'search-field'],
       description:
@@ -472,7 +470,7 @@ abstract final class WidgetCatalog {
       name: 'dropdown',
       title: 'AppDropdownInput',
       file: 'inputs/app_dropdown_input.dart',
-      template: SharedTemplates.appDropdown,
+      template: appDropdownTemplate,
       category: 'Inputs',
       deps: ['input-style', 'input-title', 'search-sheet'],
       description:
@@ -568,7 +566,7 @@ abstract final class WidgetCatalog {
       name: 'checkbox',
       title: 'AppCheckbox',
       file: 'inputs/app_checkbox.dart',
-      template: SharedTemplates.appCheckbox,
+      template: appCheckboxTemplate,
       category: 'Inputs',
       deps: ['input-style'],
       description: 'Variant-colored checkbox, square or circular.',
@@ -577,7 +575,7 @@ abstract final class WidgetCatalog {
       name: 'checkbox-label',
       title: 'AppCheckboxLabel',
       file: 'inputs/app_checkbox_label.dart',
-      template: SharedTemplates.appCheckboxLabel,
+      template: appCheckboxLabelTemplate,
       category: 'Inputs',
       deps: ['checkbox', 'input-title'],
       description:
@@ -587,7 +585,7 @@ abstract final class WidgetCatalog {
       name: 'switch',
       title: 'AppSwitch',
       file: 'inputs/app_switch.dart',
-      template: SharedTemplates.appSwitch,
+      template: appSwitchTemplate,
       category: 'Inputs',
       deps: ['input-style'],
       description: 'On/off toggle for settings rows.',
@@ -596,7 +594,7 @@ abstract final class WidgetCatalog {
       name: 'segmented',
       title: 'AppSegmented',
       file: 'inputs/app_segmented.dart',
-      template: SharedTemplates.appSegmented,
+      template: appSegmentedTemplate,
       category: 'Inputs',
       deps: ['input-style'],
       description: 'Exclusive segmented control (Day/Week/Month-style).',
@@ -605,7 +603,7 @@ abstract final class WidgetCatalog {
       name: 'choice-chip',
       title: 'AppChoiceChip',
       file: 'inputs/app_choice_chip.dart',
-      template: SharedTemplates.appChoiceChip,
+      template: appChoiceChipTemplate,
       category: 'Inputs',
       deps: ['input-style'],
       description: 'Selectable chip for tag/filter rows.',
@@ -614,7 +612,7 @@ abstract final class WidgetCatalog {
       name: 'radio-group',
       title: 'AppRadioGroup',
       file: 'inputs/app_radio_group.dart',
-      template: SharedTemplates.appRadioGroup,
+      template: appRadioGroupTemplate,
       category: 'Inputs',
       deps: ['input-style', 'input-title'],
       description:
@@ -624,7 +622,7 @@ abstract final class WidgetCatalog {
       name: 'slider',
       title: 'AppSlider',
       file: 'inputs/app_slider.dart',
-      template: SharedTemplates.appSlider,
+      template: appSliderTemplate,
       category: 'Inputs',
       deps: ['input-style'],
       description: 'Variant-colored slider with an optional value label.',
@@ -643,7 +641,7 @@ abstract final class WidgetCatalog {
       name: 'otp',
       title: 'AppOtpInput',
       file: 'inputs/app_otp_input.dart',
-      template: SharedTemplates.appOtpInput,
+      template: appOtpInputTemplate,
       category: 'Inputs',
       deps: ['input-style', 'input-title'],
       description:
@@ -654,12 +652,12 @@ abstract final class WidgetCatalog {
       name: 'search-field',
       title: 'AppSearchField',
       file: 'inputs/app_search_field.dart',
-      template: SharedTemplates.appSearchField,
+      template: appSearchFieldTemplate,
       // Only the doc varies: a bloc project debounces a remote search in an
       // EventTransformer, so sending it through DebouncerService as well
       // would debounce it twice.
       variantTemplate: (v) =>
-          SharedTemplates.appSearchField(stateManagement: v.stateManagement),
+          appSearchFieldTemplate(stateManagement: v.stateManagement),
       category: 'Inputs',
       deps: ['input-style', 'icon-button'],
       description:
@@ -669,7 +667,7 @@ abstract final class WidgetCatalog {
       name: 'stepper',
       title: 'AppStepper',
       file: 'inputs/app_stepper.dart',
-      template: SharedTemplates.appStepper,
+      template: appStepperTemplate,
       category: 'Inputs',
       deps: ['input-style'],
       description:
@@ -681,9 +679,9 @@ abstract final class WidgetCatalog {
       name: 'button',
       title: 'AppButton',
       file: 'buttons/app_button.dart',
-      template: SharedTemplates.appButton,
+      template: appButtonTemplate,
       variantTemplate: (v) =>
-          SharedTemplates.appButton(hasBiometricAuth: v.hasBiometric),
+          appButtonTemplate(hasBiometricAuth: v.hasBiometric),
       category: 'Buttons & icons',
       deps: ['variants'],
       common: true,
@@ -704,7 +702,7 @@ abstract final class WidgetCatalog {
       name: 'leading-icon',
       title: 'AppLeadingIcon',
       file: 'icons/app_leading_icon.dart',
-      template: SharedTemplates.appLeadingIcon,
+      template: appLeadingIconTemplate,
       category: 'Buttons & icons',
       deps: ['variants'],
       common: true,
@@ -715,7 +713,7 @@ abstract final class WidgetCatalog {
       name: 'icon-button',
       title: 'AppIconButton',
       file: 'buttons/app_icon_button.dart',
-      template: SharedTemplates.appIconButton,
+      template: appIconButtonTemplate,
       category: 'Buttons & icons',
       deps: ['variants'],
       description:
@@ -725,7 +723,7 @@ abstract final class WidgetCatalog {
       name: 'fab',
       title: 'AppFab',
       file: 'buttons/app_fab.dart',
-      template: SharedTemplates.appFab,
+      template: appFabTemplate,
       category: 'Buttons & icons',
       deps: ['button'],
       description:
@@ -747,7 +745,7 @@ abstract final class WidgetCatalog {
       name: 'single-scroll-view',
       title: 'AppSingleScrollView',
       file: 'layouts/app_single_scroll_view.dart',
-      template: SharedTemplates.appSingleScrollView,
+      template: appSingleScrollViewTemplate,
       category: 'Layout & content',
       description:
           'Scrollable page body with the safe area, page padding and keyboard dismissal already decided; optional viewport fill and keyboard inset.',
@@ -765,7 +763,7 @@ abstract final class WidgetCatalog {
       name: 'list-tile',
       title: 'AppListTile',
       file: 'lists/app_list_tile.dart',
-      template: SharedTemplates.appListTile,
+      template: appListTileTemplate,
       category: 'Layout & content',
       deps: ['variants'],
       description: 'Settings/menu row: leading, title/subtitle, trailing, tap.',
@@ -774,7 +772,7 @@ abstract final class WidgetCatalog {
       name: 'card',
       title: 'AppCard',
       file: 'cards/app_card.dart',
-      template: SharedTemplates.appCard,
+      template: appCardTemplate,
       category: 'Layout & content',
       deps: ['variants'],
       description:
@@ -784,7 +782,7 @@ abstract final class WidgetCatalog {
       name: 'card-tile',
       title: 'AppCardTile',
       file: 'lists/app_card_tile.dart',
-      template: SharedTemplates.appCardTile,
+      template: appCardTileTemplate,
       category: 'Layout & content',
       deps: ['card', 'list-tile'],
       description:
@@ -812,7 +810,7 @@ abstract final class WidgetCatalog {
       name: 'badge',
       title: 'AppBadge',
       file: 'indicators/app_badge.dart',
-      template: SharedTemplates.appBadge,
+      template: appBadgeTemplate,
       category: 'Layout & content',
       deps: ['variants'],
       description: 'Count or dot badge over a child (e.g. a nav icon).',
@@ -821,7 +819,7 @@ abstract final class WidgetCatalog {
       name: 'tag',
       title: 'AppTag',
       file: 'indicators/app_tag.dart',
-      template: SharedTemplates.appTag,
+      template: appTagTemplate,
       category: 'Layout & content',
       deps: ['variants'],
       description: 'Small status pill — Active / Pending / Failed.',
@@ -830,7 +828,7 @@ abstract final class WidgetCatalog {
       name: 'section-header',
       title: 'AppSectionHeader',
       file: 'lists/app_section_header.dart',
-      template: SharedTemplates.appSectionHeader,
+      template: appSectionHeaderTemplate,
       category: 'Layout & content',
       description:
           'Heading above a group of rows: title, optional subtitle, optional "See all" action.',
@@ -849,7 +847,7 @@ abstract final class WidgetCatalog {
       name: 'expansion-tile',
       title: 'AppExpansionTile',
       file: 'lists/app_expansion_tile.dart',
-      template: SharedTemplates.appExpansionTile,
+      template: appExpansionTileTemplate,
       category: 'Layout & content',
       deps: ['card'],
       description:
@@ -907,7 +905,7 @@ abstract final class WidgetCatalog {
       name: 'loading-data',
       title: 'AppLoadingData',
       file: 'loadings/app_loading_data.dart',
-      template: SharedTemplates.appLoadingData,
+      template: appLoadingDataTemplate,
       category: 'Feedback & loading',
       common: true,
       description: 'Full-screen centered spinner for a loading route.',
@@ -916,7 +914,7 @@ abstract final class WidgetCatalog {
       name: 'loading-overlay',
       title: 'AppLoadingActionOverlay',
       file: 'loadings/app_loading_action_overlay.dart',
-      template: SharedTemplates.appLoadingAction,
+      template: appLoadingActionTemplate,
       category: 'Feedback & loading',
       description:
           'Full-screen blocking overlay with a spinner and rotating reassurance messages.',
@@ -925,7 +923,7 @@ abstract final class WidgetCatalog {
       name: 'skeleton-list',
       title: 'AppSkeletonList',
       file: 'loadings/app_skeleton_list.dart',
-      template: SharedTemplates.appSkeletonList,
+      template: appSkeletonListTemplate,
       category: 'Feedback & loading',
       packages: ['skeletonizer: '],
       description: 'Shimmering placeholder list for content that is loading.',
@@ -934,7 +932,7 @@ abstract final class WidgetCatalog {
       name: 'screen-lock',
       title: 'AppScreenLock',
       file: 'loadings/app_screen_lock.dart',
-      template: SharedTemplates.appScreenLock,
+      template: appScreenLockTemplate,
       category: 'Feedback & loading',
       description:
           'Freezes a screen (PopScope + AbsorbPointer) while an action is in flight.',
@@ -943,7 +941,7 @@ abstract final class WidgetCatalog {
       name: 'error-view',
       title: 'ErrorView',
       file: 'error_view.dart',
-      template: SharedTemplates.errorView,
+      template: errorViewTemplate,
       category: 'Feedback & loading',
       common: true,
       description: 'Inline error state with icon, message and optional retry.',
@@ -952,7 +950,7 @@ abstract final class WidgetCatalog {
       name: 'empty-view',
       title: 'EmptyView',
       file: 'empty_view.dart',
-      template: SharedTemplates.emptyView,
+      template: emptyViewTemplate,
       category: 'Feedback & loading',
       common: true,
       description: 'Inline empty state with icon, message and optional action.',
@@ -961,7 +959,7 @@ abstract final class WidgetCatalog {
       name: 'banner',
       title: 'AppBanner',
       file: 'feedback/app_banner.dart',
-      template: SharedTemplates.appBanner,
+      template: appBannerTemplate,
       category: 'Feedback & loading',
       deps: ['tag', 'icon-button'],
       description:
@@ -971,7 +969,7 @@ abstract final class WidgetCatalog {
       name: 'progress-bar',
       title: 'AppProgressBar',
       file: 'feedback/app_progress_bar.dart',
-      template: SharedTemplates.appProgressBar,
+      template: appProgressBarTemplate,
       category: 'Feedback & loading',
       deps: ['variants'],
       description:
@@ -1069,7 +1067,7 @@ abstract final class WidgetCatalog {
       name: 'toast',
       title: 'AppToast',
       file: 'overlays/app_toast.dart',
-      template: SharedTemplates.appToast,
+      template: appToastTemplate,
       category: 'Overlays',
       deps: ['variants'],
       common: true,
@@ -1081,7 +1079,7 @@ abstract final class WidgetCatalog {
       name: 'bottom-sheet',
       title: 'AppBottomSheetScaffold',
       file: 'overlays/app_bottom_sheet_scaffold.dart',
-      template: SharedTemplates.appBottomSheetScaffold,
+      template: appBottomSheetScaffoldTemplate,
       category: 'Overlays',
       deps: ['variants'],
       common: true,
@@ -1094,7 +1092,7 @@ abstract final class WidgetCatalog {
       name: 'avatar',
       title: 'AppAvatar',
       file: 'media/app_avatar.dart',
-      template: SharedTemplates.appAvatar,
+      template: appAvatarTemplate,
       category: 'Media',
       deps: ['variants'],
       packages: ['cached_network_image: '],
@@ -1104,7 +1102,7 @@ abstract final class WidgetCatalog {
       name: 'image',
       title: 'AppImage',
       file: 'media/app_image.dart',
-      template: SharedTemplates.appImage,
+      template: appImageTemplate,
       category: 'Media',
       packages: ['cached_network_image: '],
       description: 'Network/asset image with placeholder and shape options.',
@@ -1168,7 +1166,7 @@ abstract final class WidgetCatalog {
       name: 'app-bar',
       title: 'AppAppBar',
       file: 'navigation/app_app_bar.dart',
-      template: SharedTemplates.appAppBar,
+      template: appAppBarTemplate,
       category: 'Navigation',
       deps: ['icon-button'],
       description:
@@ -1208,7 +1206,7 @@ abstract final class WidgetCatalog {
       name: 'step-indicator',
       title: 'AppStepIndicator',
       file: 'navigation/app_step_indicator.dart',
-      template: SharedTemplates.appStepIndicator,
+      template: appStepIndicatorTemplate,
       category: 'Navigation',
       deps: ['variants'],
       description:

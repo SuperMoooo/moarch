@@ -37,10 +37,10 @@ steps below exist.
    one-line `description`. Without it, `moarch update` can never refresh the
    file.
 
-5. **`init` writes it** — in `commands/init_command.dart`, under the checklist
-   option it belongs to, through `FileUtils.writeFile` (never clobbers; use
-   `overwriteWhen` only for a file `flutter create` wrote). The manifest
-   records it automatically.
+5. **`init` writes it** — its slug goes in `InitPlan`'s spec names
+   (`lib/src/init/init_plan.dart`), under the checklist option it belongs to.
+   `FileUtils.writeFile` never clobbers (`overwriteWhen` only for a file
+   `flutter create` wrote), and the manifest records it automatically.
 
 6. **Files moarch does not own** (gradle, manifest, plist, Podfile, Swift,
    Kotlin, pubspec) are patched by the matching `utils/*_utils.dart`, never
@@ -66,8 +66,8 @@ steps below exist.
 - `test/<thing>_test.dart` asserts on the generated source text: the
   options that add or remove chunks, both stacks, and that nothing leaks
   between them.
-- `README.md` (the package's) describes what `init` generates; the generated
-  project's README comes from `readme_templates.dart`.
+- `README.md` (the package's) stays short: a line for what `init` generates,
+  the detail in `docs/guides/`. The generated project's README comes from `readme_templates.dart`.
 - A `CHANGELOG.md` entry — see the `release` skill.
 
 ## Done when

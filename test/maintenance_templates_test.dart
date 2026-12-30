@@ -26,7 +26,10 @@ void main() {
       expect(source, contains("title: _text(map['title'])"));
       expect(source, contains("message: _text(map['message'])"));
       expect(source, contains('trimmed.isEmpty ? null : trimmed'));
-      expect(source, contains("status.title ?? 'Under maintenance'"));
+      expect(
+        source,
+        contains('status.title ?? AppTexts.of(context).maintenanceTitle'),
+      );
     });
 
     test('blocks by replacing the app, not by covering it', () {

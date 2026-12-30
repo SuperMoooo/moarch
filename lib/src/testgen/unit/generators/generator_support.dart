@@ -37,10 +37,10 @@ class ImportResolver {
   /// Conventional folders a custom type's defining file can live in, in
   /// search-priority order.
   static const typeFolders = [
-    'domain/entities',
     'data/models',
+    'presentation/shared',
+    'domain/entities',
     'domain/models',
-    'presentation/states',
   ];
 
   /// Resolves the import(s) needed for [repo]'s mock class to compile, trying
@@ -198,9 +198,8 @@ class ImportResolver {
     if (lower.endsWith('entity')) return 'domain/entities';
     if (lower.endsWith('model')) return 'data/models';
     if (lower.endsWith('data')) return 'data/models';
-    if (lower.endsWith('state')) return 'presentation/states';
-    // Default — most custom return types in Clean Architecture are entities.
-    return 'domain/entities';
+    if (lower.endsWith('state')) return 'presentation/shared';
+    return 'data/models';
   }
 
   /// Looks for an import already declared in the source file whose target

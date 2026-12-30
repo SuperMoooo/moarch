@@ -83,6 +83,10 @@ void main() {
   late Directory dir;
 
   File file(String relative) => File(p.join(dir.path, relative));
+  void write(String relative, String content) =>
+      File(p.join(dir.path, relative))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(content);
   String read(String relative) => file(relative).readAsStringSync();
 
   setUp(() async {
@@ -289,6 +293,69 @@ android {
         read('docs/DEEP_LINKS.md'),
         allOf(contains('"com.acme.shop"'), contains('.com.acme.Shop"')),
       );
+    });
+
+    test(
+      'a feature folder called build is renamed, build output is not',
+      () async {
+        write(
+          'lib/features/build/build.dart',
+          "const id = 'com.example.my_app';",
+        );
+        write('build/app/output.txt', 'com.example.my_app');
+        write('android/app/build/output.txt', 'com.example.my_app');
+
+        expect(await run(['com.acme.shop']), 0);
+
+        expect(
+          read('lib/features/build/build.dart'),
+          contains('com.acme.shop'),
+        );
+        expect(read('build/app/output.txt'), 'com.example.my_app');
+        expect(read('android/app/build/output.txt'), 'com.example.my_app');
+      },
+    );
+
+    test('a declared id of one word stops the run', () async {
+      write(
+        'android/app/build.gradle.kts',
+        'android {\n  namespace = "for"\n}\n',
+      );
+      write('lib/loop.dart', 'void run() { for (;;) {} }');
+
+      expect(await run(['com.acme.shop']), 1);
+
+      expect(read('lib/loop.dart'), contains('for (;;)'));
+    });
+
+    test('sources behind a link stop the run', () async {
+      final outside = Directory.systemTemp.createTempSync('linked_sources');
+      addTearDown(() => outside.deleteSync(recursive: true));
+      final source = Directory(p.join(dir.path, 'android/app/src/main/kotlin'));
+      final activity =
+          File(p.join(outside.path, 'com/example/my_app/MainActivity.kt'))
+            ..createSync(recursive: true)
+            ..writeAsStringSync('package com.example.my_app\n');
+      source.deleteSync(recursive: true);
+      if (Platform.isWindows) {
+        Process.runSync('cmd', [
+          '/c',
+          'mklink',
+          '/J',
+          p.normalize(source.path),
+          outside.path,
+        ]);
+      } else {
+        Link(source.path).createSync(outside.path);
+      }
+      expect(FileSystemEntity.isLinkSync(source.path), isTrue);
+      final gradle = read('android/app/build.gradle.kts');
+
+      expect(await run(['com.acme.shop']), 1);
+
+      expect(activity.existsSync(), isTrue);
+      expect(read('android/app/build.gradle.kts'), gradle);
+      Link(source.path).deleteSync();
     });
 
     test('a file the manifest vouched for stays moarch\'s own', () async {

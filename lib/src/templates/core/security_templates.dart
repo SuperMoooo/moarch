@@ -58,6 +58,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
 import 'package:local_auth_darwin/types/auth_messages_ios.dart';
 
+import '../constants/app_texts.dart';
 import '../utils/app_logger.dart';
 
 class BiometricService {
@@ -72,14 +73,14 @@ class BiometricService {
 
   Future<bool> authenticate() {
     return _auth.authenticate(
-      localizedReason: 'Please authenticate to continue',
+      localizedReason: AppTexts.current.authenticateToContinue,
       biometricOnly: false,
-      authMessages: const <AuthMessages>[
+      authMessages: <AuthMessages>[
         AndroidAuthMessages(
-          signInTitle: 'Authentication required',
-          cancelButton: 'Cancel',
+          signInTitle: AppTexts.current.authenticationRequired,
+          cancelButton: AppTexts.current.cancel,
         ),
-        IOSAuthMessages(),
+        const IOSAuthMessages(),
       ],
     );
   }
@@ -92,20 +93,23 @@ class BiometricService {
     try {
       final didAuthenticate = await authenticate();
       if (!didAuthenticate) {
-        _showFeedback(messenger, 'Authentication failed');
+        _showFeedback(messenger, AppTexts.current.authenticationFailed);
         return false;
       }
       return true;
     } on LocalAuthException catch (e) {
       appLogger.e('LocalAuthException: ${e.code.name} - ${e.description}');
       final message = e.code == LocalAuthExceptionCode.noCredentialsSet
-          ? 'Device has no lock method configured'
-          : e.description ?? 'Authentication error';
+          ? AppTexts.current.noLockMethod
+          : e.description ?? AppTexts.current.authenticationFailed;
       _showFeedback(messenger, message);
       return false;
     } on PlatformException catch (e) {
       appLogger.e('PlatformException: ${e.message}');
-      _showFeedback(messenger, e.message ?? 'Authentication error');
+      _showFeedback(
+        messenger,
+        e.message ?? AppTexts.current.authenticationFailed,
+      );
       return false;
     }
   }
@@ -119,6 +123,8 @@ class BiometricService {
 
   /// Returns the generated validationService template.
   static String validationService() => r'''
+import '../constants/app_texts.dart';
+
 /// What a value is meant to be — drives the rule and the tidying it gets.
 enum InputType {
   text,
@@ -131,22 +137,7 @@ enum InputType {
   creditCard,
   cardExpiry,
   cvv,
-  filePath;
-
-  /// How the type is named in a message — 'card number', not 'creditCard'.
-  String get label => switch (this) {
-    InputType.text => 'text',
-    InputType.email => 'email',
-    InputType.url => 'URL',
-    InputType.phone => 'phone number',
-    InputType.password => 'password',
-    InputType.username => 'username',
-    InputType.number => 'number',
-    InputType.creditCard => 'card number',
-    InputType.cardExpiry => 'expiry date',
-    InputType.cvv => 'security code',
-    InputType.filePath => 'file path',
-  };
+  filePath,
 }
 
 /// The outcome of validating one value.
@@ -247,17 +238,17 @@ class ValidationService {
     final cleaned = _clean(value, inputType, trim: trimWhitespace);
 
     if (cleaned.isEmpty) {
-      return ValidationResult.invalid('Cannot be blank', value);
+      return ValidationResult.invalid(AppTexts.current.blank, value);
     }
     if (cleaned.length < minLength) {
       return ValidationResult.invalid(
-        'Must be at least $minLength characters',
+        AppTexts.current.tooShort(minLength),
         value,
       );
     }
     if (cleaned.length > maxLength) {
       return ValidationResult.invalid(
-        'Must be at most $maxLength characters',
+        AppTexts.current.tooLong(maxLength),
         value,
       );
     }
@@ -290,14 +281,14 @@ class ValidationService {
     if (type == InputType.filePath) {
       for (final pattern in _pathTraversalPatterns) {
         if (pattern.hasMatch(value)) {
-          return 'Contains a path traversal sequence';
+          return AppTexts.current.unsafePath;
         }
       }
     }
 
     if (type == InputType.text) {
       for (final pattern in _markupPatterns) {
-        if (pattern.hasMatch(value)) return 'Contains scripts or markup';
+        if (pattern.hasMatch(value)) return AppTexts.current.unsafeMarkup;
       }
     }
 
@@ -308,52 +299,50 @@ class ValidationService {
     InputType.email =>
       value.length <= 254 && _emailRegex.hasMatch(value)
           ? null
-          : 'Invalid ${type.label}',
+          : AppTexts.current.invalidEmail,
     InputType.url => _urlError(value),
     InputType.phone => _phoneError(value),
     InputType.username =>
-      _usernameRegex.hasMatch(value)
-          ? null
-          : 'Use 3-20 letters, numbers, - or _',
+      _usernameRegex.hasMatch(value) ? null : AppTexts.current.invalidUsername,
     InputType.password => _passwordError(value),
     InputType.number =>
-      num.tryParse(value) == null ? 'Invalid ${type.label}' : null,
+      num.tryParse(value) == null ? AppTexts.current.invalidNumber : null,
     InputType.creditCard => _cardError(value),
     InputType.cardExpiry => _expiryError(value),
     InputType.cvv =>
       _cvvRegex.hasMatch(value.replaceAll(_nonDigits, ''))
           ? null
-          : 'Invalid ${type.label}',
+          : AppTexts.current.invalidSecurityCode,
     InputType.text || InputType.filePath => null,
   };
 
   static String? _urlError(String value) {
     final uri = Uri.tryParse(value);
-    if (uri == null || !uri.hasScheme) return 'Invalid URL';
+    if (uri == null || !uri.hasScheme) return AppTexts.current.invalidUrl;
 
     if (uri.scheme != 'http' && uri.scheme != 'https') {
-      return 'Only http and https links are allowed';
+      return AppTexts.current.unsupportedLink;
     }
-    if (uri.host.isEmpty) return 'Invalid URL';
+    if (uri.host.isEmpty) return AppTexts.current.invalidUrl;
     return null;
   }
 
   static String? _phoneError(String value) {
-    if (!_phoneShapeRegex.hasMatch(value)) return 'Invalid phone number';
+    if (!_phoneShapeRegex.hasMatch(value)) return AppTexts.current.invalidPhone;
 
     // E.164 tops out at 15 digits, and nothing shorter than 7 is dialable.
     final digits = value.replaceAll(_nonDigits, '').length;
-    return digits < 7 || digits > 15 ? 'Invalid phone number' : null;
+    return digits < 7 || digits > 15 ? AppTexts.current.invalidPhone : null;
   }
 
   static String? _passwordError(String value) {
     final policy = passwordPolicy;
 
     if (value.length < policy.minLength) {
-      return 'Password must be at least ${policy.minLength} characters';
+      return AppTexts.current.passwordTooShort(policy.minLength);
     }
     if (value.length > policy.maxLength) {
-      return 'Password must be at most ${policy.maxLength} characters';
+      return AppTexts.current.passwordTooLong(policy.maxLength);
     }
     if (policy.requiredClasses <= 0) return null;
 
@@ -365,24 +354,27 @@ class ValidationService {
     ].where((pattern) => pattern.hasMatch(value)).length;
 
     if (classes < policy.requiredClasses) {
-      return 'Password needs ${policy.requiredClasses} of: an upper case '
-          'letter, a lower case letter, a number, a symbol';
+      return AppTexts.current.passwordTooSimple(policy.requiredClasses);
     }
     return null;
   }
 
   static String? _cardError(String value) {
     final digits = value.replaceAll(_nonDigits, '');
-    if (digits.length < 13 || digits.length > 19) return 'Invalid card number';
-    return luhnCheck(digits) ? null : 'Invalid card number';
+    if (digits.length < 13 || digits.length > 19) {
+      return AppTexts.current.invalidCard;
+    }
+    return luhnCheck(digits) ? null : AppTexts.current.invalidCard;
   }
 
   static String? _expiryError(String value) {
     final digits = value.replaceAll(_nonDigits, '');
-    if (digits.length != 4 && digits.length != 6) return 'Invalid expiry date';
+    if (digits.length != 4 && digits.length != 6) {
+      return AppTexts.current.invalidExpiry;
+    }
 
     final month = int.parse(digits.substring(0, 2));
-    if (month < 1 || month > 12) return 'Invalid expiry date';
+    if (month < 1 || month > 12) return AppTexts.current.invalidExpiry;
 
     final year = digits.length == 4
         ? 2000 + int.parse(digits.substring(2))
@@ -390,7 +382,9 @@ class ValidationService {
 
     // Day 0 of next month: a card is good through the month it names.
     final expiresAt = DateTime(year, month + 1, 0, 23, 59, 59);
-    return expiresAt.isBefore(DateTime.now()) ? 'Card has expired' : null;
+    return expiresAt.isBefore(DateTime.now())
+        ? AppTexts.current.expiredCard
+        : null;
   }
 
   /// The Luhn checksum of a card number.

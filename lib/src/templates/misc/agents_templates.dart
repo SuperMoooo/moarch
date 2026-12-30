@@ -133,7 +133,7 @@ bare `flutter` or `dart` — the one on `PATH` may be a different version.
 
 ```bash
 fvm flutter pub get
-fvm dart run build_runner build --delete-conflicting-outputs   # after editing a model or .env
+fvm dart run build_runner build   # after editing a model or .env
 fvm dart format .
 fvm flutter analyze
 fvm flutter test
@@ -150,6 +150,7 @@ the new files match the rest and the tooling can still refresh them:
 | Command | Use it to |
 |---|---|
 | `moarch create feature <name>` | Add a feature — all layers, registered in the locator |
+| `moarch create screen <feature> <name>` | Add a screen to a feature — its folder, registered and routed |
 | `moarch create model <feature> <name> [--from-json sample.json]` | Add a freezed model to a feature |
 | `moarch create widget <name>` | Add a widget from the UI kit (`moarch create widget --list`) |
 | `moarch create tests [feature]` | Generate unit + integration tests from the code — re-run after adding methods |
@@ -178,10 +179,9 @@ it, and read its runtime errors, its log and its widget tree yourself.
 
   static String _layout({required bool bloc, required bool withRouter}) {
     final holder = bloc
-        ? 'blocs/        # <x>_bloc.dart, <x>_event.dart, <x>_state.dart\n'
-              '      pages/        # <x>_page.dart — provides the bloc, what a route points at\n'
-        : 'notifiers/    # <x>_notifier.dart — AsyncNotifier + its provider\n'
-              '      states/       # <x>_state.dart\n';
+        ? '        <x>_bloc.dart, <x>_event.dart, <x>_state.dart\n'
+              '        <x>_page.dart    # provides the bloc, what a route points at\n'
+        : '        <x>_notifier.dart, <x>_state.dart\n';
     return '''
 ## Layout
 
@@ -190,9 +190,9 @@ lib/
   config/
     di/            # get_it: injector.dart + one module per layer
     env/           # AppEnv (envied) — the only reader of .env
-    theme/         # AppTheme${withRouter ? '\n    router/        # GoRouter + AppRoutes' : ''}
+    theme/         # AppTheme${withRouter ? '\n    router/        # AppRoutes (every path), app_router.dart, the auth redirect' : ''}
   core/
-    constants/     # AppDesign (palette, spacing, radii, motion curves), AppAssets, ApiConstants
+    constants/     # AppDesign (palette, spacing, radii, motion curves), AppTexts, AppAssets, ApiConstants
     errors/        # AppException — the one error type the UI sees
     network/ security/ services/ utils/
   features/<feature>/
@@ -201,9 +201,11 @@ lib/
       models/        # the feature's freezed model(s)
       repositories/  # <x>_repository.dart — what the presentation layer calls
     presentation/
-      $holder      views/        # <x>_view.dart — the screen
-      widgets/      # the screens' sections (header, list item, form…), one per file, and
-                    # <x>_skeleton.dart — the loading state (BoneMock data)
+${withRouter ? '      <feature>_routes.dart   # the GoRoute of each of its screens\n' : ''}      <screen>/          # one folder per screen: list/, create/, detail/…
+$holder        <x>_view.dart    # the screen; <x> is <feature>_<screen>
+        widgets/         # its sections (header, list item, form…), one per file, and
+                         # <x>_skeleton.dart — the loading state (BoneMock data)
+      shared/            # what several of the feature's screens use
   shared/
     widgets/       # the UI kit — catalogued in docs/UI_KIT.md
     views/         # screens that belong to no feature
@@ -286,14 +288,17 @@ per tag of the spec, and the payloads as freezed API models. The
   static String _riverpodRules() => r'''
 ## State — Riverpod
 
-- A feature's state holder is an `AsyncNotifier<XState>` in
-  `presentation/notifiers/`, with `ActionNotifierMixin`
-  (`core/utils/action_notifier.dart`).
+- A screen's state holder is an `AsyncNotifier<XState>` in
+  the screen's folder, with `ActionNotifierMixin`
+  (`core/utils/action_notifier.dart`). One per screen; what several screens
+  follow lives in `presentation/shared/`.
 - The state class holds the screen's data plus the one-shot
   `isLoadingAction` / `error` / `success` fields. Every `copyWith` clears the
   last two, which is what makes a toast fire once.
-- Every user action is a notifier method wrapped in `runAction(...)` — it
-  handles loading and `AppException` for you. Do not hand-write
+- Every user action is a notifier method wrapped in
+  `runAction(() => _repo.x(), onDone: (current, result) => …)` — it handles
+  loading and `AppException` for you, and `current` is the state once the call
+  is done. Do not hand-write
   `try` / `catch` / `state = AsyncError(...)` in a notifier.
 - A view draws the notifier with `AppAsyncView` (`shared/widgets/app_async_view.dart`)
   — skeleton, error, empty and body — and reacts to one-shot results with
@@ -305,20 +310,23 @@ per tag of the spec, and the payloads as freezed API models. The
   static String _blocRules() => r'''
 ## State — Bloc
 
-- A feature's state holder is a `Bloc<XEvent, XState>` in
-  `presentation/blocs/`, with `ActionBlocMixin` (`core/utils/app_status.dart`).
+- A screen's state holder is a `Bloc<XEvent, XState>` in
+  the screen's folder, with `ActionBlocMixin` (`core/utils/app_status.dart`).
+  One per screen; what several screens follow lives in `presentation/shared/`.
   Blocs import `package:bloc/bloc.dart`, never Flutter.
 - Events are a `sealed` family of `final class`es, one per user action.
 - The state is **one** `Equatable` class with an `AppStatus status` field plus
   one-shot `errorMessage` / `successMessage` fields that every `copyWith`
   drops. Do not split it into a sealed class per phase. Every field goes into
   `props` and `copyWith`.
-- Every handler runs through `runAction(emit, (current) async { ... })`, which
-  handles loading and `AppException`. Do not hand-write
+- Every handler runs through
+  `runAction(emit, () => _repo.x(), onDone: (current, result) => …)`, which
+  handles loading and `AppException`; `current` is the state once the call is
+  done. Do not hand-write
   `try` / `on AppException` in a handler.
-- `presentation/pages/<x>_page.dart` creates the bloc with
-  `getIt<XBloc>()` in a `BlocProvider`; `views/<x>_view.dart` never touches the
-  locator. Routes point at the page.
+- `<x>_page.dart` creates the bloc with `getIt<XBloc>()` in a
+  `BlocProvider`; `<x>_view.dart` beside it never touches the locator. Routes
+  point at the page.
 - The view uses `BlocConsumer`: the `listener` (with `listenWhen` on the two
   message fields) shows toasts and navigates; the `builder` returns
   `AppStatusView` (`shared/widgets/app_status_view.dart`). Side effects never
@@ -404,8 +412,9 @@ per tag of the spec, and the payloads as freezed API models. The
   `context.statusColors` for success / warning / info.${withDarkTheme ? ' The app has a dark\n  theme, so a literal `Color` is a bug in one of the two.' : ''}${withDarkTheme && withThemeMode ? '\n- Light / dark / system is the user\'s choice, saved across launches:\n  ${bloc ? '`context.read<ThemeModeCubit>().setMode(mode)`' : '`ref.read(themeModeProvider.notifier).setMode(mode)`'}\n  (`core/services/theme_mode_service.dart`). Never set `themeMode` on\n  `MaterialApp` by hand. Other small non-secret settings go through\n  `PreferencesService`; tokens stay in `TokenStorage`.' : ''}
 - **Split a screen by section, not by widget.** A `build` is split into its
   large parts — header, summary, list item, form, footer — as public classes,
-  one per file, in the feature's `presentation/widgets/`
-  (`order_header.dart` → `OrderHeader`); a screen in `lib/shared/views/` puts
+  one per file, in the screen's `widgets/` folder
+  (`order_header.dart` → `OrderHeader`), or in `presentation/shared/widgets/`
+  once a second screen of the feature uses it; a screen in `lib/shared/views/` puts
   them in `lib/shared/widgets/`, and so does a widget a second feature needs.
   A single kit widget (`AppInput`, `AppButton`, a styled `Text`) stays inline
   in its section — never one file per text field. No private widget classes
@@ -423,14 +432,16 @@ per tag of the spec, and the payloads as freezed API models. The
       '''
 ## Adding a feature
 
-1. `moarch create feature <name>` — never create the folders by hand.${withRouter ? '\n   It also adds the route: `AppRoutes.<name>` in `app_routes.dart` and the\n   `GoRoute` in `app_router.dart`${bloc ? ', pointing at the page' : ''}, above `// moarch:routes`.' : ''}
+1. `moarch create feature <name>` — never create the folders by hand.${withRouter ? '\n   It also adds the route: `AppRoutes.<name>` in `app_routes.dart` and the\n   `GoRoute` in `presentation/<name>_routes.dart`${bloc ? ', pointing at the page' : ''}, above `// moarch:routes`.' : ''}
 2. Fields on `data/models/<name>_model.dart`, then run `build_runner`.
 3. Methods on `data/repositories/<name>_repository.dart`, with the call
    itself in the datasource.
 4. ${bloc ? 'An event per action, a handler through `runAction`, and the fields on the state\n   (`copyWith`, `props`).' : 'A notifier method per action through `runAction`, and the fields on the state\n   (`copyWith`).'}
-5. The screen in `presentation/views/`, from the UI kit, and its loading
-   skeleton in `presentation/widgets/<x>_skeleton.dart` (the same rows over
-   `BoneMock` data).
+5. The screen in `presentation/list/`, from the UI kit, and its loading
+   skeleton in `list/widgets/` (the same rows over `BoneMock` data).
+6. Every further screen (create, detail…): `moarch create screen <name>
+   <screen>`. Each screen has its own folder and its own ${bloc ? 'bloc' : 'notifier'}; what they
+   share goes in `presentation/shared/`.
 ''';
 
   static String _offlineFirst({
@@ -541,7 +552,9 @@ ${withAuthFeature ? '''- The auth repository empties the cache whenever a sessio
 
 User-facing strings live in `assets/translations/*.json` (easy_localization)
 and are read with `'key'.tr()`. Add every new key to **every** language file.
-`moarch l10n extract` moves strings left hard-coded in screens into them.
+`moarch l10n extract` moves strings left hard-coded in screens into them. What the kit, the
+validators and the errors say by themselves is `AppTexts`
+(`core/constants/app_texts.dart`), one class per language.
 '''
       : r'''
 ## Localization
@@ -549,7 +562,9 @@ and are read with `'key'.tr()`. Add every new key to **every** language file.
 User-facing strings live in `lib/l10n/app_*.arb` (flutter_localizations) and
 are read through `AppLocalizations.of(context)`. Add every new key to
 **every** `.arb` file; `fvm flutter gen-l10n` regenerates the accessors.
-`moarch l10n extract` moves strings left hard-coded in screens into them.
+`moarch l10n extract` moves strings left hard-coded in screens into them. What the kit, the
+validators and the errors say by themselves is `AppTexts`
+(`core/constants/app_texts.dart`), one class per language.
 ''';
 
   static String _generated({

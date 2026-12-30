@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:moarch/src/templates/config/config_templates.dart';
+import 'package:moarch/src/templates/config/router_templates.dart';
 import 'package:moarch/src/templates/stack_templates.dart';
 import 'package:moarch/src/utils/router_utils.dart';
 import 'package:moarch/src/utils/state_management.dart';
@@ -11,32 +11,49 @@ void main() {
   late Directory tempDir;
   late String libPath;
 
-  Future<void> writeRouter(StateManagement stateManagement) async {
-    final dir = Directory(p.join(libPath, 'config', 'router'));
-    await dir.create(recursive: true);
-    await File(
+  void write(String path, String content) => File(path)
+    ..parent.createSync(recursive: true)
+    ..writeAsStringSync(content);
+
+  void writeRouter(StateManagement stateManagement) {
+    final templates = StackTemplates(stateManagement);
+    write(
       RouterUtils.routesFileFor(libPath),
-    ).writeAsString(ConfigTemplates.appRoutes());
-    await File(
+      RouterTemplates.appRoutes(withAuth: true),
+    );
+    write(
       RouterUtils.routerFileFor(libPath),
-    ).writeAsString(StackTemplates(stateManagement).appRouter(withAuth: true));
+      templates.appRouter(withAuth: true),
+    );
+    write(
+      RouterUtils.featureRoutesFileFor(libPath, 'auth'),
+      templates.authRoutes(),
+    );
   }
 
-  Future<RoutePatchResult> registerOrders({
-    String screen = 'OrdersPage',
-    String import = '../../features/orders/presentation/pages/orders_page.dart',
-  }) => RouterUtils.register(
+  Future<RoutePatchResult> registerList() => RouterUtils.register(
     libPath,
-    featureName: 'order_history',
+    feature: 'order_history',
+    path: '/order-history',
     varName: 'orderHistory',
-    screen: screen,
-    screenImport: import,
+    screen: 'OrderHistoryListPage',
+    screenImport: 'list/order_history_list_page.dart',
   );
 
-  String routes() =>
-      File(RouterUtils.routesFileFor(libPath)).readAsStringSync();
-  String router() =>
-      File(RouterUtils.routerFileFor(libPath)).readAsStringSync();
+  Future<RoutePatchResult> registerCreate() => RouterUtils.register(
+    libPath,
+    feature: 'order_history',
+    path: '/order-history/create',
+    varName: 'orderHistoryCreate',
+    screen: 'OrderHistoryCreatePage',
+    screenImport: 'create/order_history_create_page.dart',
+  );
+
+  String read(String path) => File(path).readAsStringSync();
+  String routes() => read(RouterUtils.routesFileFor(libPath));
+  String router() => read(RouterUtils.routerFileFor(libPath));
+  String featureRoutesFile() =>
+      RouterUtils.featureRoutesFileFor(libPath, 'order_history');
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('moarch_router_test');
@@ -45,180 +62,191 @@ void main() {
 
   tearDown(() async => tempDir.delete(recursive: true));
 
-  test('the generated router files carry the anchor, on both stacks', () {
-    expect(ConfigTemplates.appRoutes(), contains(RouterUtils.anchor));
-    for (final stack in StateManagement.values) {
-      for (final withAuth in [true, false]) {
-        expect(
-          StackTemplates(stack).appRouter(withAuth: withAuth),
-          contains(RouterUtils.anchor),
-        );
-      }
-    }
-  });
-
-  test('the path is the feature name in kebab-case', () {
-    expect(RouterUtils.pathFor('order_history'), '/order-history');
+  test('the path is the feature and its screen in kebab-case', () {
+    expect(RouterUtils.pathFor(['order_history']), '/order-history');
+    expect(
+      RouterUtils.pathFor(['order_history', 'create']),
+      '/order-history/create',
+    );
   });
 
   for (final stack in StateManagement.values) {
-    test(
-      'adds the path and the GoRoute above the anchors (${stack.name})',
-      () async {
-        await writeRouter(stack);
+    test('the first screen gets a path, the feature its routes file, and the '
+        'router that list (${stack.name})', () async {
+      writeRouter(stack);
 
-        expect(await registerOrders(), RoutePatchResult.added);
+      expect(await registerList(), RoutePatchResult.added);
 
-        expect(
-          routes(),
-          contains(
-            "  static const orderHistory = '/order-history';\n"
-            '  // moarch:routes',
-          ),
-        );
-        final source = router();
-        expect(
-          source,
-          contains(
-            "import '../../features/orders/presentation/pages/orders_page.dart';",
-          ),
-        );
-        // Indented like the anchor, so the list stays formatted.
-        final indent = stack.isBloc ? '    ' : '      ';
-        expect(
-          source,
-          contains(
-            '${indent}GoRoute(\n'
-            '$indent  path: AppRoutes.orderHistory,\n'
-            '$indent  builder: (context, state) => const OrdersPage(),\n'
-            '$indent),\n'
-            '$indent// moarch:routes',
-          ),
-        );
-      },
-    );
+      expect(
+        routes(),
+        contains(
+          "  static const orderHistory = '/order-history';\n"
+          '  // moarch:routes',
+        ),
+      );
+      expect(read(featureRoutesFile()), '''
+import 'package:go_router/go_router.dart';
+
+import '../../../config/router/app_routes.dart';
+import 'list/order_history_list_page.dart';
+
+final List<RouteBase> orderHistoryRoutes = [
+  GoRoute(
+    path: AppRoutes.orderHistory,
+    builder: (context, state) => const OrderHistoryListPage(),
+  ),
+  // moarch:routes
+];
+''');
+      final indent = stack.isBloc ? '    ' : '      ';
+      expect(
+        router(),
+        contains('$indent...orderHistoryRoutes,\n$indent// moarch:routes'),
+      );
+      expect(
+        router(),
+        contains(
+          "import '../../features/order_history/presentation/"
+          "order_history_routes.dart';",
+        ),
+      );
+    });
   }
 
-  test('a second run adds nothing twice', () async {
-    await writeRouter(StateManagement.bloc);
-    await registerOrders();
-    final routesOnce = routes();
-    final routerOnce = router();
+  test(
+    'the next screen joins the feature and leaves the router alone',
+    () async {
+      writeRouter(StateManagement.bloc);
+      await registerList();
+      final routerOnce = router();
 
-    expect(await registerOrders(), RoutePatchResult.alreadyThere);
-    expect(routes(), routesOnce);
-    expect(router(), routerOnce);
+      expect(await registerCreate(), RoutePatchResult.added);
+
+      expect(router(), routerOnce);
+      expect(
+        read(featureRoutesFile()),
+        allOf(
+          contains('path: AppRoutes.orderHistory,'),
+          contains('path: AppRoutes.orderHistoryCreate,'),
+          contains("import 'create/order_history_create_page.dart';"),
+        ),
+      );
+    },
+  );
+
+  test('a second run adds nothing twice', () async {
+    writeRouter(StateManagement.bloc);
+    await registerList();
+    final before = [routes(), router(), read(featureRoutesFile())];
+
+    expect(await registerList(), RoutePatchResult.alreadyThere);
+    expect([routes(), router(), read(featureRoutesFile())], before);
   });
 
-  test('without an anchor, neither file is touched', () async {
-    await writeRouter(StateManagement.riverpod);
-    final routesFile = File(RouterUtils.routesFileFor(libPath));
-    await routesFile.writeAsString(
+  test('without an anchor in one file, no file is touched', () async {
+    writeRouter(StateManagement.riverpod);
+    write(
+      RouterUtils.routesFileFor(libPath),
       routes().replaceAll(RouterUtils.anchor, '//'),
     );
-    final routesBefore = routes();
-    final routerBefore = router();
+    final before = [routes(), router()];
 
-    expect(await registerOrders(), RoutePatchResult.missingAnchor);
-    // A route naming a constant that is not there would not compile.
-    expect(routes(), routesBefore);
-    expect(router(), routerBefore);
+    expect(await registerList(), RoutePatchResult.missingAnchor);
+    expect([routes(), router()], before);
+    expect(File(featureRoutesFile()).existsSync(), isFalse);
   });
 
   group('a route name already in AppRoutes', () {
-    test('is taken when the router builds another screen there', () async {
-      await writeRouter(StateManagement.riverpod);
+    bool isTaken(
+      String varName, {
+      String? feature,
+      String? path,
+      String screen = 'SomeView',
+      String screenImport = 'list/some_view.dart',
+    }) => RouterUtils.isTakenByAnotherScreen(
+      libPath,
+      feature: feature ?? varName,
+      path: path ?? '/$varName',
+      varName: varName,
+      screen: screen,
+      screenImport: screenImport,
+    );
 
-      // init's home is a placeholder, its splash the splash screen.
-      for (final (varName, screen) in [
-        ('home', 'HomeView'),
-        ('splash', 'SplashView'),
-        ('login', 'LoginView'),
-      ]) {
-        expect(
-          RouterUtils.isTakenByAnotherScreen(
-            libPath,
-            varName: varName,
-            screen: screen,
-            screenImport:
-                '../../features/$varName/presentation/views/'
-                '${varName}_view.dart',
-          ),
-          isTrue,
-          reason: varName,
-        );
+    test('is taken by the screens init routes', () {
+      writeRouter(StateManagement.riverpod);
+
+      for (final varName in ['home', 'splash', 'login']) {
+        expect(isTaken(varName), isTrue, reason: varName);
       }
     });
 
-    test('is taken when it is not a route at all', () async {
-      await writeRouter(StateManagement.riverpod);
-
-      expect(
-        RouterUtils.isTakenByAnotherScreen(
-          libPath,
-          varName: 'publicRoutes',
-          screen: 'PublicRoutesView',
-          screenImport:
-              '../../features/public_routes/presentation/views/'
-              'public_routes_view.dart',
+    test('is taken by a member that is not a path', () {
+      writeRouter(StateManagement.riverpod);
+      write(
+        RouterUtils.routesFileFor(libPath),
+        routes().replaceFirst(
+          '  // moarch:routes',
+          "  static String orderOf(String id) => '/orders/\$id';\n"
+              '  // moarch:routes',
         ),
-        isTrue,
       );
+
+      expect(isTaken('publicRoutes'), isTrue);
+      expect(isTaken('orderOf'), isTrue);
     });
 
-    test('is taken by a member of AppRoutes that is not a constant', () async {
-      // The template's `static String featureDetailOf(String id)`: a
-      // `static const featureDetailOf` beside it would not compile.
-      await writeRouter(StateManagement.riverpod);
+    test('is free when the feature already routes this screen', () async {
+      writeRouter(StateManagement.bloc);
+      await registerList();
 
       expect(
-        RouterUtils.isTakenByAnotherScreen(
-          libPath,
-          varName: 'featureDetailOf',
-          screen: 'FeatureDetailOfView',
-          screenImport:
-              '../../features/feature_detail_of/presentation/views/'
-              'feature_detail_of_view.dart',
-        ),
-        isTrue,
-      );
-    });
-
-    test('is free when the router already builds this screen', () async {
-      await writeRouter(StateManagement.bloc);
-      await registerOrders();
-
-      expect(
-        RouterUtils.isTakenByAnotherScreen(
-          libPath,
-          varName: 'orderHistory',
-          screen: 'OrdersPage',
-          screenImport:
-              '../../features/orders/presentation/pages/orders_page.dart',
+        isTaken(
+          'orderHistory',
+          feature: 'order_history',
+          path: '/order-history',
+          screen: 'OrderHistoryListPage',
+          screenImport: 'list/order_history_list_page.dart',
         ),
         isFalse,
       );
+      expect(
+        isTaken(
+          'orderHistory',
+          feature: 'order_history',
+          path: '/order-history',
+        ),
+        isTrue,
+      );
+    });
+
+    test('is free again once the feature folder was deleted', () async {
+      writeRouter(StateManagement.bloc);
+      await registerList();
+      await registerCreate();
+      Directory(
+        p.join(libPath, 'features', 'order_history'),
+      ).deleteSync(recursive: true);
+
+      expect(
+        isTaken(
+          'orderHistoryCreate',
+          feature: 'order_history',
+          path: '/order-history/create',
+        ),
+        isFalse,
+      );
+      expect(await registerCreate(), RoutePatchResult.added);
+      expect('...orderHistoryRoutes,'.allMatches(router()), hasLength(1));
+    });
+
+    test('is free when AppRoutes does not declare it', () {
+      writeRouter(StateManagement.riverpod);
+      expect(isTaken('orders'), isFalse);
     });
   });
 
-  test('a new route name is free', () async {
-    await writeRouter(StateManagement.riverpod);
-
-    expect(
-      RouterUtils.isTakenByAnotherScreen(
-        libPath,
-        varName: 'orderHistory',
-        screen: 'OrderHistoryView',
-        screenImport:
-            '../../features/order_history/presentation/views/'
-            'order_history_view.dart',
-      ),
-      isFalse,
-    );
-  });
-
   test('a project without a router is left alone', () async {
-    expect(await registerOrders(), RoutePatchResult.noRouter);
-    expect(Directory(p.join(libPath, 'config')).existsSync(), isFalse);
+    expect(await registerList(), RoutePatchResult.noRouter);
+    expect(Directory(libPath).existsSync(), isFalse);
   });
 }

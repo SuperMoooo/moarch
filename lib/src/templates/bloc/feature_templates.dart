@@ -1,4 +1,5 @@
 import '../../utils/dart_source.dart';
+import '../../utils/screen_names.dart';
 import '../core/cache_templates.dart';
 
 /// Generates feature scaffold templates for the flutter_bloc stack.
@@ -84,7 +85,7 @@ abstract class ${cls}Model with _\$${cls}Model {
   /// The header both model variants carry: the one class a feature uses, on
   /// the wire and on the screen.
   static const String _modelDoc = '''
-/// Run `fvm dart run build_runner build --delete-conflicting-outputs` after
+/// Run `fvm dart run build_runner build` after
 /// editing this file.''';
 
   // ── Data — Remote datasource ────────────────────────────────────────────────
@@ -317,8 +318,9 @@ $methods
   /// scaffold does not guess at a list of models the feature may never show
   /// — so it starts empty, with a TODO saying where a field goes and the four
   /// places it has to reach.
-  static String state(String name, String cls) =>
-      '''
+  static String state(ScreenNames screen) {
+    final cls = screen.className;
+    return '''
 import 'package:equatable/equatable.dart';
 
 import '../../../../core/utils/app_status.dart';
@@ -339,7 +341,7 @@ class ${cls}State extends Equatable implements StatusState<${cls}State> {
   /// One-shot, like [errorMessage].
   final String? successMessage;
 
-  // TODO: add the screen's fields, e.g. `final List<${cls}Model> items;`,
+  // TODO: add the screen's fields, e.g. `final List<${screen.featureClass}Model> items;`,
   // and add each one to the constructor, `copyWith` and `props`.
 
   ${cls}State copyWith({
@@ -362,6 +364,7 @@ class ${cls}State extends Equatable implements StatusState<${cls}State> {
   List<Object?> get props => [status, errorMessage, successMessage];
 }
 ''';
+  }
 
   // ── Presentation — Events ───────────────────────────────────────────────────
 
@@ -369,8 +372,9 @@ class ${cls}State extends Equatable implements StatusState<${cls}State> {
   ///
   /// Just `Started`. A refresh and a retry are the same load, so they dispatch
   /// it again rather than each getting an event of their own.
-  static String event(String name, String cls) =>
-      '''
+  static String event(ScreenNames screen) {
+    final cls = screen.className;
+    return '''
 import 'package:equatable/equatable.dart';
 
 sealed class ${cls}Event extends Equatable {
@@ -387,6 +391,7 @@ final class ${cls}Started extends ${cls}Event {
 
 // TODO: one event per action the screen can take.
 ''';
+  }
 
   // ── Presentation — Bloc ─────────────────────────────────────────────────────
 
@@ -395,21 +400,8 @@ final class ${cls}Started extends ${cls}Event {
   /// [hasRepository] is false when the feature was scaffolded without a data
   /// layer. The bloc then takes nothing and its handler is a TODO, rather than
   /// importing a repository that was never generated.
-  ///
-  /// [repositoryName] / [repositoryClass] point it at a repository other than
-  /// the one named after [name]: a second bloc added to an existing feature
-  /// (`moarch create bloc orders order_detail`) talks to the *feature's*
-  /// repository, not to one of its own.
-  static String bloc(
-    String name,
-    String cls,
-    String varName, {
-    bool hasRepository = true,
-    String? repositoryName,
-    String? repositoryClass,
-  }) {
-    final repoName = repositoryName ?? name;
-    final repoCls = repositoryClass ?? cls;
+  static String bloc(ScreenNames screen, {bool hasRepository = true}) {
+    final cls = screen.className;
 
     final handlerTodo =
         '''
@@ -419,21 +411,19 @@ final class ${cls}Started extends ${cls}Event {
     // on<${cls}Deleted>(_onDeleted, transformer: droppable());
     //
     // Future<void> _onDeleted(${cls}Deleted event, Emitter<${cls}State> emit) =>
-    //     runAction(emit, (current) async {
-    //       ${hasRepository ? 'await _repo.delete(id: event.id);' : '// do the work, then'}
-    //       return current.copyWith(successMessage: 'Deleted');
-    //     });''';
+    //     runAction(
+    //       emit,
+    //       () ${hasRepository ? '=> _repo.delete(id: event.id)' : 'async {}'},
+    //       onDone: (current, _) => current.copyWith(successMessage: 'Deleted'),
+    //     );''';
 
-    // The first load returns its state with `status: AppStatus.success` —
-    // runAction takes the status from what the action returns, and `current`
-    // is still on initial here.
     final header =
         '''
 import 'package:bloc/bloc.dart';
 
 import '../../../../core/utils/app_status.dart';
-${hasRepository ? "import '../../data/repositories/${repoName}_repository.dart';\n" : ''}import '${name}_event.dart';
-import '${name}_state.dart';
+${hasRepository ? "import '../../data/repositories/${screen.feature}_repository.dart';\n" : ''}import '${screen.file}_event.dart';
+import '${screen.file}_state.dart';
 
 class ${cls}Bloc extends Bloc<${cls}Event, ${cls}State>
     with ActionBlocMixin<${cls}Event, ${cls}State> {''';
@@ -451,9 +441,8 @@ $handlerTodo
     ${cls}Started event,
     Emitter<${cls}State> emit,
   ) =>
-      runAction(emit, (current) async {
-        // TODO: load what the screen needs and put it on the state.
-        return current.copyWith(status: AppStatus.success);
+      runAction(emit, () async {
+        // TODO: load what the screen needs and put it on the state in onDone.
       });
 }
 ''');
@@ -467,17 +456,15 @@ $header
 $handlerTodo
   }
 
-  final ${repoCls}Repository _repo;
+  final ${screen.featureClass}Repository _repo;
 
   Future<void> _onStarted(
     ${cls}Started event,
     Emitter<${cls}State> emit,
   ) =>
-      runAction(emit, (current) async {
-        // TODO: put the result on the state.
-        await _repo.fetchAll();
-        return current.copyWith(status: AppStatus.success);
-      });
+      // TODO: put the result on the state, with
+      // `onDone: (current, items) => current.copyWith(items: items)`.
+      runAction(emit, () => _repo.fetchAll());
 }
 ''');
   }
@@ -490,25 +477,25 @@ $handlerTodo
   /// points at and the only thing that knows the bloc is built from the
   /// locator, so the view under it stays a plain widget a test can pump with
   /// a bloc of its own.
-  static String page(String name, String cls) =>
+  static String page(ScreenNames screen) =>
       '''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../config/di/injector.dart';
-import '../blocs/${name}_bloc.dart';
-import '../blocs/${name}_event.dart';
-import '../views/${name}_view.dart';
+import '${screen.file}_bloc.dart';
+import '${screen.file}_event.dart';
+import '${screen.file}_view.dart';
 
 /// Owns the bloc: leaving the route closes it.
-class ${cls}Page extends StatelessWidget {
-  const ${cls}Page({super.key});
+class ${screen.className}Page extends StatelessWidget {
+  const ${screen.className}Page({super.key});
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) => getIt<${cls}Bloc>()..add(const ${cls}Started()),
-      child: const ${cls}View(),
+      create: (_) => getIt<${screen.className}Bloc>()..add(const ${screen.className}Started()),
+      child: const ${screen.className}View(),
     );
   }
 }
@@ -525,12 +512,8 @@ class ${cls}Page extends StatelessWidget {
   /// hands it the same thing and a phase drawn over already-loaded data needs
   /// no second body. The bloc is provided above this by [page], so the view
   /// reads it off the context and never builds one.
-  static String view(
-    String name,
-    String cls,
-    String varName, {
-    required bool hasBloc,
-  }) {
+  static String view(ScreenNames screen, {required bool hasBloc}) {
+    final cls = screen.className;
     if (!hasBloc) {
       return '''
 import 'package:material_ui/material_ui.dart';
@@ -541,7 +524,7 @@ class ${cls}View extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('$cls')),
+      appBar: AppBar(title: const Text('${screen.title}')),
       body: const SizedBox.shrink(),
     );
   }
@@ -549,16 +532,16 @@ class ${cls}View extends StatelessWidget {
 ''';
     }
 
-    return '''
+    return DartSource.format('''
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../shared/widgets/app_status_view.dart';
 import '../../../../shared/widgets/overlays/app_toast.dart';
-import '../blocs/${name}_bloc.dart';
-import '../blocs/${name}_event.dart';
-import '../blocs/${name}_state.dart';
-import '../widgets/${name}_skeleton.dart';
+import '${screen.file}_bloc.dart';
+import '${screen.file}_event.dart';
+import '${screen.file}_state.dart';
+import 'widgets/${screen.file}_skeleton.dart';
 
 class ${cls}View extends StatelessWidget {
   const ${cls}View({super.key});
@@ -566,7 +549,7 @@ class ${cls}View extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('$cls')),
+      appBar: AppBar(title: const Text('${screen.title}')),
       body: BlocConsumer<${cls}Bloc, ${cls}State>(
         listenWhen: (previous, current) =>
             previous.errorMessage != current.errorMessage ||
@@ -596,6 +579,6 @@ class ${cls}View extends StatelessWidget {
     return const SizedBox.shrink();
   }
 }
-''';
+''');
   }
 }

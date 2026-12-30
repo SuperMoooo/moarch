@@ -1,3 +1,5 @@
+import 'package:moarch/src/templates/auth/firebase_auth_templates.dart';
+import 'package:moarch/src/templates/auth/rest_auth_templates.dart';
 import 'package:moarch/src/templates/core/core_templates.dart';
 import 'package:moarch/src/templates/stack_templates.dart';
 import 'package:moarch/src/utils/scaffold_catalog.dart';
@@ -16,9 +18,9 @@ Map<String, String> _models(StackTemplates stack) => {
     'Order',
     useFirestore: true,
   ),
-  'auth tokens': stack.authModel(),
-  'auth user': stack.firebaseAuthModel(),
-  'auth user (firestore)': stack.firebaseAuthModel(withFirestore: true),
+  'auth tokens': RestAuthTemplates.model(),
+  'auth user': FirebaseAuthTemplates.model(),
+  'auth user (firestore)': FirebaseAuthTemplates.model(withFirestore: true),
 };
 
 void main() {

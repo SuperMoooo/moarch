@@ -1,8 +1,9 @@
+import 'support/screens.dart';
 import 'package:moarch/src/templates/core/core_templates.dart';
 import 'package:moarch/src/templates/core/error_templates.dart';
 import 'package:moarch/src/templates/core/security_templates.dart';
 import 'package:moarch/src/templates/riverpod/app_templates.dart' as riverpod;
-import 'package:moarch/src/templates/riverpod/auth_templates.dart';
+import 'package:moarch/src/templates/auth/rest_auth_templates.dart';
 import 'package:moarch/src/templates/riverpod/feature_templates.dart';
 import 'package:test/test.dart';
 
@@ -58,15 +59,21 @@ void main() {
     expect(output, isNot(contains("data['accessToken']")));
   });
 
-  test('dioClient clears the session only when the refresh really failed', () {
+  test('dioClient leaves ending the session to the repository', () {
     final output = CoreTemplates.dioClient(withAuthFeature: true);
 
-    // A refresh that failed offline says nothing about the session, so the
-    // tokens survive it and the next attempt can use them. Every other
-    // failure falls through to the clearing branch.
-    expect(output, contains('} on NetworkException {'));
-    expect(output, contains('await storage.clearSession();'));
-    expect(output, isNot(contains('AppExceptionType')));
+    expect(output, contains('await refreshSession();'));
+    expect(output, isNot(contains('clearSession')));
+  });
+
+  test('dioClient only sends reads again', () {
+    final output = CoreTemplates.dioClient();
+
+    expect(
+      output,
+      contains("if (method != 'GET' && method != 'HEAD') return false;"),
+    );
+    expect(output, contains('retryEvaluator: _isWorthRetrying'));
   });
 
   test('dioClient without the auth feature has nothing to refresh', () {
@@ -98,7 +105,7 @@ void main() {
   });
 
   test('auth remote datasource covers the five auth methods', () {
-    final output = AuthTemplates.remoteDatasource();
+    final output = RestAuthTemplates.remoteDatasource();
 
     expect(output, contains('Future<AuthTokensModel> login'));
     expect(output, contains('Future<AuthTokensModel> register'));
@@ -109,7 +116,7 @@ void main() {
   });
 
   test('auth datasource fetches the user from GET /auth/me', () {
-    final output = AuthTemplates.remoteDatasource();
+    final output = RestAuthTemplates.remoteDatasource();
 
     expect(output, contains('Future<UserModel> me()'));
     expect(output, contains('_dio.get<dynamic>(ApiConstants.authAccount)'));
@@ -118,7 +125,7 @@ void main() {
   });
 
   test('auth payloads are snake_case, like the models', () {
-    final output = AuthTemplates.remoteDatasource();
+    final output = RestAuthTemplates.remoteDatasource();
 
     expect(output, contains("'refresh_token': refreshToken"));
     expect(output, contains("data['access_token'] as String"));
@@ -128,7 +135,7 @@ void main() {
   });
 
   test('the user model is freezed and snake_case through build.yaml', () {
-    final output = AuthTemplates.userModel();
+    final output = RestAuthTemplates.userModel();
 
     expect(output, contains('abstract class UserModel with _\$UserModel'));
     expect(output, contains("part 'user_model.freezed.dart';"));
@@ -138,7 +145,7 @@ void main() {
   });
 
   test('auth repository saves the session on login and restores it', () {
-    final impl = AuthTemplates.repository();
+    final impl = RestAuthTemplates.repository();
 
     // One concrete class: no interface in `domain/`, no `_impl`.
     expect(impl, contains('class AuthRepository {'));
@@ -174,65 +181,12 @@ void main() {
     expect(impl, isNot(contains('_tokens.userId')));
   });
 
-  test('auth views are generated as bare skeletons', () {
-    expect(AuthTemplates.loginView(), contains('class LoginView'));
-    expect(AuthTemplates.registerView(), contains('class RegisterView'));
-  });
-
-  test('auth notifier restores the session in build()', () {
-    final output = AuthTemplates.notifier();
-
-    expect(output, contains('FutureOr<AuthState> build() async'));
-    expect(output, contains('await _repo.isLoggedIn();'));
-    expect(output, contains('authenticated: true'));
-  });
-
-  test('auth notifier carries the user from /auth/me', () {
-    final notifier = AuthTemplates.notifier();
-    final state = AuthTemplates.state();
-
-    expect(state, contains('final UserModel? user;'));
-    expect(state, isNot(contains('userId')));
-    expect(
-      notifier,
-      contains('return AuthState(authenticated: true, user: user);'),
-    );
-    // A restored session whose user cannot be fetched stays signed in.
-    expect(notifier, contains('user = await _repo.me();'));
-    expect(
-      notifier,
-      contains('return AuthState(authenticated: true, user: user);'),
-    );
-    expect(notifier, contains('Future<void> reloadUser()'));
-    expect(notifier, isNot(contains('currentUserId')));
-  });
-
   group('device token registration', () {
-    test('the notifier registers the device on restore, login and register', () {
-      final output = AuthTemplates.notifier(withPushNotifications: true);
-
-      // The two moments a session starts: app open and sign-in.
-      expect(
-        'unawaited(_repo.syncDeviceToken());'.allMatches(output).length,
-        equals(3),
-      );
-      // Never before the session exists, or the request goes out unauthorized.
-      expect(
-        output.indexOf('await _repo.login(email: email, password: password);'),
-        lessThan(
-          output.indexOf(
-            'unawaited(_repo.syncDeviceToken());',
-            output.indexOf('Future<void> login('),
-          ),
-        ),
-      );
-    });
-
     test(
       'the repository reads the FCM token and hands it to the datasource',
       () {
-        final impl = AuthTemplates.repository(withPushNotifications: true);
-        final datasource = AuthTemplates.remoteDatasource(
+        final impl = RestAuthTemplates.repository(withPushNotifications: true);
+        final datasource = RestAuthTemplates.remoteDatasource(
           withPushNotifications: true,
         );
 
@@ -255,9 +209,8 @@ void main() {
 
     test('a project without FCM keeps the auth feature as it was', () {
       for (final output in [
-        AuthTemplates.repository(),
-        AuthTemplates.remoteDatasource(),
-        AuthTemplates.notifier(),
+        RestAuthTemplates.repository(),
+        RestAuthTemplates.remoteDatasource(),
       ]) {
         expect(output, isNot(contains('syncDeviceToken')));
         expect(output, isNot(contains('saveDeviceToken')));
@@ -269,37 +222,29 @@ void main() {
   test('notifiers share the global runAction helper', () {
     final helper = riverpod.AppTemplates.actionNotifier();
     expect(helper, contains('mixin ActionNotifierMixin'));
-    expect(helper, contains('Future<void> runAction'));
+    expect(helper, contains('Future<void> runAction<R>'));
     expect(helper, contains('abstract interface class ActionState<T>'));
 
-    // Auth templates use it.
-    expect(
-      AuthTemplates.notifier(),
-      contains('with ActionNotifierMixin<AuthState>'),
-    );
-    expect(AuthTemplates.notifier(), contains('return runAction((_) async {'));
-    // The callback receives the pre-action state so the next state never
-    // carries isLoadingAction: true forward.
-    expect(helper, contains('Future<S> Function(S current) action'));
-    expect(helper, contains('await action(current)'));
-    expect(
-      AuthTemplates.state(),
-      contains('implements ActionState<AuthState>'),
-    );
+    // The next state starts from what is on screen once the action is done, so
+    // a list that changed meanwhile is not put back.
+    expect(helper, contains('S Function(S current, R result)? onDone'));
+    expect(helper, contains('(state.value ?? before)'));
+    expect(helper, contains('on CancelledException'));
+    expect(helper, contains('if (!ref.mounted) return;'));
 
-    // Generic feature templates use it too.
+    // Feature templates use it.
     expect(
-      FeatureTemplates.notifier('sample', 'Sample', 'sample'),
-      contains('with ActionNotifierMixin<SampleState>'),
+      FeatureTemplates.notifier(listScreen('sample')),
+      contains('with ActionNotifierMixin<SampleListState>'),
     );
     expect(
-      FeatureTemplates.state('sample', 'Sample'),
-      contains('implements ActionState<SampleState>'),
+      FeatureTemplates.state(listScreen('sample')),
+      contains('implements ActionState<SampleListState>'),
     );
   });
 
   test('the repository owns the single-flight refresh guard', () {
-    final impl = AuthTemplates.repository();
+    final impl = RestAuthTemplates.repository();
 
     // It moved here from dio_client.dart, where it was a top-level mutable
     // global beside a second copy of the refresh call. The repository is a
@@ -316,7 +261,7 @@ void main() {
   });
 
   test('the auth datasource reads its paths from ApiConstants', () {
-    final output = AuthTemplates.remoteDatasource();
+    final output = RestAuthTemplates.remoteDatasource();
 
     // The same constants dio_client.dart builds its public-route list from,
     // so the two cannot disagree about what /auth/refresh is called.
@@ -371,7 +316,7 @@ void main() {
 
   group('inlineMissingEndpoints', () {
     test('keeps a constant the project declares', () {
-      final source = AuthTemplates.remoteDatasource(
+      final source = RestAuthTemplates.remoteDatasource(
         withPushNotifications: true,
       );
       final out = CoreTemplates.inlineMissingEndpoints(
@@ -389,7 +334,7 @@ void main() {
 
     test('writes the path for a constant an older project lacks', () {
       final out = CoreTemplates.inlineMissingEndpoints(
-        AuthTemplates.remoteDatasource(withPushNotifications: true),
+        RestAuthTemplates.remoteDatasource(withPushNotifications: true),
         CoreTemplates.declaredEndpoints(
           CoreTemplates.apiConstants(withAuthFeature: true),
         ),

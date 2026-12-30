@@ -329,8 +329,7 @@ fvm flutter test
 ```${o.bloc ? '\n\nand `bloc lint .` reports nothing new.' : ''}
 ''';
 
-  static const _buildRunner =
-      'fvm dart run build_runner build --delete-conflicting-outputs';
+  static const _buildRunner = 'fvm dart run build_runner build';
 
   // ── make-readable ──────────────────────────────────────────────────────────
 
@@ -406,7 +405,7 @@ only for a loop index (`i`) or a short lambda (`(e) => e.id`).
 - **No magic numbers:** a spacing or radius is an `AppDesign` token, any
   other number a named `const` (`const maxRetries = 3;`).
 - **Widgets:** a section of a screen becomes a public class in its own file
-  in the feature's `presentation/widgets/` (`order_header.dart` →
+  in the screen's `widgets/` folder (`order_header.dart` →
   `OrderHeader`), never a private `_Header` class in the view or a
   `_buildHeader()` method — the class gets its own rebuilds and its name
   shows in DevTools.
@@ -493,20 +492,20 @@ Where things start in this project:
 | What happens | Starts at | Then |
 |---|---|---|
 | The app opens | `lib/main.dart` | `setupInjector()` (`lib/config/di/`) registers every service, then `runApp`${o.withRouter ? ', then the router (`lib/config/router/`) picks the first screen' : ''} |
-| A screen appears | its route${o.withRouter ? ' in `lib/config/router/`' : ''} | ${o.bloc ? 'the page creates the bloc and adds the first event; the view draws its states' : 'the view `watch`es its notifier, whose `build()` loads the data'} |
+| A screen appears | its route${o.withRouter ? ' in the feature\'s `presentation/<feature>_routes.dart`' : ''} | ${o.bloc ? 'the page creates the bloc and adds the first event; the view draws its states' : 'the view `watch`es its notifier, whose `build()` loads the data'} |
 | The user taps something | the view's `onPressed` | the ${o.bloc ? 'bloc gets an event' : 'notifier method runs'} → `runAction` → the repository → the datasource${o.withDio ? ' → Dio → the API' : ''}${o.withFirestore ? ' / Firestore' : ''}${o.withLocalCache ? ' (and the local cache)' : ''} → a new state → the view redraws |
 | Something fails | the datasource throws an `AppException` | `runAction` turns it into the state's error, and the view shows a toast or the error screen |
 
 For anything with more than three steps, draw it:
 
 ```
-OrdersView ──tap──▶ ${o.bloc ? 'OrdersBloc (OrderDeleted)' : 'OrdersNotifier.deleteOrder'}
+OrdersListView ──tap──▶ ${o.bloc ? 'OrdersListBloc (OrderDeleted)' : 'OrdersListNotifier.deleteOrder'}
                       │ runAction
                       ▼
                OrdersRepository.delete ──▶ OrdersRemoteDataSource ──▶ API
                       │
                       ▼
-              new state (success / error) ──▶ OrdersView redraws, toast
+              new state (success / error) ──▶ OrdersListView redraws, toast
 ```
 
 ## 2. Name every concept you pass
@@ -570,10 +569,9 @@ with a recap in plain words:
 
   static String _addFeature(SkillOptions o) {
     final holder = o.bloc
-        ? '`presentation/blocs/<name>_bloc.dart` (+ `_event`, `_state`), '
-              '`presentation/pages/<name>_page.dart`'
-        : '`presentation/notifiers/<name>_notifier.dart`, '
-              '`presentation/states/<name>_state.dart`';
+        ? '`<name>_list_bloc.dart` (+ `_event`, `_state`), '
+              '`<name>_list_page.dart`'
+        : '`<name>_list_notifier.dart`, `<name>_list_state.dart`';
     final scaffold = o.withDio && o.withFirestore
         ? '''
 
@@ -612,7 +610,7 @@ ${o.withLocalCache ? '''
 ${_intro('Add a feature')}
 A feature is one folder under `lib/features/<name>/` with every layer in it.
 If the feature already exists, use `moarch-add-endpoint`, `moarch-add-action`
-or `moarch-build-screen` instead. If the user asked to plan it first,
+or `moarch-build-screen` (`moarch create screen`) instead. If the user asked to plan it first,
 `moarch-plan-feature` comes before this.
 
 ## Steps
@@ -622,8 +620,8 @@ or `moarch-build-screen` instead. If the user asked to plan it first,
 $scaffold
 
    It writes `data/models/<name>_model.dart`, `data/repositories/<name>_repository.dart`,
-   the datasource(s), $holder and `presentation/views/<name>_view.dart`,
-   and registers the data layer in `lib/config/di/data_module.dart`${o.bloc ? ' and the bloc\n   in `presentation_module.dart`' : ''} above `// moarch:registrations`.${o.withRouter ? '\n   It adds the route too: `AppRoutes.<name>` and a `GoRoute` to the\n   ${o.bloc ? 'page' : 'view'}, above `// moarch:routes`.' : ''}${o.withDio ? '\n   With a Dio datasource, the endpoint goes into `ApiConstants` above\n   `// moarch:endpoints`.' : ''}
+   the datasource(s) and the first screen in `presentation/list/` ($holder,
+   `<name>_list_view.dart`; `--screen <folder>` names it otherwise), and registers the data layer in `lib/config/di/data_module.dart`${o.bloc ? ' and the bloc\n   in `presentation_module.dart`' : ''} above `// moarch:registrations`.${o.withRouter ? '\n   It adds the route too: `AppRoutes.<name>` and a `GoRoute` to the\n   ${o.bloc ? 'page' : 'view'} in `presentation/<name>_routes.dart`, above `// moarch:routes`.' : ''}${o.withDio ? '\n   With a Dio datasource, the endpoint goes into `ApiConstants` above\n   `// moarch:endpoints`.' : ''}
    Read what it printed before going on.
 
 2. **The model** — fields on `data/models/<name>_model.dart`, then
@@ -639,12 +637,16 @@ $scaffold
    ${o.bloc ? 'Set it in `_onStarted`.' : 'Return it from `build()`.'}
 
 5. **The screen** — `_body` in the view, from the UI kit, and the loading
-   skeleton in `presentation/widgets/<name>_skeleton.dart`. Follow
+   skeleton in `list/widgets/<name>_list_skeleton.dart`. Follow
    `moarch-build-screen`.
 
-6. **Actions** — every button that does something: `moarch-add-action`.
+6. **The other screens** — `moarch create screen <name> <screen>` for each
+   (`create`, `detail`…). Every screen has its own folder and its own
+   ${o.bloc ? 'bloc' : 'notifier'}; what several use goes in `presentation/shared/`.
 
-7. **Tests** — `moarch create tests <name>`, then `moarch-write-tests`.
+7. **Actions** — every button that does something: `moarch-add-action`.
+
+8. **Tests** — `moarch create tests <name>`, then `moarch-write-tests`.
 
 ${_done(o)}''';
   }
@@ -748,7 +750,7 @@ For each screen:
 
 - **What it shows**, and which kit widgets carry it (`docs/UI_KIT.md`).
 - **Its four states** — loading (the skeleton in
-  `presentation/widgets/<name>_skeleton.dart`), empty (what the text says,
+  the screen's `widgets/` folder), empty (what the text says,
   and whether there is a call to action), error (retry?), and data.
 - **Refresh and paging** — pull to refresh, load more, or neither.$strings
 
@@ -918,23 +920,22 @@ calling it. The one-shot `error` / `success` fields on the state do the rest.
    first with `moarch-add-endpoint`.
 
 2. **The method** — on the notifier in
-   `presentation/notifiers/<feature>_notifier.dart`:
+   `presentation/<screen>/<feature>_<screen>_notifier.dart`:
 
    ```dart
-   Future<void> deleteOrder({required int id}) {
-     return runAction((current) async {
-       await _repo.delete(id: id);
-       return current.copyWith(
-         orders: current.orders.where((o) => o.id != id).toList(),
-         success: 'Order deleted',
-       );
-     });
-   }
+   Future<void> deleteOrder({required int id}) => runAction(
+     () => _repo.delete(id: id),
+     onDone: (current, _) => current.copyWith(
+       orders: current.orders.where((o) => o.id != id).toList(),
+       success: 'Order deleted',
+     ),
+   );
    ```
 
-   `runAction` (`ActionNotifierMixin`) sets `isLoadingAction`, catches
-   `AppException` into `error`, and hands you the state as it was before the
-   action. Never write `try` / `catch` or `state = AsyncError(...)` here.
+   `runAction` (`ActionNotifierMixin`) sets `isLoadingAction` and catches
+   `AppException` into `error`. `onDone` gets the state once the call is done,
+   with whatever changed on it meanwhile, and what the call returned: build the
+   next state from `current`, never from a state read before. Never write `try` / `catch` or `state = AsyncError(...)` here.
 
 3. **The state** — a new field goes in the constructor and `copyWith` (with
    `?? this.x`). `error` and `success` are cleared by every
@@ -947,7 +948,7 @@ calling it. The one-shot `error` / `success` fields on the state do the rest.
      label: 'Delete',
      isLoading: state.isLoadingAction,
      onPressed: () =>
-         ref.read(orderNotifierProvider.notifier).deleteOrder(id: order.id),
+         ref.read(ordersListNotifierProvider.notifier).deleteOrder(id: order.id),
    )
    ```
 
@@ -972,11 +973,11 @@ state do the rest.
 1. **The call** — if it needs one the repository does not have yet, add it
    first with `moarch-add-endpoint`.
 
-2. **The event** — in `presentation/blocs/<feature>_event.dart`, a
+2. **The event** — in `presentation/<screen>/<feature>_<screen>_event.dart`, a
    `final class` in the sealed family, named for what happened:
 
    ```dart
-   final class OrderDeleted extends OrderEvent {
+   final class OrderDeleted extends OrdersListEvent {
      const OrderDeleted(this.id);
 
      final int id;
@@ -991,19 +992,21 @@ state do the rest.
    ```dart
    on<OrderDeleted>(_onDeleted${o.blocConcurrency ? ', transformer: droppable()' : ''});
 
-   Future<void> _onDeleted(OrderDeleted event, Emitter<OrderState> emit) =>
-       runAction(emit, (current) async {
-         await _repo.delete(id: event.id);
-         return current.copyWith(
+   Future<void> _onDeleted(OrderDeleted event, Emitter<OrdersListState> emit) =>
+       runAction(
+         emit,
+         () => _repo.delete(id: event.id),
+         onDone: (current, _) => current.copyWith(
            orders: current.orders.where((o) => o.id != event.id).toList(),
            successMessage: 'Order deleted',
-         );
-       });
+         ),
+       );
    ```
 
-   `runAction` (`ActionBlocMixin`) moves the status to loading, catches
-   `AppException` into `errorMessage`, and hands you the state as it was
-   before. Never write `try` / `on AppException` in a handler.${o.blocConcurrency ? '\n   `transformer:` (bloc_concurrency) decides what a second tap does while the\n   first runs: `droppable()` ignores it, `restartable()` cancels the first\n   (`import \'package:bloc_concurrency/bloc_concurrency.dart\';`).' : ''}
+   `runAction` (`ActionBlocMixin`) moves the status and catches `AppException`
+   into `errorMessage`. `onDone` gets the state once the call is done, with
+   whatever changed on it meanwhile, and what the call returned: build the next
+   state from `current`, never from a state read before. Never write `try` / `on AppException` in a handler.${o.blocConcurrency ? '\n   `transformer:` (bloc_concurrency) decides what a second tap does while the\n   first runs: `droppable()` ignores it, `restartable()` cancels the first\n   (`import \'package:bloc_concurrency/bloc_concurrency.dart\';`).' : ''}
 
 4. **The state** — one `Equatable` class; a new field goes in the
    constructor, `copyWith`, `props` (or two states compare equal and the
@@ -1012,7 +1015,7 @@ state do the rest.
 5. **The view** — add the event from a callback:
 
    ```dart
-   onPressed: () => context.read<OrderBloc>().add(OrderDeleted(order.id)),
+   onPressed: () => context.read<OrdersListBloc>().add(OrderDeleted(order.id)),
    ```
 
    The toast comes from the `BlocConsumer` listener already in the view. To
@@ -1022,8 +1025,8 @@ state do the rest.
 6. **Another screen needs this bloc** — a pushed route, sheet or dialog
    cannot `context.read` it (they are siblings in the Navigator). Use
    `moarch create scope <feature> <name>` and pass the scope; never create a
-   second instance. A second, independent bloc in the same feature is
-   `moarch create bloc <feature> <name>`.
+   second instance. A bloc several screens share, with no screen of its own, is
+   `moarch create bloc <feature> <name>`, in `presentation/shared/`.
 
 7. **Tests** — `moarch create tests <feature>` picks up the new event; then
    `moarch-write-tests`.
@@ -1086,17 +1089,17 @@ ${_done(o)}''';
 
 ## The route
 
-A feature's own screen already has one: `moarch create feature` adds it. For
-any other screen (a detail page, a second screen in the feature):
+`moarch create feature` and `moarch create screen` add it: the path in
+`lib/config/router/app_routes.dart`, and a `GoRoute` returning the
+$holderTarget${o.bloc ? ' (which provides the bloc)' : ''} in the feature's
+`presentation/<feature>_routes.dart`. `app_router.dart` only puts those lists
+together. Never remove a `// moarch:routes` line.
 
-1. The path in `lib/config/router/app_routes.dart`, above `// moarch:routes`
-   (never remove that line). A path parameter gets a
-   pattern constant plus an `…Of(id)` helper that builds the location, like
-   `featureDetail` / `featureDetailOf`.
-2. A `GoRoute` in `lib/config/router/app_router.dart`, above
-   `// moarch:routes`, whose builder returns the $holderTarget${o.bloc ? ' (which provides the bloc)' : ''}.
-3. Navigate with `context.go(AppRoutes.x)` / `context.push(...)` — never a
-   raw string.
+- A screen that needs an id: make its constant a pattern (`'/orders/:id'`), add
+  an `ordersDetailOf(id)` helper beside it that builds the location, and read
+  `state.pathParameters['id']` in the builder (`docs/ROUTING.md`).
+- Navigate with `context.go(AppRoutes.x)` / `context.push(...)` — never a
+  raw string.
 '''
         : '';
     final strings = o.withEasyLocalization
@@ -1104,17 +1107,21 @@ any other screen (a detail page, a second screen in the feature):
         : o.withLocalization
         ? '\n- Every user-facing string is a key in **every** `lib/l10n/app_*.arb`,\n  read with `AppLocalizations.of(context)`; `fvm flutter gen-l10n` after.'
         : '';
-    final newScreen = o.bloc
-        ? 'a new screen in an existing feature gets its own bloc with\n'
-              '`moarch create bloc <feature> <name>`, plus a `pages/<name>_page.dart` and\n'
-              'a `views/<name>_view.dart` written like the feature\'s first pair'
-        : 'a new screen in an existing feature gets a notifier + state written like\n'
-              'the feature\'s first pair, in `notifiers/` and `states/`';
+    final screenFiles = o.bloc
+        ? 'state, event, bloc, page and view'
+        : 'state, notifier and view';
     return '''
 ${_intro('Build a screen')}
-A screen is `presentation/views/<name>_view.dart` in its feature — or
-`lib/shared/views/` when it belongs to no feature. A new feature starts with
-`moarch-add-feature`; $newScreen.
+A screen is one folder in its feature, `presentation/<screen>/`, with its
+$screenFiles — or a view in `lib/shared/views/` when it belongs to no
+feature. A new feature starts with `moarch-add-feature`. A new screen in an
+existing feature is never written by hand:
+
+```bash
+moarch create screen <feature> <screen>     # orders create → presentation/create/
+```
+
+What several screens of the feature use goes in `presentation/shared/`.
 
 ## Building it
 
@@ -1139,9 +1146,10 @@ A screen is `presentation/views/<name>_view.dart` in its feature — or
 - **Split by section, not by widget.** Split the screen into its large
   parts — a header, a summary card, a list item, a form, a footer: a block
   with a name and a job of its own. Each is a public class in its own file in
-  the feature's `presentation/widgets/` (`order_header.dart` →
-  `OrderHeader`) — or `lib/shared/widgets/` for a screen in
-  `lib/shared/views/`, or once a second feature needs it. A single kit widget
+  the screen's `widgets/` folder (`order_header.dart` → `OrderHeader`) —
+  `presentation/shared/widgets/` once a second screen needs it, and
+  `lib/shared/widgets/` for a screen in `lib/shared/views/` or once a second
+  feature does. A single kit widget
   — one `AppInput`, one `AppButton`, a styled `Text` — stays inline in its
   section: wrapping it in a feature widget only moves a line to another
   file. Never a private `_Header` class in the view file, never a
@@ -1153,7 +1161,7 @@ A screen is `presentation/views/<name>_view.dart` in its feature — or
   `ConstrainedBox(constraints: BoxConstraints(maxWidth: …))` rather than
   stretched edge to edge. Long lists are `.builder`s.
 - **The skeleton.** While loading, the view draws
-  `presentation/widgets/<name>_skeleton.dart`: the same rows as `_body`, over
+  its `widgets/` skeleton: the same rows as `_body`, over
   fake models whose fields come from `BoneMock` (`BoneMock.name`,
   `BoneMock.words(3)`, `BoneMock.date`). A text's length sets its bone's width;
   an empty field shimmers as nothing.
@@ -1287,7 +1295,7 @@ Widget orderHeaderWidePreview() => OrderHeader(order: OrderModel.empty());
 
 Where it goes:
 
-- **A widget the project owns** (`presentation/widgets/`,
+- **A widget the project owns** (a screen's `widgets/`,
   `lib/shared/views/`): below the class, in the same file.
 - **A kit widget** (`lib/shared/widgets/`): in
   `lib/shared/previews/<widget>_preview.dart`. The kit files are moarch's,
@@ -1424,11 +1432,11 @@ and the app builds for each platform you changed: `fvm flutter build apk
 A view reads its bloc from context, so a widget test provides a mock:
 
 ```dart
-class MockOrderBloc extends MockBloc<OrderEvent, OrderState>
-    implements OrderBloc {}
+class MockOrderBloc extends MockBloc<OrdersListEvent, OrdersListState>
+    implements OrdersListBloc {}
 
 await tester.pumpWidget(MaterialApp(
-  home: BlocProvider<OrderBloc>.value(value: bloc, child: const OrderView()),
+  home: BlocProvider<OrdersListBloc>.value(value: bloc, child: const OrderView()),
 ));
 ```'''
         : '''
@@ -1496,11 +1504,11 @@ ${_done(o)}''';
     final holderLoop = o.bloc
         ? '''
    ```dart
-   blocTest<OrderBloc, OrderState>(
+   blocTest<OrdersListBloc, OrdersListState>(
      'a failed delete keeps the order',
      setUp: () => when(() => repository.delete(id: 7))
          .thenThrow(const ServerException(message: 'Order is locked')),
-     build: () => OrderBloc(repository),
+     build: () => OrdersListBloc(repository),
      seed: () => loaded, // a state holding the order, built in the test
      act: (bloc) => bloc.add(const OrderDeleted(7)),
      verify: (bloc) => expect(bloc.state.orders, loaded.orders),
@@ -1512,11 +1520,11 @@ ${_done(o)}''';
      when(() => repository.fetchAll()).thenAnswer((_) async => [order]);
      when(() => repository.delete(id: 7))
          .thenThrow(const ServerException(message: 'Order is locked'));
-     await container.read(orderNotifierProvider.future);
+     await container.read(ordersListNotifierProvider.future);
 
-     await container.read(orderNotifierProvider.notifier).deleteOrder(id: 7);
+     await container.read(ordersListNotifierProvider.notifier).deleteOrder(id: 7);
 
-     final state = container.read(orderNotifierProvider).requireValue;
+     final state = container.read(ordersListNotifierProvider).requireValue;
      expect(state.orders, [order]);
    });
    ```''';
@@ -1798,7 +1806,7 @@ $state
 - [ ] Built from `lib/shared/widgets/` before raw Material.
 - [ ] No magic numbers — `AppDesign` tokens; no literal `Color`s.
 - [ ] Screens split by section into public classes, one per file, in
-      `presentation/widgets/`; no private `_Header` classes in a view file,
+      the screen's `widgets/`; no private `_Header` classes in a view file,
       no `_buildX()` methods; `const` where it compiles.
 - [ ] The skeleton draws the same rows as the view, with a `BoneMock` value
       for every field.${o.withLocalization || o.withEasyLocalization ? '\n- [ ] No hard-coded user-facing strings; every new key in every language.' : ''}

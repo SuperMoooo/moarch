@@ -107,6 +107,20 @@ class PackageNameCommand extends Command<int> {
       );
       return 1;
     }
+    if (plan.declared.unusable case final ids when ids.isNotEmpty) {
+      _logger.err(
+        'Nothing was renamed: the project declares ${ids.join(', ')}, which '
+        'is no app id. Correct it in android/ or ios/ first.',
+      );
+      return 1;
+    }
+    if (plan.linkedFolders.isNotEmpty) {
+      _logger.err(
+        'Nothing was renamed: ${plan.linkedFolders.join(', ')} is a link, and '
+        'moving the sources under it would change files outside the project.',
+      );
+      return 1;
+    }
     if (androidId.startsWith('com.example.')) {
       _logger.warn(
         'Google Play refuses `com.example` ids — this is a '

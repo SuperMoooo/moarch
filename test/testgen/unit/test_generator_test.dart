@@ -1786,7 +1786,7 @@ class CartNotifier extends AsyncNotifier<CartState> {
         expect(
           output,
           contains(
-            "import 'package:app/features/cart/domain/entities/cart_item.dart';",
+            "import 'package:app/features/cart/data/models/cart_item.dart';",
           ),
         );
 

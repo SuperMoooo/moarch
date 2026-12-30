@@ -144,22 +144,20 @@ abstract final class ServiceOptions {
     label: 'Device integrity (root/jailbreak + attestation)',
     description:
         'Flags rooted or jailbroken devices and emulators, and has Play '
-        'Integrity / App Attest vouch for the app to your backend (needs Dio). '
-        'Its iOS half still needs CocoaPods.',
+        'Integrity / App Attest vouch for the app to your backend (needs Dio).',
     path: 'lib/core/security/device_integrity_service.dart',
     template: _integrity,
     registration: _integrityFactory,
     packageImports: _dioImport,
-    packages: ['safe_device', 'app_device_integrity'],
+    packages: ['safe_device', 'app_attest'],
     endpoints: _integrityEndpoints,
     list: ServiceList.security,
     docs:
         '`isCompromised()` (root, jailbreak, emulator — a signal, not a '
         'gate), and `attest()` before money or data moves: the backend gets '
         'a Play Integrity / App Attest token for a challenge it issued. Set '
-        '`googleCloudProjectNumber`. On iOS app_device_integrity ships only as a '
-        'CocoaPods pod, so this service brings `ios/Podfile` and `pod install` '
-        'back.',
+        '`googleCloudProjectNumber`, and add the App Attest capability to the '
+        'Runner target in Xcode. On iOS the payload also carries `key_id`.',
   );
 
   /// Screenshot and screen-recording block.

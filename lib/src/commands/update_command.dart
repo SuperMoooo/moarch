@@ -340,7 +340,9 @@ class UpdateCommand extends Command<int> {
           updated.record(targetPath, candidate.path, candidate.current);
         }
       }
-      await updated.save(targetPath);
+      if (!await updated.save(targetPath)) {
+        _logger.warn(ProjectManifest.unrecordedWarning(targetPath));
+      }
       progress.complete('Refreshed');
     } catch (e) {
       progress.fail('Failed: $e');
@@ -514,8 +516,8 @@ class UpdateCommand extends Command<int> {
         name: spec.name,
         title: spec.title,
         category: spec.category,
-        displayPath: spec.pathIn(context),
-        path: context.resolve(spec.pathIn(context)),
+        displayPath: spec.path,
+        path: context.resolve(spec.path),
         generate: () => spec.template(context),
       );
       if (candidate != null) candidates.add(candidate);
@@ -608,12 +610,7 @@ class UpdateCommand extends Command<int> {
       if (items.isEmpty) continue;
       _logger.info('  $category');
       for (final spec in items) {
-        // `--list` is the catalog, not a project, so a spec whose path depends
-        // on the stack has to show both rather than guess at one.
-        final path = spec.blocPath == null
-            ? spec.path
-            : '${spec.path}\n${' '.padRight(28)}${spec.blocPath} (bloc)';
-        _logger.info('    ${spec.name.padRight(24)} $path');
+        _logger.info('    ${spec.name.padRight(24)} ${spec.path}');
       }
       _logger.info('');
     }

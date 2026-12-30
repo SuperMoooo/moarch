@@ -531,11 +531,9 @@ abstract final class AppDesign {
   static const Color primary = Color(0xFF000000);
   static const Color secondary = Color(0xFF000000);
   static const Color tertiary = Color(0xFF000000);
-  static const Color surface = Color(0xFF000000);
-  static const Color onSurface = Color(0xFF000000);
-  static const Color onSurfaceMuted = Color(
-    0xFF000000,
-  ); // secondary text, hints
+  static const Color surface = Color(0xFFFFFFFF);
+  static const Color onSurface = Color(0xFF121212);
+  static const Color onSurfaceMuted = Color(0xFF5C5C5C);
   static const Color outline = Color(0xFF000000);
   static const Color error = Color(0xFFba1a1a);
 
@@ -544,9 +542,9 @@ abstract final class AppDesign {
   static const Color onSecondary = surface;
   static const Color onTertiary = surface;
 
-  static const Color surfaceContainerLowest = Color(0xFF000000);
-  static const Color surfaceContainerLow = Color(0xFF000000);
-  static const Color surfaceContainerHighest = Color(0xFF000000);
+  static const Color surfaceContainerLowest = Color(0xFFFFFFFF);
+  static const Color surfaceContainerLow = Color(0xFFF7F7F7);
+  static const Color surfaceContainerHighest = Color(0xFFEBEBEB);
 
   // Outside the palette, so they survive a rebrand.
   static const Color success = Color(0xFF2A6B2E);
@@ -1258,10 +1256,6 @@ Dio buildDioClient(
 }) {'''
         : 'Dio buildDioClient(TokenStorage storage) {';
 
-    final exceptionImport = withAuthFeature
-        ? "import '../errors/app_exception.dart';\n"
-        : '';
-
     final refreshOnError = withAuthFeature
         ? r'''
         onError: (error, handler) async {
@@ -1276,17 +1270,16 @@ Dio buildDioClient(
 
           try {
             await refreshSession();
-          } on NetworkException {
-            // Offline says nothing about the session: keep the tokens.
-            return handler.next(error);
           } catch (_) {
-            await storage.clearSession();
             return handler.next(error);
           }
 
           try {
             final options = error.requestOptions
               ..extra[_kRetriedAfterRefresh] = true;
+            // An upload's body can be read once.
+            final Object? body = options.data;
+            if (body is FormData) options.data = body.clone();
             // Re-entering the chain lets onRequest attach the new token.
             final response = await dio.fetch<dynamic>(options);
             return handler.resolve(response);
@@ -1311,7 +1304,7 @@ import 'package:flutter/foundation.dart';$sentryImport
 
 import '../../config/env/app_env.dart';
 import '../constants/api_constants.dart';
-${exceptionImport}import '../security/secure_storage.dart';
+import '../security/secure_storage.dart';
 import '../utils/app_logger.dart';${withPinning ? "\nimport 'certificate_pins.dart';" : ''}$requestIdImport
 
 final _log = appLogger.scoped('Dio');
@@ -1325,6 +1318,18 @@ bool _isPublicPath(String path) {
   return _kPublicEndpoints.any(
     (endpoint) => cleanPath == endpoint || cleanPath.startsWith('\$endpoint/'),
   );
+}
+
+const _kRetryDelays = [Duration(seconds: 1), Duration(seconds: 3)];
+
+const _kTransientStatuses = {408, 429, 500, 502, 503, 504};
+
+/// Only reads are sent again: a POST whose answer was lost may have worked.
+bool _isWorthRetrying(DioException error, int attempt) {
+  final method = error.requestOptions.method.toUpperCase();
+  if (method != 'GET' && method != 'HEAD') return false;
+  if (error.type == DioExceptionType.connectionError) return attempt == 1;
+  return _kTransientStatuses.contains(error.response?.statusCode);
 }
 
 /// Builds the app's one Dio client (a lazy singleton in the injector).
@@ -1360,7 +1365,13 @@ $refreshOnError
       ),
     )
     ..interceptors.add(
-      RetryInterceptor(dio: dio, logPrint: (message) => _log.d(message.toString())),
+      RetryInterceptor(
+        dio: dio,
+        retries: _kRetryDelays.length,
+        retryDelays: _kRetryDelays,
+        retryEvaluator: _isWorthRetrying,
+        logPrint: (message) => _log.d(message.toString()),
+      ),
     );
 
   if (kDebugMode) {

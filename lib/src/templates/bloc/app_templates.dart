@@ -1,5 +1,4 @@
 import '../../utils/dart_source.dart';
-import '../core/analytics_templates.dart';
 
 /// The flutter_bloc flavor of the app-level templates — the mirror of
 /// `templates/riverpod/app_templates.dart`.
@@ -138,6 +137,12 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
         ? '\n    Sentry.captureException(details.exception, stackTrace: details.stack);'
         : '';
 
+    final appTextsImport = withLocalization || withEasyLocalization
+        ? "import 'core/constants/app_texts.dart';\n"
+        : '';
+    final followTexts = withLocalization || withEasyLocalization
+        ? '        AppTexts.follow(context);\n'
+        : '';
     final localizationConfig = withEasyLocalization
         ? '''
       locale: context.locale,
@@ -187,8 +192,8 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
 
     // Both halves: the bloc to create, and the event to open it with.
     final authImport = withAuthFeature
-        ? "\nimport 'features/auth/presentation/blocs/auth_bloc.dart';"
-              "\nimport 'features/auth/presentation/blocs/auth_event.dart';"
+        ? "\nimport 'features/auth/presentation/shared/auth_bloc.dart';"
+              "\nimport 'features/auth/presentation/shared/auth_event.dart';"
         : '';
 
     // With one palette there is no second ThemeData to hand MaterialApp, and
@@ -324,7 +329,7 @@ class App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-${_materialApp(withRouter: withRouter, themeConfig: themeConfig, localizationConfig: localizationConfig, languageWatch: languageWatch, maintenanceOpen: maintenanceOpen, maintenanceClose: maintenanceClose, indent: '    ')}  }
+${_materialApp(withRouter: withRouter, themeConfig: themeConfig, localizationConfig: localizationConfig, followTexts: followTexts, languageWatch: languageWatch, maintenanceOpen: maintenanceOpen, maintenanceClose: maintenanceClose, indent: '    ')}  }
 }
 ''';
     } else {
@@ -349,7 +354,7 @@ class _AppView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-${_materialApp(withRouter: withRouter, themeConfig: themeConfig, localizationConfig: localizationConfig, languageWatch: languageWatch, maintenanceOpen: maintenanceOpen, maintenanceClose: maintenanceClose, indent: '    ')}  }
+${_materialApp(withRouter: withRouter, themeConfig: themeConfig, localizationConfig: localizationConfig, followTexts: followTexts, languageWatch: languageWatch, maintenanceOpen: maintenanceOpen, maintenanceClose: maintenanceClose, indent: '    ')}  }
 }
 ''';
     }
@@ -377,7 +382,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';$localizationImports$notificationImport$firebaseNotificationImport$firebaseImports$sentryImport
 import 'config/di/injector.dart';
-import 'core/utils/app_logger.dart';$blocObserverImport
+${appTextsImport}import 'core/utils/app_logger.dart';$blocObserverImport
 import 'shared/widgets/error_view.dart';$maintenanceImport$moAdaptImport$authImport
 import 'config/theme/app_theme.dart';$routerImport
 
@@ -464,6 +469,7 @@ class AppBlocObserver extends BlocObserver {
     required bool withRouter,
     required String themeConfig,
     required String localizationConfig,
+    required String followTexts,
     required String languageWatch,
     required String maintenanceOpen,
     required String maintenanceClose,
@@ -479,7 +485,7 @@ class AppBlocObserver extends BlocObserver {
 $themeConfig
 $localizationConfig$routerConfig      debugShowCheckedModeBanner: false,
       builder: (context, child) {
-        final systemScaler = MediaQuery.textScalerOf(context);
+$followTexts        final systemScaler = MediaQuery.textScalerOf(context);
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(
             // WCAG's bar for resizable text: up to 2x.
@@ -490,212 +496,6 @@ $localizationConfig$routerConfig      debugShowCheckedModeBanner: false,
         );
       },
     );
-''';
-  }
-
-  /// Returns the generated appRouter template.
-  ///
-  /// [withAuth] wires the redirect to the app-wide `AuthBloc` and parks the
-  /// router on a splash route until the session is restored, so neither login
-  /// nor home flashes on startup.
-  static String appRouter({
-    bool withAuth = false,
-    bool withAccountScreens = false,
-    bool withAnalytics = false,
-    bool withSentry = false,
-  }) {
-    final accountScreens = withAuth && withAccountScreens;
-    final imports = withAuth
-        ? "import 'package:flutter/foundation.dart';\n"
-              "import 'package:material_ui/material_ui.dart';\n"
-              "import 'package:go_router/go_router.dart';\n"
-              '\n'
-              "import '../../features/auth/presentation/blocs/auth_bloc.dart';\n"
-              "import '../../features/auth/presentation/blocs/auth_state.dart';\n"
-              "${accountScreens ? "import '../../features/auth/presentation/views/forgot_password_view.dart';\n" : ''}"
-              "import '../../features/auth/presentation/views/login_view.dart';\n"
-              "import '../../features/auth/presentation/views/register_view.dart';\n"
-              "${accountScreens ? "import '../../features/auth/presentation/views/verify_email_view.dart';\n" : ''}"
-              "import '../../shared/widgets/loadings/app_loading_data.dart';\n"
-              "import '../di/injector.dart';\n"
-              "import './app_routes.dart';"
-        : "import 'package:flutter/foundation.dart';\n"
-              "import 'package:material_ui/material_ui.dart';\n"
-              "import 'package:go_router/go_router.dart';\n"
-              '\n'
-              "import './app_routes.dart';";
-
-    final options = withAuth
-        ? '''  initialLocation: AppRoutes.splash,
-  refreshListenable: GoRouterRefreshStream(getIt<AuthBloc>().stream),
-  redirect: _redirect,'''
-        : '  initialLocation: AppRoutes.home,';
-
-    final authRoutes = withAuth
-        ? '''
-    GoRoute(
-      path: AppRoutes.splash,
-      builder: (context, state) => const AppLoadingData(),
-    ),
-    GoRoute(
-      path: AppRoutes.login,
-      builder: (context, state) => const LoginView(),
-    ),
-    GoRoute(
-      path: AppRoutes.register,
-      builder: (context, state) => const RegisterView(),
-    ),${accountScreens ? '''
-
-    GoRoute(
-      path: AppRoutes.forgotPassword,
-      builder: (context, state) => const ForgotPasswordView(),
-    ),
-    GoRoute(
-      path: AppRoutes.verifyEmail,
-      builder: (context, state) => const VerifyEmailView(),
-    ),''' : ''}
-'''
-        : '';
-
-    final authGuard = !withAuth
-        ? ''
-        : accountScreens
-        ? _authGuard
-              .replaceFirst('{{verify}}', _blocVerify)
-              .replaceFirst('{{home}}', 'signedInHome')
-              .replaceFirst('{{home}}', 'signedInHome')
-              .replaceFirst('{{verify_rules}}', _verifyRules)
-        : _authGuard
-              .replaceFirst('{{verify}}', '')
-              .replaceFirst('{{home}}', 'from ?? AppRoutes.home')
-              .replaceFirst('{{home}}', 'from ?? AppRoutes.home')
-              .replaceFirst('{{verify_rules}}', '');
-
-    final observers = AnalyticsTemplates.routerObservers(
-      '  ',
-      withAnalytics: withAnalytics,
-      withSentry: withSentry,
-    );
-    final source = _appRouter(
-      withAnalytics ? AnalyticsTemplates.withRouterImports(imports) : imports,
-      '$options$observers',
-      authRoutes,
-      authGuard,
-      withAuth,
-    );
-    return DartSource.format(
-      withSentry ? AnalyticsTemplates.withSentryImport(source) : source,
-    );
-  }
-
-  static const String _blocVerify = r'''
-
-  final verified = auth is AuthAuthenticated ? auth.emailVerified : true;
-  final onVerify = state.matchedLocation == AppRoutes.verifyEmail;
-  final signedInHome = verified
-      ? from ?? AppRoutes.home
-      : AppRoutes.verifyEmail;
-''';
-
-  static const String _verifyRules = r'''
-
-  if (isAuthenticated && !verified && !onVerify) return AppRoutes.verifyEmail;
-  if (verified && onVerify) return AppRoutes.home;''';
-
-  static const String _authGuard = r'''
-
-String? _redirect(BuildContext context, GoRouterState state) {
-  final auth = getIt<AuthBloc>().state;
-  final onSplash = state.matchedLocation == AppRoutes.splash;
-  final from = _fromOf(state);
-
-  if (auth is AuthInitial) {
-    return onSplash ? null : _withFrom(AppRoutes.splash, state.uri.toString());
-  }
-
-  final isAuthenticated =
-      auth is AuthAuthenticated || (auth is AuthFailure && auth.authenticated);{{verify}}
-  if (onSplash) {
-    return isAuthenticated
-        ? {{home}}
-        : _withFrom(AppRoutes.login, from);
-  }
-
-  final onPublicRoute = AppRoutes.publicRoutes.contains(state.matchedLocation);
-  if (!isAuthenticated && !onPublicRoute) {
-    return _withFrom(AppRoutes.login, state.uri.toString());
-  }
-  if (isAuthenticated && onPublicRoute) return {{home}};{{verify_rules}}
-  return null;
-}
-
-String _withFrom(String path, String? from) =>
-    from == null || from == AppRoutes.home
-    ? path
-    : Uri(path: path, queryParameters: {'from': from}).toString();
-
-String? _fromOf(GoRouterState state) {
-  final from = state.uri.queryParameters['from'];
-  if (from == null || !from.startsWith('/') || from.startsWith('//')) {
-    return null;
-  }
-  return from;
-}
-
-/// Bridges a bloc's `Stream` to the `Listenable` GoRouter refreshes on.
-class GoRouterRefreshStream extends ChangeNotifier {
-  GoRouterRefreshStream(Stream<Object?> stream) {
-    notifyListeners();
-    _subscription = stream.asBroadcastStream().listen((_) => notifyListeners());
-  }
-
-  late final StreamSubscription<Object?> _subscription;
-
-  @override
-  void dispose() {
-    _subscription.cancel();
-    super.dispose();
-  }
-}''';
-
-  static String _appRouter(
-    String imports,
-    String options,
-    String authRoutes,
-    String authGuard,
-    bool withAuth,
-  ) {
-    final asyncImport = withAuth ? "import 'dart:async';\n\n" : '';
-
-    return '''
-$asyncImport$imports
-
-/// Navigate without a BuildContext: `appRouter.go(...)`.
-final rootNavigatorKey = GlobalKey<NavigatorState>();
-
-/// The app's router.
-final GoRouter appRouter = GoRouter(
-  navigatorKey: rootNavigatorKey,
-$options
-  debugLogDiagnostics: kDebugMode,
-  routes: [
-$authRoutes    GoRoute(
-      path: AppRoutes.home,
-      builder: (context, state) =>
-          const Scaffold(body: Center(child: Text('Home — replace me!'))),
-    ),
-
-    // `moarch create feature` adds each feature's route above the next line — keep it.
-    // moarch:routes
-
-    // Path parameter — build the location with AppRoutes.featureDetailOf(id).
-    // GoRoute(
-    //   path: AppRoutes.featureDetail,
-    //   builder: (context, state) =>
-    //       FeatureDetailPage(id: state.pathParameters['id']!),
-    // ),
-  ],
-);$authGuard
 ''';
   }
 

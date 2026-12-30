@@ -87,7 +87,8 @@ class FeatureScanner {
           stateFiles: stateFiles.toList(),
           // Event classes live either in a dedicated `*_event.dart` file or
           // inline in the bloc file itself, so every logic file is a candidate.
-          eventFiles: logicFiles.toList(),
+          // State files join them: a handler's guard names a state to seed.
+          eventFiles: {...logicFiles, ...stateFiles}.toList(),
         ),
       );
     }
@@ -126,6 +127,7 @@ class FeatureBundle {
   /// Source files that declare state classes.
   final List<String> stateFiles;
 
-  /// Source files that may declare bloc event classes.
+  /// Source files that may declare a class a test constructs: an event, or
+  /// the state a handler guards on.
   final List<String> eventFiles;
 }

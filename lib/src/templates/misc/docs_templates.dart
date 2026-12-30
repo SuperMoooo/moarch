@@ -114,7 +114,7 @@ an `.env.<flavor>` each, and `AppFlavor` to read in code. `docs/FLAVORS.md`.
       deliberately generic
 - [ ] `.env` filled in for production (`BASE_URL`, …), and the matching GitHub
       secrets set for CI
-- [ ] `fvm dart run build_runner build --delete-conflicting-outputs` run wherever
+- [ ] `fvm dart run build_runner build` run wherever
       you build — `config/env/app_env.g.dart` is gitignored by design, so it
       does not travel with a clone
 - [ ] All `TODO` comments resolved — the REST datasources ship with them where
@@ -199,7 +199,7 @@ abstract final class AppEnv {
 
 ```bash
 # Regenerate app_env.g.dart after every .env change
-fvm dart run build_runner build --delete-conflicting-outputs
+fvm dart run build_runner build
 ```
 
 > ⚠️ `app_env.g.dart` holds the compiled values and is gitignored, so it does
@@ -515,40 +515,28 @@ R8 block above turns minification on.
 
 App integrity detects if your app has been tampered with, repackaged, or is running on an untrusted device. Use the **Play Integrity API** on Android and **DeviceCheck / App Attest** on iOS.
 
-#### Android — Play Integrity API
-
-```yaml
-# pubspec.yaml — check pub.dev for the current package/version
-# (e.g. play_integrity or play_integrity_flutter)
-dependencies:
-  play_integrity:
-```
+`moarch init`'s "Device integrity" option writes `DeviceIntegrityService`
+(`core/security/device_integrity_service.dart`) for both, on
+[`app_attest`](https://pub.dev/packages/app_attest). By hand:
 
 ```dart
-import 'package:play_integrity/play_integrity.dart';
+// 1. A single-use challenge from YOUR backend.
+final challenge = await backend.fetchChallenge();
 
-Future<void> checkIntegrity() async {
-  try {
-    // 1. Get a nonce from YOUR backend (single-use, server-generated)
-    final nonce = await myBackend.fetchIntegrityNonce();
+// 2. The platform signs it.
+final token = await AppAttest.requestClassicPlayIntegrityToken( // Android
+  nonce: challenge,
+  cloudProjectNumber: googleCloudProjectNumber,
+);
+final attestation = await AppAttest.attestKey( // iOS
+  keyId: await AppAttest.generateKey(),
+  challenge: challenge,
+);
 
-    // 2. Request an integrity token from Google
-    final token = await PlayIntegrity().requestIntegrityToken(nonce: nonce);
-
-    // 3. Send the token to YOUR backend for verification
-    //    Never verify the token on the client side
-    final result = await myBackend.verifyIntegrityToken(token);
-
-    if (!result.isValid) {
-      // Block access, show error, or log for review
-      throw AppException.integrityCheckFailed();
-    }
-  } on PlayIntegrityException catch (e) {
-    // Handle errors: device not supported, Google Play not available, etc.
-    logger.e('Integrity check error: ${e.message}');
-  }
-}
+// 3. YOUR backend verifies it. A check in the app can be patched out.
 ```
+
+#### Android — Play Integrity API
 
 **What the backend verdict contains:**
 ```json
@@ -569,36 +557,11 @@ Future<void> checkIntegrity() async {
 
 > ⚠️ Always verify the token server-side using the [Play Integrity API](https://developer.android.com/google/play/integrity/verdict). A client-side check can be bypassed.
 
-**Packages:** [`play_integrity`](https://pub.dev/packages/play_integrity)
-
 ---
 
 #### iOS — App Attest (DeviceCheck)
 
-Apple's **App Attest** verifies the app binary and device before sensitive operations. It requires iOS 14+.
-
-```dart
-// Use a method channel or the app_attest package
-// There is no first-party Flutter package — use a native Swift method channel
-
-// ios/Runner/AppAttestService.swift
-import DeviceCheck
-
-func attestKey(challenge: Data) async throws -> Data {
-    let service = DCAppAttestService.shared
-    guard service.isSupported else { throw AttestError.notSupported }
-
-    // 1. Generate a key (store the keyId for future assertions)
-    let keyId = try await service.generateKey()
-
-    // 2. Attest the key using a server-provided challenge hash
-    let clientDataHash = Data(SHA256.hash(data: challenge))
-    let attestationObject = try await service.attestKey(keyId, clientDataHash: clientDataHash)
-
-    // 3. Send attestationObject + keyId to your backend for verification
-    return attestationObject
-}
-```
+Needs iOS 14+ and the **App Attest** capability on the Runner target in Xcode.
 
 **Flow summary:**
 1. Backend generates a one-time challenge

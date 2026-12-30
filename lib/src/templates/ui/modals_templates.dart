@@ -73,6 +73,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/constants/app_design.dart';
+import '../../../core/constants/app_texts.dart';
 import 'app_bottom_sheet_scaffold.dart';
 
 /// Which shape [AppActionSheet] takes.
@@ -126,7 +127,7 @@ class AppActionSheet<T> extends StatelessWidget {
     required this.actions,
     this.title,
     this.message,
-    this.cancelLabel = 'Cancel',
+    this.cancelLabel,
     this.showCancel = true,
     this.style = AppActionSheetStyle.adaptive,
     this.shape = AppShape.rounded,
@@ -135,7 +136,7 @@ class AppActionSheet<T> extends StatelessWidget {
   final List<AppSheetAction<T>> actions;
   final String? title;
   final String? message;
-  final String cancelLabel;
+  final String? cancelLabel;
 
   /// Shows the cancel card.
   final bool showCancel;
@@ -152,7 +153,7 @@ class AppActionSheet<T> extends StatelessWidget {
     required List<AppSheetAction<R>> actions,
     String? title,
     String? message,
-    String cancelLabel = 'Cancel',
+    String? cancelLabel,
     bool showCancel = true,
     AppActionSheetStyle style = AppActionSheetStyle.adaptive,
     AppShape shape = AppShape.rounded,
@@ -340,7 +341,7 @@ class AppActionSheet<T> extends StatelessWidget {
                 context,
                 child: _cupertinoRow(
                   context,
-                  label: cancelLabel,
+                  label: cancelLabel ?? AppTexts.of(context).cancel,
                   color: colorScheme.onSurface,
                   bold: true,
                   onTap: () => Navigator.of(context).pop(),

@@ -2,6 +2,78 @@
 
 All notable changes to this package are documented in this file, newest first.
 
+## 13.0.0
+
+A folder per screen, auth that is finished rather than stubbed, and every word
+the app says in one file.
+
+**Breaking**
+
+- **Each screen has its folder.** `presentation/<screen>/` holds the view, its
+  state and its notifier or bloc, and `presentation/shared/` what several
+  screens use. The `views/`, `pages/`, `states/`, `notifiers/` and `blocs/`
+  folders are gone. `create feature` names its first screen `list` unless
+  `--screen` says otherwise, so `OrdersNotifier` is `OrdersListNotifier`.
+- **The router is in parts.** Every path is in `config/router/app_routes.dart`,
+  each feature lists its routes in `presentation/<feature>_routes.dart`,
+  `app_router.dart` joins them, and who may open what is the function in
+  `auth_redirect.dart`.
+- **`runAction` hands `onDone` the current state.** It is now
+  `onDone: (current, result) => ...`, so a change made while the action ran is
+  kept. Bloc has it too, in `ActionBlocMixin`.
+- **`AuthState` on bloc is `AuthInitial`, `AuthAuthenticated` or
+  `AuthUnauthenticated`.** Loading and errors belong to each auth screen's own
+  bloc.
+- **Projects from 12.x stay on 12.3.0** (`dart pub global activate moarch
+  12.3.0`), or move over by hand with this list and then set
+  `generated_with: '13.0.0'` in `.moarch.yaml`.
+
+### Added
+
+- **`moarch create screen <feature> <screen>`** adds a screen with its state,
+  its notifier or bloc, its path and its route. `create bloc --screen` puts a
+  bloc in one of them.
+- **Finished auth screens**: sign in, register, reset password and verify email,
+  each with its own state, validation, busy state and errors, on REST and
+  Firebase.
+- **`AppTexts`** (`core/constants/app_texts.dart`) holds what the widgets, the
+  validators and the errors say. A localized project gets English and
+  Portuguese, following the app's language; another language is one more class.
+- **Tests come with the project**: the Dio client, the auth redirect and the
+  auth repository.
+- **`create table --manual-migration`**, for records that exist only on the
+  device. See below.
+
+### Changed
+
+- **The light palette is usable from the start**: black on white with neutral
+  greys. It was black on black, so a new app was a blank screen until the
+  colors were filled in.
+- **A failed load is not retried behind the user's back.** Riverpod's automatic
+  retry is off, and Dio retries only `GET` and `HEAD`.
+- Generated tests follow private helper methods and getters, seed only required
+  parameters, and check a success message only where it is always set.
+- The package's README is short; the reference is in `docs/guides/`.
+
+### Fixed
+
+- **Auth.** A failed action on bloc no longer lets an unverified user through,
+  a cancelled Google or Apple sign-in no longer repeats an old error, a reload
+  or an account deletion no longer signs a signed-out user back in, and a
+  session ends only when the server refuses it, not when it is down.
+- **`create table`** plans every edit before the first write and undoes all of
+  them if one fails. Where the records exist only on the device it writes
+  nothing and prints the migration, instead of leaving them behind.
+- **`package-name`** leaves a channel's name alone when the iOS id differs, skips
+  only real build folders, refuses ids it cannot rename safely, and does not
+  follow links out of the project.
+- **`Info.plist`** arrays written as `<array/>` are filled instead of repeated,
+  and packages are looked up in the pubspec section that matters.
+- **`release bump`** writes the changelog first and undoes it if the version
+  cannot be written; `l10n extract` undoes its edits on a failure too.
+- **On Windows**, a `dart.bat` or `flutter.bat` lying in a project is no longer
+  run in place of the real one.
+
 ## 12.3.0
 
 What an app needs between "it builds" and "it is in both stores", and workflows

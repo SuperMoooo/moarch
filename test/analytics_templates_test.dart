@@ -90,7 +90,6 @@ void main() {
         for (final withAuth in [true, false]) {
           final source = stack.appRouter(
             withAuth: withAuth,
-            withAccountScreens: withAuth,
             withAnalytics: true,
           );
 
@@ -112,10 +111,10 @@ void main() {
           );
           expect(
             source.indexOf("import '../di/injector.dart';"),
-            lessThan(source.indexOf("import './app_routes.dart';")),
+            lessThan(source.indexOf("import 'app_routes.dart';")),
           );
           expect(
-            stack.appRouter(withAuth: withAuth, withAccountScreens: withAuth),
+            stack.appRouter(withAuth: withAuth),
             isNot(contains('Analytics')),
           );
         }

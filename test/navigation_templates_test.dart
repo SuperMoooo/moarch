@@ -809,7 +809,7 @@ void main() {
   });
 
   group('appFab', () {
-    final output = SharedTemplates.appFab();
+    final output = appFabTemplate();
 
     test('wears AppButton\'s vocabulary rather than one of its own', () {
       expect(output, contains("import './app_button.dart';"));

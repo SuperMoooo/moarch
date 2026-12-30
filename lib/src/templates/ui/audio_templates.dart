@@ -11,6 +11,7 @@ import 'package:just_audio/just_audio.dart';
 
 import '../app_variants.dart';
 import '../../../core/constants/app_design.dart';
+import '../../../core/constants/app_texts.dart';
 
 /// Where an [AppAudioPlayer] reads its audio from — one type for the three
 /// things `just_audio` loads differently.
@@ -291,13 +292,16 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
             const SizedBox(width: AppDesign.space12),
             Expanded(
               child: Text(
-                'This audio could not be played.',
+                AppTexts.of(context).audioFailed,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.error,
                 ),
               ),
             ),
-            TextButton(onPressed: _load, child: const Text('Retry')),
+            TextButton(
+              onPressed: _load,
+              child: Text(AppTexts.of(context).tryAgain),
+            ),
           ],
         ),
       );
@@ -539,7 +543,9 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
           clipBehavior: Clip.antiAlias,
           child: Semantics(
             button: true,
-            label: state.playing ? 'Pause' : 'Play',
+            label: state.playing
+                ? AppTexts.of(context).pause
+                : AppTexts.of(context).play,
             child: InkWell(
               onTap: () => _togglePlay(state),
               child: SizedBox.square(
@@ -622,7 +628,7 @@ class _AppAudioPlayerState extends State<AppAudioPlayer> {
 
     return Semantics(
       button: true,
-      label: 'Playback speed $label',
+      label: AppTexts.of(context).playbackSpeed(label),
       child: InkWell(
         onTap: _cycleSpeed,
         borderRadius: AppDesign.borderRadiusFull,

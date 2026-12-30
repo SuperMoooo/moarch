@@ -73,6 +73,23 @@ class AstHelpers {
     return source.startsWith('this.');
   }
 
+  /// The body of the private method of the same class that [node] calls
+  /// (`_loadUser()`), or `null` for any other call.
+  static FunctionBody? privateHelperBody(MethodInvocation node) {
+    final target = node.target;
+    final name = node.methodName.name;
+    if (!name.startsWith('_')) return null;
+    if (target != null && target is! ThisExpression) return null;
+    final body = node.thisOrAncestorOfType<ClassDeclaration>()?.body;
+    if (body is! BlockClassBody) return null;
+    for (final member in body.members) {
+      if (member is MethodDeclaration && member.name.lexeme == name) {
+        return member.body;
+      }
+    }
+    return null;
+  }
+
   /// Whether [source] is a bare identifier (e.g. a tear-off handler such as
   /// `_onLoginRequested` passed to `on<LoginRequested>(...)`).
   static bool isIdentifier(String source) =>

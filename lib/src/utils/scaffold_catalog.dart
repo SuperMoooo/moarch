@@ -2,11 +2,19 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../templates/auth/auth_options.dart';
+import '../templates/auth/auth_screen_templates.dart';
+import '../templates/auth/auth_session_templates.dart';
+import '../templates/auth/auth_view_templates.dart';
+import '../templates/auth/firebase_auth_templates.dart';
+import '../templates/auth/rest_auth_templates.dart';
 import '../templates/config/config_templates.dart';
+import '../templates/config/router_templates.dart';
 import '../templates/config/flavor_templates.dart';
 import '../templates/core/api_client_templates.dart';
 import '../templates/core/analytics_templates.dart';
 import '../templates/core/app_info_templates.dart';
+import '../templates/core/app_texts_templates.dart';
 import '../templates/core/cache_templates.dart';
 import '../templates/core/core_templates.dart';
 import '../templates/core/error_templates.dart';
@@ -23,6 +31,7 @@ import '../templates/misc/dev_templates.dart';
 import '../templates/misc/docs_templates.dart';
 import '../templates/misc/offline_docs_templates.dart';
 import '../templates/misc/project_docs_templates.dart';
+import '../templates/misc/project_test_templates.dart';
 import '../templates/misc/ios_templates.dart';
 import '../templates/misc/readme_templates.dart';
 import '../templates/misc/screenshot_templates.dart';
@@ -32,6 +41,7 @@ import '../templates/misc/workflow_templates.dart';
 import '../templates/core/product_templates.dart';
 import '../templates/stack_templates.dart';
 import 'flavorizr_config.dart';
+import 'pubspec_utils.dart';
 import 'service_options.dart';
 import 'project_file.dart';
 import 'state_management.dart';
@@ -94,14 +104,12 @@ class ScaffoldContext {
   bool hasFile(String path) =>
       _cache('file:$path', () => File(resolve(path)).existsSync());
 
-  /// Whether [package] is a dependency.
-  ///
-  /// Matched as a whole entry rather than a substring, so `dio` is not
-  /// reported by `dio_smart_retry` and `local_auth` not by `local_auth_android`.
-  bool hasPackage(String package) => RegExp(
-    '^\\s+${RegExp.escape(package)}:',
-    multiLine: true,
-  ).hasMatch(pubspec);
+  /// Whether [package] is one of the app's dependencies.
+  bool hasPackage(String package) => PubspecUtils.lists(pubspec, package);
+
+  /// Whether [package] is one of the app's dev dependencies.
+  bool hasDevPackage(String package) =>
+      PubspecUtils.lists(pubspec, package, section: 'dev_dependencies');
 
   /// The project talks to a REST API through Dio.
   bool get hasDio =>
@@ -303,19 +311,17 @@ class ScaffoldContext {
     return file.existsSync() && _read(file).contains('emailVerified');
   }
 
-  /// The forgot-password and verify-email screens exist and `AppRoutes`
-  /// declares their paths — what the router needs to route to them.
-  bool get hasAuthAccountScreens {
-    final routes = File(resolve('lib/config/router/app_routes.dart'));
-    return hasFile(
-          'lib/features/auth/presentation/views/verify_email_view.dart',
-        ) &&
-        hasFile(
-          'lib/features/auth/presentation/views/forgot_password_view.dart',
-        ) &&
-        routes.existsSync() &&
-        _read(routes).contains('verifyEmail');
-  }
+  /// What the auth feature's session and screens vary with.
+  AuthOptions get authOptions => AuthOptions(
+    stateManagement: stateManagement,
+    withFirebaseAuth: hasFirebaseAuthFeature,
+    withRouter: hasRouter,
+    withGoogleSignIn: hasFirebaseAuthFeature || hasRestGoogleSignIn,
+    withAppleSignIn: hasAppleSignIn,
+    withPushNotifications: hasFirebaseNotifications,
+    withEmailVerification: hasFirebaseAuthFeature || hasRestEmailVerification,
+    withConcurrency: hasBlocConcurrency,
+  );
 
   /// What `Runner.entitlements` already declares, read back so `update`
   /// never adds a capability the App ID was not given: codesigning fails on
@@ -476,8 +482,8 @@ class ScaffoldContext {
   /// The auth feature was generated, in either variant — the router's redirect
   /// reads its notifier (riverpod) or its bloc.
   bool get hasAuthFeature =>
-      hasFile('lib/features/auth/presentation/notifiers/auth_notifier.dart') ||
-      hasFile('lib/features/auth/presentation/blocs/auth_bloc.dart');
+      hasFile('lib/features/auth/presentation/shared/auth_notifier.dart') ||
+      hasFile('lib/features/auth/presentation/shared/auth_bloc.dart');
 
   /// The auth feature was generated against Firebase Auth rather than the
   /// REST client.
@@ -659,7 +665,6 @@ class ScaffoldSpec {
     required this.template,
     required this.category,
     required this.description,
-    this.blocPath,
   });
 
   /// CLI slug, e.g. `validation` → `moarch update validation`.
@@ -670,21 +675,7 @@ class ScaffoldSpec {
 
   /// Project-relative path with forward slashes, e.g.
   /// `lib/core/security/validation_service.dart`.
-  ///
-  /// Where the file lives in a Riverpod project when [blocPath] is set.
   final String path;
-
-  /// Where the file lives in a bloc project, when that is not [path].
-  ///
-  /// The state is the one file the two stacks disagree about: bloc keeps it in
-  /// `presentation/blocs/` with the events and the bloc, Riverpod in
-  /// `presentation/states/`. Everything else is either at the same path in
-  /// both or has a spec of its own.
-  final String? blocPath;
-
-  /// This file's path in [context]'s project.
-  String pathIn(ScaffoldContext context) =>
-      context.hasBloc ? (blocPath ?? path) : path;
 
   /// Produces the file's current source for a given project.
   final String Function(ScaffoldContext context) template;
@@ -900,6 +891,17 @@ abstract final class ScaffoldCatalog {
       template: (c) => CoreTemplates.appDesign(withDark: c.hasDarkTheme),
       description:
           'The design tokens — colors, spacing, radii, opacities, type and motion — the whole UI kit reads.',
+    ),
+    ScaffoldSpec(
+      name: 'app-texts',
+      title: 'AppTexts',
+      path: 'lib/core/constants/app_texts.dart',
+      category: 'Core',
+      template: (c) => AppTextsTemplates.appTexts(
+        withLocalization: c.hasLocalization || c.hasEasyLocalization,
+      ),
+      description:
+          'The words the widgets, the validators and the errors show when a screen gives none.',
     ),
     ScaffoldSpec(
       name: 'app-assets',
@@ -1358,20 +1360,28 @@ abstract final class ScaffoldCatalog {
       category: 'Config',
       template: (c) => c.stack.appRouter(
         withAuth: c.hasAuthFeature,
-        withAccountScreens: c.hasAuthAccountScreens,
         withAnalytics: c.hasAnalytics,
         withSentry: c.hasSentry,
       ),
       description:
-          'GoRouter with the auth-aware redirect and rootNavigatorKey.',
+          'GoRouter: the feature routes put together, and rootNavigatorKey.',
     ),
     ScaffoldSpec(
       name: 'routes',
       title: 'AppRoutes',
       path: 'lib/config/router/app_routes.dart',
       category: 'Config',
-      template: (_) => ConfigTemplates.appRoutes(),
-      description: 'The route name/path constants the router and views share.',
+      template: (c) => RouterTemplates.appRoutes(withAuth: c.hasAuthFeature),
+      description: 'Every path of the app, as constants.',
+    ),
+    ScaffoldSpec(
+      name: 'auth-redirect',
+      title: 'authRedirect',
+      path: 'lib/config/router/auth_redirect.dart',
+      category: 'Config',
+      template: (c) => c.stack.authRedirect(),
+      description:
+          'Who may see which route: signed out, unverified and signed in.',
     ),
     ScaffoldSpec(
       name: 'firebase-providers',
@@ -1498,7 +1508,7 @@ abstract final class ScaffoldCatalog {
       title: 'AuthTokensModel',
       path: 'lib/features/auth/data/models/auth_tokens_model.dart',
       category: 'Auth feature',
-      template: (c) => c.stack.authModel(),
+      template: (_) => RestAuthTemplates.model(),
       description: 'The access/refresh token pair, as the API sends it.',
     ),
     ScaffoldSpec(
@@ -1506,7 +1516,7 @@ abstract final class ScaffoldCatalog {
       title: 'UserModel',
       path: 'lib/features/auth/data/models/user_model.dart',
       category: 'Auth feature',
-      template: (c) => c.stack.authUserModel(),
+      template: (_) => RestAuthTemplates.userModel(),
       description: 'The signed-in user, as GET /auth/me returns it (REST).',
     ),
     ScaffoldSpec(
@@ -1514,7 +1524,8 @@ abstract final class ScaffoldCatalog {
       title: 'AuthUserModel',
       path: 'lib/features/auth/data/models/auth_user_model.dart',
       category: 'Auth feature',
-      template: (c) => c.stack.firebaseAuthModel(withFirestore: c.hasFirestore),
+      template: (c) =>
+          FirebaseAuthTemplates.model(withFirestore: c.hasFirestore),
       description:
           'The signed-in Firebase user, plus the Firestore profile document.',
     ),
@@ -1524,12 +1535,12 @@ abstract final class ScaffoldCatalog {
       path: 'lib/features/auth/data/datasources/auth_remote_datasource.dart',
       category: 'Auth feature',
       template: (c) => c.hasFirebaseAuthFeature
-          ? c.stack.firebaseAuthRemoteDatasource(
+          ? FirebaseAuthTemplates.remoteDatasource(
               withFirestore: c.hasFirestore,
               withPushNotifications: c.hasFirebaseNotifications,
             )
           : CoreTemplates.inlineMissingEndpoints(
-              c.stack.authRemoteDatasource(
+              RestAuthTemplates.remoteDatasource(
                 withPushNotifications: c.hasFirebaseNotifications,
                 withAppleSignIn: c.hasRestAppleSignIn,
                 withGoogleSignIn: c.hasRestGoogleSignIn,
@@ -1545,12 +1556,12 @@ abstract final class ScaffoldCatalog {
       path: 'lib/features/auth/data/repositories/auth_repository.dart',
       category: 'Auth feature',
       template: (c) => c.hasFirebaseAuthFeature
-          ? c.stack.firebaseAuthRepository(
+          ? FirebaseAuthTemplates.repository(
               withFirestore: c.hasFirestore,
               withPushNotifications: c.hasFirebaseNotifications,
               withLocalCache: c.hasLocalCache,
             )
-          : c.stack.authRepository(
+          : RestAuthTemplates.repository(
               withPushNotifications: c.hasFirebaseNotifications,
               withLocalCache: c.hasLocalCache,
               withAppleSignIn: c.hasRestAppleSignIn,
@@ -1581,115 +1592,46 @@ abstract final class ScaffoldCatalog {
       description: 'Zero-tap sign-in: makes, uses and deletes the restore key.',
     ),
     ScaffoldSpec(
+      name: 'auth-routes',
+      title: 'authRoutes',
+      path: 'lib/features/auth/presentation/auth_routes.dart',
+      category: 'Auth feature',
+      template: (c) => c.stack.authRoutes(),
+      description: "The auth screens' GoRoutes.",
+    ),
+    ScaffoldSpec(
       name: 'auth-state',
       title: 'AuthState',
-      path: 'lib/features/auth/presentation/states/auth_state.dart',
-      blocPath: 'lib/features/auth/presentation/blocs/auth_state.dart',
+      path: 'lib/features/auth/presentation/shared/auth_state.dart',
       category: 'Auth feature',
-      template: (c) => c.hasFirebaseAuthFeature
-          ? c.stack.firebaseAuthState()
-          : c.stack.authState(
-              withEmailVerification: c.hasRestEmailVerification,
-            ),
-      description: 'The state the auth notifier or bloc exposes.',
+      template: (c) => AuthSessionTemplates.state(c.authOptions),
+      description: 'Whether someone is signed in, and who.',
     ),
     ScaffoldSpec(
       name: 'auth-notifier',
       title: 'AuthNotifier',
-      path: 'lib/features/auth/presentation/notifiers/auth_notifier.dart',
+      path: 'lib/features/auth/presentation/shared/auth_notifier.dart',
       category: 'Auth feature',
-      template: (c) => c.hasFirebaseAuthFeature
-          ? c.stack.firebaseAuthHolder(
-              withPushNotifications: c.hasFirebaseNotifications,
-              withConcurrency: c.hasBlocConcurrency,
-            )
-          : c.stack.authHolder(
-              withPushNotifications: c.hasFirebaseNotifications,
-              withConcurrency: c.hasBlocConcurrency,
-              withAppleSignIn: c.hasRestAppleSignIn,
-              withGoogleSignIn: c.hasRestGoogleSignIn,
-            ),
-      description:
-          'Login, register, refresh, logout, delete and session '
-          'restore (Riverpod).',
-    ),
-    ScaffoldSpec(
-      name: 'auth-bloc',
-      title: 'AuthBloc',
-      path: 'lib/features/auth/presentation/blocs/auth_bloc.dart',
-      category: 'Auth feature',
-      template: (c) => c.hasFirebaseAuthFeature
-          ? c.stack.firebaseAuthHolder(
-              withPushNotifications: c.hasFirebaseNotifications,
-              withConcurrency: c.hasBlocConcurrency,
-            )
-          : c.stack.authHolder(
-              withPushNotifications: c.hasFirebaseNotifications,
-              withConcurrency: c.hasBlocConcurrency,
-              withAppleSignIn: c.hasRestAppleSignIn,
-              withGoogleSignIn: c.hasRestGoogleSignIn,
-            ),
-      description:
-          'Login, register, refresh, logout, delete and session '
-          'restore (flutter_bloc).',
+      template: (c) => AuthSessionTemplates.notifier(c.authOptions),
+      description: 'The session: restore, logout and delete (Riverpod).',
     ),
     ScaffoldSpec(
       name: 'auth-event',
       title: 'AuthEvent',
-      path: 'lib/features/auth/presentation/blocs/auth_event.dart',
+      path: 'lib/features/auth/presentation/shared/auth_event.dart',
       category: 'Auth feature',
-      template: (c) => c.hasFirebaseAuthFeature
-          ? c.stack.firebaseAuthEvent()
-          : c.stack.authEvent(
-              withAppleSignIn: c.hasRestAppleSignIn,
-              withGoogleSignIn: c.hasRestGoogleSignIn,
-            ),
+      template: (c) => AuthSessionTemplates.event(c.authOptions),
       description: 'The sealed event family AuthBloc handles (flutter_bloc).',
     ),
     ScaffoldSpec(
-      name: 'auth-login-view',
-      title: 'LoginView',
-      path: 'lib/features/auth/presentation/views/login_view.dart',
+      name: 'auth-bloc',
+      title: 'AuthBloc',
+      path: 'lib/features/auth/presentation/shared/auth_bloc.dart',
       category: 'Auth feature',
-      template: (c) => c.hasFirebaseAuthFeature
-          ? c.stack.firebaseAuthLoginView()
-          : c.stack.authLoginView(),
-      description: 'The login screen built from the UI kit.',
+      template: (c) => AuthSessionTemplates.bloc(c.authOptions),
+      description: 'The session: restore, logout and delete (flutter_bloc).',
     ),
-    ScaffoldSpec(
-      name: 'auth-register-view',
-      title: 'RegisterView',
-      path: 'lib/features/auth/presentation/views/register_view.dart',
-      category: 'Auth feature',
-      template: (c) => c.hasFirebaseAuthFeature
-          ? c.stack.firebaseAuthRegisterView()
-          : c.stack.authRegisterView(),
-      description: 'The register screen built from the UI kit.',
-    ),
-    ScaffoldSpec(
-      name: 'auth-forgot-password-view',
-      title: 'ForgotPasswordView',
-      path: 'lib/features/auth/presentation/views/forgot_password_view.dart',
-      category: 'Auth feature',
-      template: (c) => c.hasFirebaseAuthFeature
-          ? c.stack.firebaseAuthForgotPasswordView()
-          : c.stack.authForgotPasswordView(),
-      description:
-          'Password reset: a Firebase reset link, or a REST code and a new '
-          'password.',
-    ),
-    ScaffoldSpec(
-      name: 'auth-verify-email-view',
-      title: 'VerifyEmailView',
-      path: 'lib/features/auth/presentation/views/verify_email_view.dart',
-      category: 'Auth feature',
-      template: (c) => c.hasFirebaseAuthFeature
-          ? c.stack.firebaseAuthVerifyEmailView()
-          : c.stack.authVerifyEmailView(),
-      description:
-          'Where the router holds a signed-in user until their email is '
-          'verified.',
-    ),
+    for (final screen in AuthScreen.values) ..._authScreenSpecs(screen),
 
     // ── Docs ────────────────────────────────────────────────────────────────
     ScaffoldSpec(
@@ -2114,6 +2056,39 @@ abstract final class ScaffoldCatalog {
           "The placeholder that replaced `flutter create`'s counter test.",
     ),
     ScaffoldSpec(
+      name: 'dio-client-test',
+      title: 'dio_client_test.dart',
+      path: ProjectTestTemplates.dioClientTestPath,
+      category: 'Project',
+      template: (c) => ProjectTestTemplates.dioClientTest(
+        projectName: c.projectName,
+        withAuthFeature: c.hasRestAuthFeature,
+      ),
+      description: 'What the Dio client sends again, and what it does not.',
+    ),
+    ScaffoldSpec(
+      name: 'auth-redirect-test',
+      title: 'auth_redirect_test.dart',
+      path: ProjectTestTemplates.authRedirectTestPath,
+      category: 'Project',
+      template: (c) =>
+          ProjectTestTemplates.authRedirectTest(projectName: c.projectName),
+      description: 'Where each kind of session is sent, and from where.',
+    ),
+    ScaffoldSpec(
+      name: 'auth-repository-test',
+      title: 'auth_repository_test.dart',
+      path: ProjectTestTemplates.authRepositoryTestPath,
+      category: 'Project',
+      template: (c) => ProjectTestTemplates.authRepositoryTest(
+        projectName: c.projectName,
+        withPushNotifications: c.hasFirebaseNotifications,
+        withLocalCache: c.hasLocalCache,
+        withZeroTapSignIn: c.hasZeroTapSignIn,
+      ),
+      description: 'When the REST auth keeps the session and when it ends it.',
+    ),
+    ScaffoldSpec(
       name: 'vscode-settings',
       title: '.vscode/settings.json',
       path: '.vscode/settings.json',
@@ -2228,7 +2203,7 @@ abstract final class ScaffoldCatalog {
 
   /// [generated], for a [context] already read.
   static List<ScaffoldSpec> generatedIn(ScaffoldContext context) =>
-      all.where((spec) => context.hasFile(spec.pathIn(context))).toList();
+      all.where((spec) => context.hasFile(spec.path)).toList();
 }
 
 /// What [c]'s skills vary with, read off the project like every other option.
@@ -2247,3 +2222,61 @@ SkillOptions _skillOptions(ScaffoldContext c) => SkillOptions(
   withDartMcp: c.hasDartMcp,
   withApiClient: c.hasApiClient,
 );
+
+/// The files of one auth screen, for both stacks.
+List<ScaffoldSpec> _authScreenSpecs(AuthScreen screen) {
+  final slug = 'auth-${screen.file.replaceAll('_', '-')}';
+  ScaffoldSpec spec(
+    String suffix,
+    String title,
+    String description,
+    String Function(ScaffoldContext context) template,
+  ) => ScaffoldSpec(
+    name: '$slug-$suffix',
+    title: '${screen.className}$title',
+    path:
+        'lib/features/auth/presentation/${screen.file}/${screen.file}_$suffix.dart',
+    category: 'Auth feature',
+    template: template,
+    description: description,
+  );
+  final name = screen.file.replaceAll('_', ' ');
+  return [
+    spec(
+      'state',
+      'State',
+      "The $name screen's state.",
+      (c) => AuthScreenTemplates.state(screen, c.authOptions),
+    ),
+    spec(
+      'notifier',
+      'Notifier',
+      'What the $name screen asks the repository (Riverpod).',
+      (c) => AuthScreenTemplates.notifier(screen, c.authOptions),
+    ),
+    spec(
+      'event',
+      'Event',
+      'What can happen on the $name screen (flutter_bloc).',
+      (c) => AuthScreenTemplates.event(screen, c.authOptions),
+    ),
+    spec(
+      'bloc',
+      'Bloc',
+      'What the $name screen asks the repository (flutter_bloc).',
+      (c) => AuthScreenTemplates.bloc(screen, c.authOptions),
+    ),
+    spec(
+      'page',
+      'Page',
+      "Provides the $name screen's bloc (flutter_bloc).",
+      (_) => AuthScreenTemplates.page(screen),
+    ),
+    spec(
+      'view',
+      'View',
+      'The $name screen, built from the UI kit.',
+      (c) => AuthViewTemplates.view(screen, c.authOptions),
+    ),
+  ];
+}

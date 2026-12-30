@@ -178,7 +178,7 @@ class CacheEntries extends Table {
   Set<Column> get primaryKey => {collection, id};
 }
 $queueTable
-/// Run `fvm dart run build_runner build --delete-conflicting-outputs` after
+/// Run `fvm dart run build_runner build` after
 /// editing this file.
 @DriftDatabase(tables: [$tables])
 class AppDatabase extends _\$AppDatabase {

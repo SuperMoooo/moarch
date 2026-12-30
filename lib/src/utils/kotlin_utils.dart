@@ -13,7 +13,10 @@ class KotlinUtils {
   static String ensureFragmentActivity(String content) {
     if (content.contains('FlutterFragmentActivity')) return content;
     if (!content.contains('FlutterActivity')) return content;
-    return content.replaceAll('FlutterActivity', 'FlutterFragmentActivity');
+    return content.replaceAll(
+      RegExp(r'\bFlutterActivity\b'),
+      'FlutterFragmentActivity',
+    );
   }
 
   /// Whether `MainActivity` registers the restore key channel.

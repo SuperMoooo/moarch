@@ -1,3 +1,4 @@
+import 'package:moarch/src/templates/auth/rest_auth_templates.dart';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
@@ -11,7 +12,6 @@ import 'package:moarch/src/utils/file_utils.dart';
 import 'package:moarch/src/utils/gradle_utils.dart';
 import 'package:moarch/src/utils/kotlin_utils.dart';
 import 'package:moarch/src/utils/project_inspector.dart';
-import 'package:moarch/src/utils/project_manifest.dart';
 import 'package:moarch/src/utils/scaffold_catalog.dart';
 import 'package:moarch/src/utils/state_management.dart';
 import 'package:path/path.dart' as p;
@@ -39,13 +39,6 @@ import io.flutter.embedding.android.FlutterActivity
 class MainActivity : FlutterActivity()
 ''';
 
-const _specs = [
-  'restore-key-store',
-  'restore-key-datasource',
-  'session-restorer',
-  'restore-key-channel',
-];
-
 const _repository = 'lib/features/auth/data/repositories/auth_repository.dart';
 const _mainActivityPath =
     'android/app/src/main/kotlin/com/example/demo/MainActivity.kt';
@@ -57,14 +50,15 @@ void main() {
 
   group('templates', () {
     test('the repository uses the restorer only when asked for', () {
-      for (final stack in stacks) {
-        expect(stack.authRepository(), isNot(contains('SessionRestorer')));
-        final repository = stack.authRepository(withZeroTapSignIn: true);
-        for (final call in ['createKey()', 'ensureKey()', 'clearKey()']) {
-          expect(repository, contains('_restorer.$call'));
-        }
-        expect(repository, contains('await _restorer.restore()'));
+      expect(
+        RestAuthTemplates.repository(),
+        isNot(contains('SessionRestorer')),
+      );
+      final repository = RestAuthTemplates.repository(withZeroTapSignIn: true);
+      for (final call in ['createKey()', 'ensureKey()', 'clearKey()']) {
+        expect(repository, contains('_restorer.$call'));
       }
+      expect(repository, contains('await _restorer.restore()'));
     });
 
     test('only the two restore calls go out without a session', () {
@@ -222,30 +216,6 @@ class MainActivity : FlutterActivity() {
 
     /// Turns the project into one an older moarch wrote: no zero-tap sign-in,
     /// and no record of it.
-    Future<void> asWrittenBefore(String version) async {
-      final context = ScaffoldContext.detect(project.path);
-      final paths = [
-        for (final name in _specs)
-          ScaffoldCatalog.byName(name)!.pathIn(context),
-      ];
-      for (final path in paths) {
-        await file(path).delete();
-      }
-      await write('android/app/build.gradle.kts', _gradle);
-      await write(_mainActivityPath, _mainActivity);
-      final manifest = file(ProjectManifest.fileName);
-      final lines = (await manifest.readAsString()).split('\n');
-      await manifest.writeAsString(
-        [
-          for (final line in lines)
-            if (line.startsWith('generated_with:'))
-              "generated_with: '$version'"
-            else if (!paths.any(line.contains))
-              line,
-        ].join('\n'),
-      );
-    }
-
     setUp(() async {
       project = await Directory.systemTemp.createTemp('moarch_zero_tap_');
       FileUtils.beginSession();
@@ -276,34 +246,6 @@ class MainActivity : FlutterActivity() {
         expect(await zeroTapFindings(), isEmpty);
       });
     }
-
-    test('offers it to an older project, and adds it with --fix', () async {
-      await scaffold(StateManagement.riverpod);
-      await asWrittenBefore('12.1.0');
-
-      final offer = (await zeroTapFindings()).single;
-      expect(offer.severity, DiagnosticSeverity.info);
-      await offer.fix!();
-
-      for (final name in _specs) {
-        final context = ScaffoldContext.detect(project.path);
-        final path = ScaffoldCatalog.byName(name)!.pathIn(context);
-        expect(file(path).existsSync(), isTrue, reason: path);
-      }
-      expect(
-        GradleUtils.hasCredentials(
-          file('android/app/build.gradle.kts').readAsStringSync(),
-        ),
-        isTrue,
-      );
-      expect(await zeroTapFindings(), isEmpty);
-    });
-
-    test('never offers it to a project that was asked at init', () async {
-      await scaffold(StateManagement.riverpod);
-      await asWrittenBefore('12.2.0');
-      expect(await zeroTapFindings(), isEmpty);
-    });
 
     test('adds the Android parts that went missing', () async {
       await scaffold(StateManagement.bloc);

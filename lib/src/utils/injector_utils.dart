@@ -1,3 +1,4 @@
+import 'screen_names.dart';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -179,12 +180,16 @@ abstract final class InjectorUtils {
     bool withSync = false,
     String? blocRepositoryClass,
     String? blocFileName,
+    String? blocClassName,
+    String screenFolder = ScreenNames.firstScreen,
     String? apiClientGetter,
   }) {
     final remoteSource = apiClientGetter != null
         ? 'getIt<Api>().$apiClientGetter'
         : 'getIt<${useFirestore ? 'FirebaseFirestore' : 'Dio'}>()';
     final blocRepo = blocRepositoryClass ?? (hasRepository ? className : null);
+
+    final blocClass = blocClassName ?? className;
 
     final data = <String>[
       if (hasRemote)
@@ -211,8 +216,8 @@ ${[if (hasRemote) '      getIt<${className}RemoteDataSource>(),', if (hasLocal) 
       if (hasBloc)
         '''  // A factory, not a singleton: the screen's BlocProvider creates it and
   // closing the route closes it.
-${blocRepo == null ? '  getIt.registerFactory<${className}Bloc>(${className}Bloc.new);' : '''  getIt.registerFactory<${className}Bloc>(
-    () => ${className}Bloc(getIt<${blocRepo}Repository>()),
+${blocRepo == null ? '  getIt.registerFactory<${blocClass}Bloc>(${blocClass}Bloc.new);' : '''  getIt.registerFactory<${blocClass}Bloc>(
+    () => ${blocClass}Bloc(getIt<${blocRepo}Repository>()),
   );'''}''',
     ];
 
@@ -237,6 +242,7 @@ ${blocRepo == null ? '  getIt.registerFactory<${className}Bloc>(${className}Bloc
               // `create bloc` hands a second bloc the one already there.
               withRepository: blocRepo != null,
               blocFileName: blocFileName ?? featureName,
+              screenFolder: screenFolder,
             )
           : const [],
     );
@@ -292,10 +298,11 @@ ${blocRepo == null ? '  getIt.registerFactory<${className}Bloc>(${className}Bloc
     required String featureName,
     required bool withRepository,
     required String blocFileName,
+    required String screenFolder,
   }) => <String>[
     if (withRepository)
       "import '../../features/$featureName/data/repositories/${featureName}_repository.dart';",
-    "import '../../features/$featureName/presentation/blocs/${blocFileName}_bloc.dart';",
+    "import '../../features/$featureName/presentation/$screenFolder/${blocFileName}_bloc.dart';",
   ];
 
   /// Inserts [registrations] above the anchor in [source], with [imports]

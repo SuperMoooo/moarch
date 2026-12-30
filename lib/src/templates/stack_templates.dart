@@ -1,17 +1,17 @@
+import '../utils/screen_names.dart';
 import '../api/api_client_reader.dart';
 import '../utils/service_options.dart';
 import '../utils/state_management.dart';
 import 'bloc/app_templates.dart' as bloc;
 import 'bloc/async_templates.dart' as bloc;
 import 'config/config_templates.dart';
+import 'config/router_templates.dart';
 import 'config/injector_templates.dart';
 import 'core/api_client_templates.dart';
 import 'core/cache_templates.dart';
 import 'core/core_templates.dart';
 import 'misc/skeleton_templates.dart';
-import 'bloc/auth_templates.dart' as bloc;
 import 'bloc/feature_templates.dart' as bloc;
-import 'bloc/firebase_auth_templates.dart' as bloc;
 import 'bloc/maintenance_templates.dart' as bloc;
 import 'bloc/offline_templates.dart' as bloc;
 import 'bloc/paging_templates.dart' as bloc;
@@ -19,9 +19,7 @@ import 'bloc/scope_templates.dart';
 import 'bloc/update_gate_templates.dart' as bloc;
 import 'riverpod/app_templates.dart' as riverpod;
 import 'riverpod/async_templates.dart' as riverpod;
-import 'riverpod/auth_templates.dart' as riverpod;
 import 'riverpod/feature_templates.dart' as riverpod;
-import 'riverpod/firebase_auth_templates.dart' as riverpod;
 import 'riverpod/maintenance_templates.dart' as riverpod;
 import 'riverpod/offline_templates.dart' as riverpod;
 import 'riverpod/paging_templates.dart' as riverpod;
@@ -36,8 +34,8 @@ export 'bloc/scope_templates.dart' show ScopeBloc, ScopeParent;
 /// importing either folder directly, so adding a third stack is a case here
 /// and a folder there — and no caller has to grow an `if`.
 ///
-/// The file *paths* differ too (`presentation/notifiers/x_notifier.dart`
-/// versus `presentation/blocs/x_bloc.dart`), so those live here as well.
+/// The file *names* differ too (`x_notifier.dart` versus `x_bloc.dart`), so
+/// those live here as well.
 class StackTemplates {
   /// Creates the facade for [stateManagement]. `sm.templates` is usually
   /// tidier at the call site.
@@ -65,19 +63,6 @@ class StackTemplates {
   /// [hasActionBase].
   String get actionBaseFile =>
       isBloc ? 'app_status.dart' : 'action_notifier.dart';
-
-  /// The presentation folder holding the state holder — `notifiers/` or
-  /// `blocs/`.
-  String get holderDir => isBloc ? 'blocs' : 'notifiers';
-
-  /// The presentation folder holding the state.
-  ///
-  /// On bloc that is `blocs/`, beside the events and the bloc itself: the
-  /// three are one unit — the bloc's `on<Event>` handlers emit the states, and
-  /// a change to any of them is usually a change to all three. Riverpod keeps
-  /// `states/` of its own, since the notifier is the only thing that touches
-  /// it.
-  String get stateDir => isBloc ? 'blocs' : 'states';
 
   /// The state holder's file name for a feature, e.g. `orders_bloc.dart`.
   String holderFile(String name) =>
@@ -202,27 +187,22 @@ class StackTemplates {
   String appBlocObserver() => bloc.AppTemplates.appBlocObserver();
 
   /// The GoRouter setup.
-  ///
-  /// [withAccountScreens] adds the forgot-password and verify-email routes,
-  /// and holds an unverified user on the second.
   String appRouter({
     bool withAuth = false,
-    bool withAccountScreens = false,
     bool withAnalytics = false,
     bool withSentry = false,
-  }) => isBloc
-      ? bloc.AppTemplates.appRouter(
-          withAuth: withAuth,
-          withAccountScreens: withAccountScreens,
-          withAnalytics: withAnalytics,
-          withSentry: withSentry,
-        )
-      : riverpod.AppTemplates.appRouter(
-          withAuth: withAuth,
-          withAccountScreens: withAccountScreens,
-          withAnalytics: withAnalytics,
-          withSentry: withSentry,
-        );
+  }) => RouterTemplates.appRouter(
+    stateManagement: stateManagement,
+    withAuth: withAuth,
+    withAnalytics: withAnalytics,
+    withSentry: withSentry,
+  );
+
+  /// Who may see which route, and the session the router follows.
+  String authRedirect() => RouterTemplates.authRedirect(stateManagement);
+
+  /// The auth feature's routes.
+  String authRoutes() => RouterTemplates.authRoutes(stateManagement);
 
   /// Where the Firebase instances come from — a signpost to the locator, in
   /// both stacks.
@@ -566,14 +546,13 @@ class StackTemplates {
   /// [useFirestore] is Riverpod's alone: its state is built from the live
   /// query. A bloc's state carries a status and the screen's own fields —
   /// nothing the backend decides.
-  String featureState(String name, String cls, {bool useFirestore = false}) =>
-      isBloc
-      ? bloc.FeatureTemplates.state(name, cls)
-      : riverpod.FeatureTemplates.state(name, cls, useFirestore: useFirestore);
+  String featureState(ScreenNames screen, {bool useFirestore = false}) => isBloc
+      ? bloc.FeatureTemplates.state(screen)
+      : riverpod.FeatureTemplates.state(screen, useFirestore: useFirestore);
 
   /// The feature's sealed event family — bloc only.
-  String featureEvent(String name, String cls) =>
-      bloc.FeatureTemplates.event(name, cls);
+  String featureEvent(ScreenNames screen) =>
+      bloc.FeatureTemplates.event(screen);
 
   /// The state holder: an `AsyncNotifier` or a `Bloc`.
   ///
@@ -586,34 +565,16 @@ class StackTemplates {
   /// through `fetchAll()` either way, which answers from the cache offline.
   /// [localOnly] goes with [offlineFirst] for a feature with no API, and
   /// only changes what the notifier's comments say it loads.
-  ///
-  /// [repositoryName] / [repositoryClass] point the holder at a repository
-  /// other than the one named after it — what `moarch create bloc` needs when
-  /// adding a second bloc to an existing feature. Bloc-only; the Riverpod
-  /// notifier reads its repository through a provider.
   String featureHolder(
-    String name,
-    String cls,
-    String varName, {
+    ScreenNames screen, {
     bool useFirestore = false,
     bool offlineFirst = false,
     bool localOnly = false,
     bool hasRepository = true,
-    String? repositoryName,
-    String? repositoryClass,
   }) => isBloc
-      ? bloc.FeatureTemplates.bloc(
-          name,
-          cls,
-          varName,
-          hasRepository: hasRepository,
-          repositoryName: repositoryName,
-          repositoryClass: repositoryClass,
-        )
+      ? bloc.FeatureTemplates.bloc(screen, hasRepository: hasRepository)
       : riverpod.FeatureTemplates.notifier(
-          name,
-          cls,
-          varName,
+          screen,
           useFirestore: useFirestore,
           offlineFirst: offlineFirst,
           localOnly: localOnly,
@@ -622,23 +583,18 @@ class StackTemplates {
 
   /// The page that creates the bloc and provides it above the view. Bloc
   /// only — see [hasPage].
-  String featurePage(String name, String cls) =>
-      bloc.FeatureTemplates.page(name, cls);
+  String featurePage(ScreenNames screen) => bloc.FeatureTemplates.page(screen);
 
   /// The screen.
   String featureView(
-    String name,
-    String cls,
-    String varName, {
+    ScreenNames screen, {
     required bool hasHolder,
     bool useFirestore = false,
     bool offlineFirst = false,
   }) => isBloc
-      ? bloc.FeatureTemplates.view(name, cls, varName, hasBloc: hasHolder)
+      ? bloc.FeatureTemplates.view(screen, hasBloc: hasHolder)
       : riverpod.FeatureTemplates.view(
-          name,
-          cls,
-          varName,
+          screen,
           hasNotifier: hasHolder,
           useFirestore: useFirestore,
           offlineFirst: offlineFirst,
@@ -646,200 +602,8 @@ class StackTemplates {
 
   /// The loading skeleton the view hands to `skeleton:`. The same on both
   /// stacks. [withModel] is false for a feature without a data layer.
-  String featureSkeleton(String name, String cls, {bool withModel = true}) =>
-      SkeletonTemplates.feature(name, cls, withModel: withModel);
-
-  // ── Auth feature (REST) ─────────────────────────────────────────────────────
-
-  /// The token-pair model.
-  String authModel() =>
-      isBloc ? bloc.AuthTemplates.model() : riverpod.AuthTemplates.model();
-
-  /// The signed-in user model — what `GET /auth/me` returns.
-  String authUserModel() => isBloc
-      ? bloc.AuthTemplates.userModel()
-      : riverpod.AuthTemplates.userModel();
-
-  /// The auth datasource. [withAppleSignIn] adds Sign in with Apple,
-  /// [withGoogleSignIn] Sign in with Google.
-  String authRemoteDatasource({
-    bool withPushNotifications = false,
-    bool withAppleSignIn = false,
-    bool withGoogleSignIn = false,
-  }) => isBloc
-      ? bloc.AuthTemplates.remoteDatasource(
-          withPushNotifications: withPushNotifications,
-          withAppleSignIn: withAppleSignIn,
-          withGoogleSignIn: withGoogleSignIn,
-        )
-      : riverpod.AuthTemplates.remoteDatasource(
-          withPushNotifications: withPushNotifications,
-          withAppleSignIn: withAppleSignIn,
-          withGoogleSignIn: withGoogleSignIn,
-        );
-
-  /// The auth repository. [withLocalCache] empties the
-  /// offline-first cache whenever a session starts or ends.
-  String authRepository({
-    bool withPushNotifications = false,
-    bool withLocalCache = false,
-    bool withAppleSignIn = false,
-    bool withGoogleSignIn = false,
-    bool withZeroTapSignIn = false,
-  }) => isBloc
-      ? bloc.AuthTemplates.repository(
-          withPushNotifications: withPushNotifications,
-          withLocalCache: withLocalCache,
-          withAppleSignIn: withAppleSignIn,
-          withGoogleSignIn: withGoogleSignIn,
-          withZeroTapSignIn: withZeroTapSignIn,
-        )
-      : riverpod.AuthTemplates.repository(
-          withPushNotifications: withPushNotifications,
-          withLocalCache: withLocalCache,
-          withAppleSignIn: withAppleSignIn,
-          withGoogleSignIn: withGoogleSignIn,
-          withZeroTapSignIn: withZeroTapSignIn,
-        );
-
-  /// The auth state. [withEmailVerification] reads `UserModel.emailVerified`.
-  String authState({bool withEmailVerification = false}) => isBloc
-      ? bloc.AuthTemplates.state(withEmailVerification: withEmailVerification)
-      : riverpod.AuthTemplates.state(
-          withEmailVerification: withEmailVerification,
-        );
-
-  /// The auth event family — bloc only.
-  String authEvent({
-    bool withAppleSignIn = false,
-    bool withGoogleSignIn = false,
-  }) => bloc.AuthTemplates.event(
-    withAppleSignIn: withAppleSignIn,
-    withGoogleSignIn: withGoogleSignIn,
-  );
-
-  /// The auth state holder.
-  ///
-  /// [withConcurrency] is bloc's: `droppable()` on the submit events.
-  String authHolder({
-    bool withPushNotifications = false,
-    bool withConcurrency = false,
-    bool withAppleSignIn = false,
-    bool withGoogleSignIn = false,
-  }) => isBloc
-      ? bloc.AuthTemplates.bloc(
-          withPushNotifications: withPushNotifications,
-          withConcurrency: withConcurrency,
-          withAppleSignIn: withAppleSignIn,
-          withGoogleSignIn: withGoogleSignIn,
-        )
-      : riverpod.AuthTemplates.notifier(
-          withPushNotifications: withPushNotifications,
-          withAppleSignIn: withAppleSignIn,
-          withGoogleSignIn: withGoogleSignIn,
-        );
-
-  /// The forgot-password screen: a code by email, then a new password.
-  String authForgotPasswordView() => isBloc
-      ? bloc.AuthTemplates.forgotPasswordView()
-      : riverpod.AuthTemplates.forgotPasswordView();
-
-  /// The verify-email screen the router holds an unverified user on.
-  String authVerifyEmailView() => isBloc
-      ? bloc.AuthTemplates.verifyEmailView()
-      : riverpod.AuthTemplates.verifyEmailView();
-
-  /// The login screen.
-  String authLoginView() => isBloc
-      ? bloc.AuthTemplates.loginView()
-      : riverpod.AuthTemplates.loginView();
-
-  /// The register screen.
-  String authRegisterView() => isBloc
-      ? bloc.AuthTemplates.registerView()
-      : riverpod.AuthTemplates.registerView();
-
-  // ── Auth feature (Firebase) ─────────────────────────────────────────────────
-
-  /// The signed-in-user model.
-  String firebaseAuthModel({bool withFirestore = false}) => isBloc
-      ? bloc.FirebaseAuthTemplates.model(withFirestore: withFirestore)
-      : riverpod.FirebaseAuthTemplates.model(withFirestore: withFirestore);
-
-  /// The FirebaseAuth + Google datasource.
-  String firebaseAuthRemoteDatasource({
-    bool withFirestore = false,
-    bool withPushNotifications = false,
-  }) => isBloc
-      ? bloc.FirebaseAuthTemplates.remoteDatasource(
-          withFirestore: withFirestore,
-          withPushNotifications: withPushNotifications,
-        )
-      : riverpod.FirebaseAuthTemplates.remoteDatasource(
-          withFirestore: withFirestore,
-          withPushNotifications: withPushNotifications,
-        );
-
-  /// The Firebase auth repository. [withLocalCache] empties
-  /// the offline-first cache on sign-out and account deletion.
-  String firebaseAuthRepository({
-    bool withFirestore = false,
-    bool withPushNotifications = false,
-    bool withLocalCache = false,
-  }) => isBloc
-      ? bloc.FirebaseAuthTemplates.repository(
-          withFirestore: withFirestore,
-          withPushNotifications: withPushNotifications,
-          withLocalCache: withLocalCache,
-        )
-      : riverpod.FirebaseAuthTemplates.repository(
-          withFirestore: withFirestore,
-          withPushNotifications: withPushNotifications,
-          withLocalCache: withLocalCache,
-        );
-
-  /// The Firebase auth state.
-  String firebaseAuthState() => isBloc
-      ? bloc.FirebaseAuthTemplates.state()
-      : riverpod.FirebaseAuthTemplates.state();
-
-  /// The Firebase auth event family — bloc only.
-  String firebaseAuthEvent() => bloc.FirebaseAuthTemplates.event();
-
-  /// The Firebase auth state holder.
-  ///
-  /// [withConcurrency] is bloc's: `droppable()` on the submit events.
-  String firebaseAuthHolder({
-    bool withPushNotifications = false,
-    bool withConcurrency = false,
-  }) => isBloc
-      ? bloc.FirebaseAuthTemplates.bloc(
-          withPushNotifications: withPushNotifications,
-          withConcurrency: withConcurrency,
-        )
-      : riverpod.FirebaseAuthTemplates.notifier(
-          withPushNotifications: withPushNotifications,
-        );
-
-  /// The Firebase login screen.
-  String firebaseAuthLoginView() => isBloc
-      ? bloc.FirebaseAuthTemplates.loginView()
-      : riverpod.FirebaseAuthTemplates.loginView();
-
-  /// The Firebase register screen.
-  String firebaseAuthRegisterView() => isBloc
-      ? bloc.FirebaseAuthTemplates.registerView()
-      : riverpod.FirebaseAuthTemplates.registerView();
-
-  /// The Firebase forgot-password screen: Firebase emails a reset link.
-  String firebaseAuthForgotPasswordView() => isBloc
-      ? bloc.FirebaseAuthTemplates.forgotPasswordView()
-      : riverpod.FirebaseAuthTemplates.forgotPasswordView();
-
-  /// The Firebase verify-email screen.
-  String firebaseAuthVerifyEmailView() => isBloc
-      ? bloc.FirebaseAuthTemplates.verifyEmailView()
-      : riverpod.FirebaseAuthTemplates.verifyEmailView();
+  String featureSkeleton(ScreenNames screen, {bool withModel = true}) =>
+      SkeletonTemplates.feature(screen, withModel: withModel);
 }
 
 /// The facade for this stack.

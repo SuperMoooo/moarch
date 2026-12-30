@@ -20,6 +20,7 @@ class PagingTemplates {
       r'''
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../constants/app_texts.dart';
 import '../errors/app_exception.dart';
 import '../network/paginated.dart';
 
@@ -55,7 +56,7 @@ mixin PagedNotifierMixin<S, T> on AsyncNotifier<S> {
     } on AppException catch (e) {
       settled = loading.failed(e.message);
     } catch (_) {
-      settled = loading.failed('Unknown error');
+      settled = loading.failed(AppTexts.current.unexpectedError);
     }
 
     if (!ref.mounted || state.isLoading) return;

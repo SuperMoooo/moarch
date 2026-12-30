@@ -159,10 +159,6 @@ abstract final class ProjectInspector {
           (read) => _newGuides(root, ScaffoldContext.detect(root, read: read)),
         ),
         ...check(
-          (read) =>
-              _releaseFiles(root, ScaffoldContext.detect(root, read: read)),
-        ),
-        ...check(
           (read) => _zeroTapSignIn(
             root,
             ScaffoldContext.detect(root, read: read),
@@ -516,117 +512,20 @@ abstract final class ProjectInspector {
     ];
   }
 
-  /// The release that added the Android build workflow, `AppInfo` and the
-  /// analytics consent.
-  static const _releaseFilesSince = '12.3.0';
-
-  /// What a project from before [_releaseFilesSince] lacks for a release, one
-  /// offer per feature. A file the manifest has a record of was deleted here,
-  /// which is a choice to respect.
-  static List<Diagnostic> _releaseFiles(String root, ScaffoldContext context) {
-    if (!SupportWindow.predates(root, _releaseFilesSince)) return const [];
-    final manifest = ProjectManifest.load(root);
-    final hasAppInfo = context.hasAppInfo;
-
-    Diagnostic? offer({
-      required String lack,
-      required List<String> specs,
-      required String update,
-      List<String> packages = const [],
-    }) {
-      final declined = specs.any((name) {
-        final path = ScaffoldCatalog.byName(name)!.pathIn(context);
-        return manifest?.files[path] != null && !context.hasFile(path);
-      });
-      if (declined) return null;
-      return Diagnostic.info(
-        lack,
-        hint: 'Add it with `moarch doctor --fix`, then run `$update`.',
-        fix: () async {
-          final generated = await _generate(
-            root,
-            specs,
-            'the files already exist',
-          );
-          if (packages.isNotEmpty) {
-            await PubspecUtils.ensureDependencies(
-              root,
-              dependencies: [
-                for (final package in packages) PackageVersions.entry(package),
-              ],
-            );
-          }
-          return '$generated — now run `$update`, which leaves a file you '
-              'edited alone';
-        },
-      );
-    }
-
-    return [
-      if (context.hasWorkflows &&
-          !context.hasAndroidWorkflow &&
-          context.hasFile('android/app/build.gradle.kts'))
-        ?offer(
-          lack:
-              'No workflow builds the Android app bundle or sends it to Google '
-              'Play',
-          specs: const ['workflow-android'],
-          update: 'moarch update release-doc workflow-doc',
-        ),
-      if (!hasAppInfo)
-        ?offer(
-          lack:
-              'No AppInfo: the support email, the privacy and terms addresses '
-              'and the store ids in one file',
-          specs: const ['app-info'],
-          update: 'moarch update di-core services-doc agents',
-        ),
-      if (context.hasAnalytics && !context.hasAnalyticsConsent)
-        ?offer(
-          lack:
-              'Analytics are collected without asking the user, which the '
-              'GDPR requires in the EU',
-          specs: [
-            if (!hasAppInfo) 'app-info',
-            if (!context.hasPreferences) 'preferences',
-            'analytics-consent',
-            'analytics-consent-gate',
-          ],
-          packages: const ['shared_preferences', 'url_launcher'],
-          update:
-              'moarch update analytics-service di-core main services-doc && '
-              'moarch doctor --fix',
-        ),
-    ];
-  }
-
-  /// The release that added zero-tap sign-in to the REST auth feature.
-  static const _zeroTapSince = '12.2.0';
-
-  static const _zeroTapSpecs = [
-    'restore-key-store',
-    'restore-key-datasource',
-    'session-restorer',
-    'restore-key-channel',
-  ];
-
   static const _zeroTapUpdate =
       '`moarch update api-constants`, then '
       '`moarch update auth auth-doc di-core di-data dio-client`';
 
-  /// Zero-tap sign-in: offered to a REST auth feature from before it existed,
-  /// and checked where it was generated, since a half of it that is missing
-  /// only logs a warning at runtime.
-  ///
-  /// A project scaffolded since then was asked by `init`, so leaving it out
-  /// was a choice.
+  /// Zero-tap sign-in, checked where it was generated: a half of it that is
+  /// missing only logs a warning at runtime.
   static List<Diagnostic> _zeroTapSignIn(
     String root,
     ScaffoldContext context,
     ReadProjectFile read,
   ) {
-    if (!context.hasRestAuthFeature || !context.hasDio) return const [];
-    if (!context.hasZeroTapSignIn) return _zeroTapOffer(root, context);
+    if (!context.hasRestAuthFeature || !context.hasZeroTapSignIn) {
+      return const [];
+    }
 
     final missing = _zeroTapNativeGaps(root, context, read);
     final repository = File(
@@ -652,41 +551,6 @@ abstract final class ProjectInspector {
               'lines docs/AUTH.md lists under "Adding it to an auth feature '
               'you have edited".',
         ),
-    ];
-  }
-
-  static List<Diagnostic> _zeroTapOffer(String root, ScaffoldContext context) {
-    final manifest = ProjectManifest.load(root);
-    final declined = _zeroTapSpecs.any(
-      (name) =>
-          manifest?.files[ScaffoldCatalog.byName(name)!.pathIn(context)] !=
-          null,
-    );
-    if (declined ||
-        !SupportWindow.predates(root, _zeroTapSince) ||
-        !context.hasFile('android/app/build.gradle.kts')) {
-      return const [];
-    }
-    return [
-      Diagnostic.info(
-        'The auth feature does not restore the session on a new Android phone, '
-        'which Google Play requires from April 2027 (except of permanently '
-        'private apps)',
-        hint:
-            'Add zero-tap sign-in with `moarch doctor --fix`, then run '
-            '$_zeroTapUpdate. Your backend needs four endpoints, which '
-            'docs/AUTH.md then describes.',
-        fix: () async {
-          final generated = await _generate(
-            root,
-            _zeroTapSpecs,
-            'the files already exist',
-          );
-          final native = await _addZeroTapNative(root);
-          return '$generated; $native — now run $_zeroTapUpdate, which leaves '
-              'a file you edited alone (docs/AUTH.md lists the lines for it)';
-        },
-      ),
     ];
   }
 
@@ -753,7 +617,7 @@ abstract final class ProjectInspector {
     final context = ScaffoldContext.detect(root, read: unreadable.read);
     final sources = {
       for (final spec in names.map((name) => ScaffoldCatalog.byName(name)!))
-        spec.pathIn(context): spec.template(context),
+        spec.path: spec.template(context),
     };
     if (unreadable.isNotEmpty) throw UnreadableFilesException(unreadable);
 
@@ -1039,19 +903,20 @@ abstract final class ProjectInspector {
     final findings = <Diagnostic>[
       // Both stacks: get_it is the DI in either. What follows the stack is
       // only the state-management package beside it.
-      if (!pubspec.contains('get_it:'))
+      if (!PubspecUtils.lists(pubspec, 'get_it'))
         const Diagnostic.error(
           'get_it is missing from pubspec.yaml',
           hint:
               'config/di/injector.dart registers every dependency in it, '
               'and the generated code resolves them through it.',
         ),
-      if (!stateManagement.isBloc && !pubspec.contains('flutter_riverpod:'))
+      if (!stateManagement.isBloc &&
+          !PubspecUtils.lists(pubspec, 'flutter_riverpod'))
         const Diagnostic.error(
           'flutter_riverpod is missing from pubspec.yaml',
           hint: 'The generated notifiers and providers need it.',
         ),
-      if (!pubspec.contains('envied:'))
+      if (!PubspecUtils.lists(pubspec, 'envied'))
         const Diagnostic.error(
           'envied is missing from pubspec.yaml',
           hint: 'config/env/app_env.dart is generated from .env by envied.',
@@ -1062,7 +927,7 @@ abstract final class ProjectInspector {
 
     // go_router and config/router/ are generated together — one without the
     // other means an edit went half-applied.
-    final hasRouterDep = pubspec.contains('go_router:');
+    final hasRouterDep = PubspecUtils.lists(pubspec, 'go_router');
     final hasRouterFiles = File(
       p.join(libPath, 'config', 'router', 'app_router.dart'),
     ).existsSync();
@@ -1153,7 +1018,7 @@ abstract final class ProjectInspector {
 
     // The generated app_exception.dart and safe_firebase_call.dart import
     // firebase_core directly, so a transitive dependency is not enough.
-    if (!pubspec.contains('firebase_core:')) {
+    if (!PubspecUtils.lists(pubspec, 'firebase_core')) {
       findings.add(
         Diagnostic.error(
           'firebase_core is missing from pubspec.yaml',
@@ -1169,7 +1034,8 @@ abstract final class ProjectInspector {
       );
     }
 
-    if (_usesGoogleSignIn(libPath) && !pubspec.contains('google_sign_in:')) {
+    if (_usesGoogleSignIn(libPath) &&
+        !PubspecUtils.lists(pubspec, 'google_sign_in')) {
       findings.add(
         Diagnostic.error(
           'google_sign_in is missing from pubspec.yaml but the auth feature '
@@ -1192,8 +1058,8 @@ abstract final class ProjectInspector {
   }
 
   static bool _usesFirebase(String pubspec) =>
-      pubspec.contains('cloud_firestore:') ||
-      pubspec.contains('firebase_auth:');
+      PubspecUtils.lists(pubspec, 'cloud_firestore') ||
+      PubspecUtils.lists(pubspec, 'firebase_auth');
 
   /// The Firebase auth feature's datasource is the only generated file that
   /// imports google_sign_in.
@@ -1381,8 +1247,8 @@ abstract final class ProjectInspector {
   /// but nothing stops a later hand-edit from installing both — at which
   /// point `MaterialApp` has two competing sets of delegates.
   static List<Diagnostic> _localization(String libPath, String pubspec) {
-    final hasFlutterL10n = pubspec.contains('flutter_localizations:');
-    final hasEasyL10n = pubspec.contains('easy_localization:');
+    final hasFlutterL10n = PubspecUtils.lists(pubspec, 'flutter_localizations');
+    final hasEasyL10n = PubspecUtils.lists(pubspec, 'easy_localization');
 
     if (hasFlutterL10n && hasEasyL10n) {
       return [
@@ -1424,7 +1290,7 @@ abstract final class ProjectInspector {
     String pubspec,
     ReadProjectFile read,
   ) {
-    if (!pubspec.contains('flutter_localizations:')) return const [];
+    if (!PubspecUtils.lists(pubspec, 'flutter_localizations')) return const [];
     final l10nYaml = File(p.join(root, 'l10n.yaml'));
     if (!l10nYaml.existsSync()) return const [];
     final source = read(l10nYaml);
@@ -1485,8 +1351,7 @@ abstract final class ProjectInspector {
       return [
         const Diagnostic.error(
           'config/env/app_env.g.dart has not been generated',
-          hint:
-              'Run: fvm dart run build_runner build --delete-conflicting-outputs',
+          hint: 'Run: fvm dart run build_runner build',
         ),
       ];
     }
@@ -1594,7 +1459,7 @@ abstract final class ProjectInspector {
       for (final spec in present) {
         for (final package in spec.packages) {
           final name = package.replaceAll(':', '').trim();
-          if (!pubspec.contains('$name:')) {
+          if (!PubspecUtils.lists(pubspec, name)) {
             missingPackages.putIfAbsent(name, () => <String>{}).add(spec.title);
           }
         }

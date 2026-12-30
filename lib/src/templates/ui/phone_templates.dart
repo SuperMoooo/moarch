@@ -603,6 +603,7 @@ import './app_input_format.dart';
 import './app_country_picker.dart';
 import './app_input_style.dart';
 import '../../../core/constants/app_design.dart';
+import '../../../core/constants/app_texts.dart';
 import '../../../core/security/validation_service.dart';
 
 export './app_country.dart';
@@ -613,7 +614,7 @@ class AppPhoneInput extends StatefulWidget {
   /// Creates a phone field.
   const AppPhoneInput({
     super.key,
-    this.label = 'Phone',
+    this.label,
     this.controller,
     this.initialValue,
     this.initialCountry,
@@ -630,8 +631,8 @@ class AppPhoneInput extends StatefulWidget {
     this.validator,
     this.autovalidateMode,
     this.showDialCode = true,
-    this.pickerTitle = 'Select a country',
-    this.searchHint = 'Search country or code',
+    this.pickerTitle,
+    this.searchHint,
     this.labelMode,
     this.variant,
     this.type,
@@ -640,7 +641,7 @@ class AppPhoneInput extends StatefulWidget {
   });
 
   /// Field label, shown wherever [AppInputConfig] puts labels.
-  final String label;
+  final String? label;
 
   /// Controls the *national* part.
   final TextEditingController? controller;
@@ -685,10 +686,10 @@ class AppPhoneInput extends StatefulWidget {
   final bool showDialCode;
 
   /// Title over the country picker sheet.
-  final String pickerTitle;
+  final String? pickerTitle;
 
   /// Placeholder in the picker's search field.
-  final String searchHint;
+  final String? searchHint;
 
   /// Null follows [AppInputConfig.defaults].
   final AppInputLabelMode? labelMode;
@@ -716,14 +717,7 @@ class AppPhoneInput extends StatefulWidget {
 
     return country.accepts(digits)
         ? null
-        : 'Enter a ${_lengths(country)} number for ${country.name}';
-  }
-
-  static String _lengths(AppCountry country) {
-    final lengths = country.lengths;
-    if (lengths.length == 1) return '${lengths.first}-digit';
-    return '${lengths.sublist(0, lengths.length - 1).join(', ')} or '
-        '${lengths.last} digit';
+        : AppTexts.current.phoneDigits(country.lengths, country.name);
   }
 
   @override
@@ -769,7 +763,7 @@ class _AppPhoneInputState extends State<AppPhoneInput> {
     final picked = await AppCountryPicker.show(
       context,
       title: widget.pickerTitle,
-      searchHint: widget.searchHint,
+      searchHint: widget.searchHint ?? AppTexts.of(context).searchCountryOrCode,
       countries: widget.countries,
       selectedIso: _country.iso,
       variant: widget.variant,
@@ -798,7 +792,7 @@ class _AppPhoneInputState extends State<AppPhoneInput> {
 
     return Semantics(
       button: true,
-      label: 'Country: ${_country.name}, ${_country.dialCode}',
+      label: AppTexts.of(context).countryCode(_country.name, _country.dialCode),
       child: InkWell(
         onTap: enabled
             ? () {
@@ -841,7 +835,7 @@ class _AppPhoneInputState extends State<AppPhoneInput> {
   @override
   Widget build(BuildContext context) {
     return AppInput(
-      label: widget.label,
+      label: widget.label ?? AppTexts.of(context).phone,
       format: AppInputFormat.phone,
       controller: _controller,
       hint: widget.hint ?? _country.masks.first,

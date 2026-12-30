@@ -90,7 +90,7 @@ jobs:
                   cat <<EOF > .env
                   BASE_URL=${{ secrets.BASE_URL }}
                   EOF
-                  dart run build_runner build --delete-conflicting-outputs
+                  dart run build_runner build
 {{api_client_check}}
             - name: Check formatting
               run: dart format --output=none --set-exit-if-changed .
@@ -129,7 +129,7 @@ jobs:
                   cat <<EOF > .env
                   BASE_URL=${{ secrets.BASE_URL }}
                   EOF
-                  dart run build_runner build --delete-conflicting-outputs
+                  dart run build_runner build
 
             - name: Integration tests
               run: |
@@ -302,7 +302,7 @@ jobs:
                   cat <<EOF > .env
                   BASE_URL={{base_url}}
                   EOF
-                  dart run build_runner build --delete-conflicting-outputs
+                  dart run build_runner build
 
             - name: Import signing certificate
               env:
@@ -638,7 +638,7 @@ jobs:
                   cat <<EOF > .env
                   BASE_URL={{base_url}}
                   EOF
-                  dart run build_runner build --delete-conflicting-outputs
+                  dart run build_runner build
 
             # Without the signing config Gradle signs with the debug key, which Play refuses only after the upload.
             - name: Check Gradle reads key.properties
@@ -929,7 +929,7 @@ jobs:
                   cat <<EOF > .env
                   BASE_URL=${{ secrets.BASE_URL }}
                   EOF
-                  dart run build_runner build --delete-conflicting-outputs
+                  dart run build_runner build
 
             - name: Run pana license/health report
               run: |

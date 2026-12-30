@@ -449,7 +449,7 @@ class CreateThemeCommand extends Command<int> {
       if (addSwitch) 'di-core',
     ]) {
       final spec = ScaffoldCatalog.byName(name)!;
-      candidates[spec.pathIn(context)] = spec.template(context);
+      candidates[spec.path] = spec.template(context);
     }
 
     // The kit's one entry that varies with the theme, written the way
@@ -490,7 +490,7 @@ class CreateThemeCommand extends Command<int> {
   /// catalog, like everything else this command writes.
   Map<String, String> _newFiles(ScaffoldContext context) => {
     for (final name in ['preferences', 'theme-mode'])
-      ScaffoldCatalog.byName(name)!.pathIn(context): ScaffoldCatalog.byName(
+      ScaffoldCatalog.byName(name)!.path: ScaffoldCatalog.byName(
         name,
       )!.template(context),
   };

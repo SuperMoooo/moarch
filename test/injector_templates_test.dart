@@ -1,3 +1,4 @@
+import 'support/screens.dart';
 import 'package:moarch/src/templates/config/injector_templates.dart';
 import 'package:moarch/src/templates/riverpod/feature_templates.dart'
     as riverpod;
@@ -249,16 +250,12 @@ void main() {
     });
 
     test('the notifier is the seam: a provider that reads getIt', () {
-      final output = riverpod.FeatureTemplates.notifier(
-        'orders',
-        'Orders',
-        'orders',
-      );
+      final output = riverpod.FeatureTemplates.notifier(listScreen('orders'));
 
       expect(
         output,
         contains(
-          'AsyncNotifierProvider<OrdersNotifier, OrdersState>(OrdersNotifier.new)',
+          'AsyncNotifierProvider.autoDispose<OrdersListNotifier, OrdersListState>(',
         ),
       );
       expect(
@@ -273,9 +270,7 @@ void main() {
 
     test('the live variant subscribes to the repository', () {
       final output = riverpod.FeatureTemplates.notifier(
-        'orders',
-        'Orders',
-        'orders',
+        listScreen('orders'),
         useFirestore: true,
       );
 
@@ -291,22 +286,6 @@ void main() {
   group('a module with one registration', () {
     // A one-section cascade trips avoid_single_cascade_in_expression_statements,
     // which fails `flutter analyze` in the generated project.
-    test('the presentation module calls getIt directly', () {
-      final output = InjectorTemplates.presentationModule(
-        withAuthFeature: true,
-      );
-
-      expect(
-        output,
-        contains(
-          '  getIt.registerLazySingleton<AuthBloc>(\n'
-          '    () => AuthBloc(getIt<AuthRepository>()),\n'
-          '  );\n',
-        ),
-      );
-      expect(output, isNot(contains('..register')));
-    });
-
     test('the core module calls getIt directly', () {
       expect(
         InjectorTemplates.coreModule(),

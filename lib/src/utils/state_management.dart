@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'project_file.dart';
+import 'pubspec_utils.dart';
 
 /// Which state-management stack a project is generated against.
 ///
@@ -22,18 +23,11 @@ enum StateManagement {
   /// flutter_bloc: an event-driven `Bloc` per feature.
   bloc;
 
-  /// Matched as a whole pubspec entry rather than a substring, so `bloc` is
-  /// not reported by `bloc_lint` and `flutter_bloc` not by a comment.
-  static bool _hasPackage(String pubspec, String package) => RegExp(
-    '^\\s+${RegExp.escape(package)}:',
-    multiLine: true,
-  ).hasMatch(pubspec);
-
   /// Reads the stack off [pubspec] content: `flutter_bloc` says bloc,
   /// anything else — including no pubspec at all — says riverpod, which is
   /// what every project scaffolded before this option existed uses.
   static StateManagement fromPubspec(String pubspec) =>
-      _hasPackage(pubspec, 'flutter_bloc')
+      PubspecUtils.lists(pubspec, 'flutter_bloc')
       ? StateManagement.bloc
       : StateManagement.riverpod;
 

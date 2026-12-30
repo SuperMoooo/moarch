@@ -25,7 +25,10 @@ void main() {
     expect(output, contains('await getIt<NotificationService>().init();'));
     expect(output, contains('await setupInjector();'));
     expect(output, isNot(contains('ProviderContainer')));
-    expect(output, contains('const ProviderScope(child: App())'));
+    expect(
+      output,
+      contains('const ProviderScope(retry: _noRetry, child: App())'),
+    );
     // Guarded: a plugin that throws must not strand the app on the splash.
     expect(output, contains('await _initNotifications();'));
     expect(output, contains('} catch (error, stackTrace) {'));
@@ -107,7 +110,10 @@ void main() {
     final output = riverpod.AppTemplates.mainDart(withRouter: false);
 
     expect(output, isNot(contains('EasyLocalization')));
-    expect(output, contains('runApp(const ProviderScope(child: App()));'));
+    expect(
+      output,
+      contains('runApp(const ProviderScope(retry: _noRetry, child: App()));'),
+    );
   });
 
   test('mainDart adds Firebase notification initialization when requested', () {
@@ -125,7 +131,10 @@ void main() {
       contains('await getIt<FirebaseNotificationsService>().init();'),
     );
     expect(output, isNot(contains('ProviderContainer')));
-    expect(output, contains('const ProviderScope(child: App())'));
+    expect(
+      output,
+      contains('const ProviderScope(retry: _noRetry, child: App())'),
+    );
   });
 
   test('mainDart omits Firebase notification initialization by default', () {
@@ -226,16 +235,19 @@ void main() {
 
     expect(
       output,
-      contains("const NetworkException(message: 'No internet connection')"),
+      contains('NetworkException(message: AppTexts.current.noInternet)'),
     );
-    expect(output, contains("const CancelledException(message: 'Cancelled')"));
+    expect(
+      output,
+      contains('CancelledException(message: AppTexts.current.cancelled)'),
+    );
+    expect(output, contains('message: AppTexts.current.sessionExpired,'));
     expect(
       output,
       contains(
-        "const ServerException(message: 'Session expired', statusCode: 401)",
+        'return UnknownException(message: AppTexts.current.unexpectedError);',
       ),
     );
-    expect(output, contains('return UnknownException(message: message);'));
     // A 404 is its own kind: a screen usually draws that as empty, not broken.
     expect(
       output,
@@ -247,6 +259,13 @@ void main() {
         '        )',
       ),
     );
+  });
+
+  test('appException never shows a developer message to the user', () {
+    final output = ErrorTemplates.appException(hasDio: true);
+
+    expect(output, isNot(contains('dioError.message')));
+    expect(output, isNot(contains('error.toString()')));
   });
 
   test('appException reads the error body moarch-py sends, and its code', () {
@@ -298,13 +317,7 @@ void main() {
     );
     expect(
       output,
-      contains(
-        'FirebaseCrashlytics.instance.recordError(\n'
-        '      error,\n'
-        '      stackTrace,\n'
-        '      reason: message,\n'
-        '    );',
-      ),
+      contains('FirebaseCrashlytics.instance.recordError(error, stackTrace);'),
     );
     expect(
       output,
@@ -431,11 +444,11 @@ void main() {
   });
 
   test('shared templates expose empty and success states', () {
-    expect(SharedTemplates.emptyView(), contains('class EmptyView'));
+    expect(emptyViewTemplate(), contains('class EmptyView'));
   });
 
   test('the empty view pulls to refresh only when asked', () {
-    final output = SharedTemplates.emptyView();
+    final output = emptyViewTemplate();
 
     expect(output, contains('final RefreshCallback? onRefresh;'));
     expect(

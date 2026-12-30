@@ -1,6 +1,8 @@
+import 'package:moarch/src/templates/config/router_templates.dart';
+import 'package:moarch/src/utils/screen_names.dart';
+import 'support/screens.dart';
 import 'package:moarch/src/templates/bloc/app_templates.dart' as bloc;
 import 'package:moarch/src/templates/bloc/async_templates.dart' as bloc;
-import 'package:moarch/src/templates/bloc/auth_templates.dart' as bloc;
 import 'package:moarch/src/templates/bloc/feature_templates.dart' as bloc;
 import 'package:moarch/src/templates/bloc/maintenance_templates.dart' as bloc;
 import 'package:moarch/src/templates/misc/dev_templates.dart';
@@ -42,24 +44,11 @@ void main() {
       const blocStack = StackTemplates(StateManagement.bloc);
 
       expect(riverpod.actionBaseFile, 'action_notifier.dart');
-      expect(riverpod.holderDir, 'notifiers');
       expect(riverpod.holderFile('orders'), 'orders_notifier.dart');
       expect(riverpod.eventFile('orders'), isNull);
 
-      expect(blocStack.holderDir, 'blocs');
       expect(blocStack.holderFile('orders'), 'orders_bloc.dart');
       expect(blocStack.eventFile('orders'), 'orders_event.dart');
-    });
-
-    test('the state sits with the bloc on bloc, on its own on Riverpod', () {
-      const riverpod = StackTemplates(StateManagement.riverpod);
-      const blocStack = StackTemplates(StateManagement.bloc);
-
-      // State, events and bloc are one unit — a change to any of the three is
-      // usually a change to all three, so they live together.
-      expect(blocStack.stateDir, 'blocs');
-      expect(blocStack.stateDir, blocStack.holderDir);
-      expect(riverpod.stateDir, 'states');
     });
   });
 
@@ -89,7 +78,7 @@ void main() {
     test('the status is shared so a widget can switch over it', () {
       // One enum for every screen rather than one per feature: AppStatusView
       // cannot switch over a type it does not know.
-      final output = bloc.FeatureTemplates.state('orders', 'Orders');
+      final output = bloc.FeatureTemplates.state(listScreen('orders'));
 
       expect(
         output,
@@ -98,17 +87,17 @@ void main() {
       expect(output, contains('final AppStatus status;'));
       expect(output, contains('this.status = AppStatus.initial,'));
       // Not declared per feature any more.
-      expect(output, isNot(contains('enum OrdersStatus')));
+      expect(output, isNot(contains('enum OrdersListStatus')));
       expect(output, isNot(contains('isLoadingAction')));
       // Still one class, so the view's `_body` takes the same thing always.
       expect(
         output,
         contains(
-          'class OrdersState extends Equatable '
-          'implements StatusState<OrdersState> {',
+          'class OrdersListState extends Equatable '
+          'implements StatusState<OrdersListState> {',
         ),
       );
-      expect(output, isNot(contains('extends OrdersState')));
+      expect(output, isNot(contains('extends OrdersListState')));
     });
 
     test('AppStatus names the four screens and nothing screen-specific', () {
@@ -148,17 +137,24 @@ void main() {
       expect(output, contains("import '../errors/app_exception.dart';"));
       // Over data already on screen: no loading, and a failure keeps the
       // body — a toast rather than the error screen.
-      expect(output, contains('final loaded = current.status.isSuccess;'));
       expect(
         output,
-        contains('if (!loaded) emit(current.withStatus(AppStatus.loading));'),
+        contains(
+          'if (!before.isSuccess) emit(state.withStatus(AppStatus.loading));',
+        ),
       );
       expect(
         output,
         contains(
-          'final failed = loaded ? AppStatus.success : AppStatus.failure;',
+          'state.status.isSuccess ? AppStatus.success : AppStatus.failure,',
         ),
       );
+      // Read after the action: what changed on the state meanwhile is kept.
+      expect(
+        output,
+        contains('final current = state.withStatus(AppStatus.success);'),
+      );
+      expect(output, contains('} on CancelledException {'));
       expect(output, contains('} on AppException catch (e) {'));
       // The unexpected still reaches onError and the BlocObserver.
       expect(output, contains('addError(error, stackTrace);'));
@@ -167,18 +163,21 @@ void main() {
 
   group('feature', () {
     test('the event family is sealed and carries one event', () {
-      final output = bloc.FeatureTemplates.event('orders', 'Orders');
+      final output = bloc.FeatureTemplates.event(listScreen('orders'));
 
-      expect(output, contains('sealed class OrdersEvent extends Equatable {'));
       expect(
         output,
-        contains('final class OrdersStarted extends OrdersEvent {'),
+        contains('sealed class OrdersListEvent extends Equatable {'),
+      );
+      expect(
+        output,
+        contains('final class OrdersListStarted extends OrdersListEvent {'),
       );
       // A refresh and a retry are the same load, so they re-dispatch Started
       // rather than each getting an event of their own.
-      expect(output, isNot(contains('OrdersRefreshed')));
-      expect(output, isNot(contains('OrdersItemsUpdated')));
-      expect(output, isNot(contains('OrdersFailed')));
+      expect(output, isNot(contains('OrdersListRefreshed')));
+      expect(output, isNot(contains('OrdersListItemsUpdated')));
+      expect(output, isNot(contains('OrdersListFailed')));
       // No model is named, so nothing has to exist for this to compile.
       expect(output, isNot(contains('OrdersModel')));
     });
@@ -186,7 +185,7 @@ void main() {
     test('the state starts empty and says where its fields go', () {
       // What the screen shows is the screen's business — a scaffolded list of
       // models would be a guess, and one the user then has to delete.
-      final output = bloc.FeatureTemplates.state('orders', 'Orders');
+      final output = bloc.FeatureTemplates.state(listScreen('orders'));
 
       expect(output, contains('this.status = AppStatus.initial,'));
       // The list only appears as the TODO's example, never as a declaration.
@@ -195,7 +194,7 @@ void main() {
       // scaffolded without a data layer still compiles.
       expect(output, isNot(contains("import '../../domain/models/")));
       // The places a new field has to reach, all named in one TODO.
-      expect(output, contains('OrdersState copyWith({'));
+      expect(output, contains('OrdersListState copyWith({'));
       expect(
         output,
         contains(
@@ -211,7 +210,7 @@ void main() {
       // The `_seq` counter the sealed states needed is gone with them: a retry
       // passes through loading, so a second identical failure is never equal
       // to the first and the emit is not dropped.
-      final output = bloc.FeatureTemplates.state('orders', 'Orders');
+      final output = bloc.FeatureTemplates.state(listScreen('orders'));
 
       expect(output, contains('final String? errorMessage;'));
       expect(output, contains('final String? successMessage;'));
@@ -224,13 +223,13 @@ void main() {
     });
 
     test('the state is a StatusState, so runAction can move it', () {
-      final output = bloc.FeatureTemplates.state('orders', 'Orders');
+      final output = bloc.FeatureTemplates.state(listScreen('orders'));
 
       expect(output, contains('  @override\n  final AppStatus status;'));
       expect(
         output,
         contains(
-          'OrdersState withStatus(AppStatus status, '
+          'OrdersListState withStatus(AppStatus status, '
           '{String? errorMessage}) =>\n'
           '      copyWith(status: status, errorMessage: errorMessage);',
         ),
@@ -243,24 +242,19 @@ void main() {
       const blocStack = StackTemplates(StateManagement.bloc);
 
       expect(
-        blocStack.featureState('orders', 'Orders', useFirestore: true),
-        blocStack.featureState('orders', 'Orders'),
+        blocStack.featureState(listScreen('orders'), useFirestore: true),
+        blocStack.featureState(listScreen('orders')),
       );
     });
 
     test('the one-off load is the only shape there is', () {
-      final output = bloc.FeatureTemplates.bloc('orders', 'Orders', 'orders');
+      final output = bloc.FeatureTemplates.bloc(listScreen('orders'));
 
-      expect(output, contains('await _repo.fetchAll();'));
+      expect(output, contains('runAction(emit, () => _repo.fetchAll());'));
       // Loading and AppException are runAction's, not the handler's.
       expect(
         output,
-        contains('with ActionBlocMixin<OrdersEvent, OrdersState> {'),
-      );
-      expect(output, contains('runAction(emit, (current) async {'));
-      expect(
-        output,
-        contains('return current.copyWith(status: AppStatus.success);'),
+        contains('with ActionBlocMixin<OrdersListEvent, OrdersListState> {'),
       );
       expect(output, isNot(contains('try {')));
       expect(output, isNot(contains('app_exception.dart')));
@@ -272,18 +266,16 @@ void main() {
     });
 
     test('the handler is registered for Started alone', () {
-      final output = bloc.FeatureTemplates.bloc('orders', 'Orders', 'orders');
+      final output = bloc.FeatureTemplates.bloc(listScreen('orders'));
 
-      expect(output, contains('on<OrdersStarted>(_onStarted);'));
-      expect(output, isNot(contains('on<OrdersRefreshed>')));
-      expect(output, isNot(contains('on<OrdersItemsUpdated>')));
+      expect(output, contains('on<OrdersListStarted>(_onStarted);'));
+      expect(output, isNot(contains('on<OrdersListRefreshed>')));
+      expect(output, isNot(contains('on<OrdersListItemsUpdated>')));
     });
 
     test('the view draws from the state it is handed, not a guessed list', () {
       final output = bloc.FeatureTemplates.view(
-        'orders',
-        'Orders',
-        'orders',
+        listScreen('orders'),
         hasBloc: true,
       );
 
@@ -298,17 +290,15 @@ void main() {
     test('the skeleton is the feature skeleton widget', () {
       // AppStatusView owns the Skeletonizer; the view only names what to draw.
       final output = bloc.FeatureTemplates.view(
-        'orders',
-        'Orders',
-        'orders',
+        listScreen('orders'),
         hasBloc: true,
       );
 
       expect(
         output,
-        contains('skeleton: (context) => const OrdersSkeleton(),'),
+        contains('skeleton: (context) => const OrdersListSkeleton(),'),
       );
-      expect(output, contains("import '../widgets/orders_skeleton.dart';"));
+      expect(output, contains("import 'widgets/orders_list_skeleton.dart';"));
       // The package moved into the widget with the Skeletonizer itself.
       expect(
         output,
@@ -319,32 +309,33 @@ void main() {
       // second one.
       expect(
         output,
-        contains('Widget _body(BuildContext context, OrdersState state)'),
+        contains('Widget _body(BuildContext context, OrdersListState state)'),
       );
     });
 
     test('the bloc takes the repository', () {
-      final output = bloc.FeatureTemplates.bloc('orders', 'Orders', 'orders');
+      final output = bloc.FeatureTemplates.bloc(listScreen('orders'));
 
       expect(
         output,
-        contains('OrdersBloc(this._repo) : super(const OrdersState())'),
+        contains('OrdersListBloc(this._repo) : super(const OrdersListState())'),
       );
       expect(output, contains('final OrdersRepository _repo;'));
-      expect(output, contains('await _repo.fetchAll();'));
+      expect(output, contains('runAction(emit, () => _repo.fetchAll());'));
     });
 
     test('a bloc scaffolded without a data layer takes nothing', () {
       // `moarch create feature` with the Repository row unticked: the bloc is
       // generated, but nothing it would import was.
       final output = bloc.FeatureTemplates.bloc(
-        'orders',
-        'Orders',
-        'orders',
+        listScreen('orders'),
         hasRepository: false,
       );
 
-      expect(output, contains('OrdersBloc() : super(const OrdersState())'));
+      expect(
+        output,
+        contains('OrdersListBloc() : super(const OrdersListState())'),
+      );
       expect(output, isNot(contains('_repo')));
       expect(output, isNot(contains('OrdersRepository')));
       expect(
@@ -354,18 +345,14 @@ void main() {
         ),
       );
       // Still a working bloc: it just has nothing to load yet.
-      expect(output, contains('on<OrdersStarted>(_onStarted);'));
-      expect(output, contains('runAction(emit, (current) async {'));
-      expect(
-        output,
-        contains('return current.copyWith(status: AppStatus.success);'),
-      );
+      expect(output, contains('on<OrdersListStarted>(_onStarted);'));
+      expect(output, contains('runAction(emit, () async {'));
     });
 
     test('the bloc points at a transformer rather than a debouncer', () {
       // The one place a bloc throttles events. A DebouncerService in front of
       // add() would debounce without cancelling what is already in flight.
-      final output = bloc.FeatureTemplates.bloc('orders', 'Orders', 'orders');
+      final output = bloc.FeatureTemplates.bloc(listScreen('orders'));
 
       expect(output, contains('transformer:'));
       expect(output, contains('bloc_concurrency'));
@@ -375,11 +362,7 @@ void main() {
 
     test('a second bloc depends on the feature\'s repository', () {
       final output = bloc.FeatureTemplates.bloc(
-        'order_feed',
-        'OrderFeed',
-        'orderFeed',
-        repositoryName: 'orders',
-        repositoryClass: 'Orders',
+        ScreenNames(feature: 'orders', screen: 'detail'),
       );
 
       expect(
@@ -390,37 +373,35 @@ void main() {
       expect(
         output,
         contains(
-          'class OrderFeedBloc extends Bloc<OrderFeedEvent, OrderFeedState>',
+          'class OrdersDetailBloc extends Bloc<OrdersDetailEvent, OrdersDetailState>',
         ),
       );
     });
 
     test('the page owns the bloc so the route closes it', () {
-      final output = bloc.FeatureTemplates.page('orders', 'Orders');
+      final output = bloc.FeatureTemplates.page(listScreen('orders'));
 
-      expect(output, contains('class OrdersPage extends StatelessWidget'));
+      expect(output, contains('class OrdersListPage extends StatelessWidget'));
       expect(
         output,
         contains(
-          'create: (_) => getIt<OrdersBloc>()..add(const OrdersStarted())',
+          'create: (_) => getIt<OrdersListBloc>()..add(const OrdersListStarted())',
         ),
       );
-      expect(output, contains('child: const OrdersView(),'));
+      expect(output, contains('child: const OrdersListView(),'));
       // It is a file of its own, so it imports the view it wraps.
-      expect(output, contains("import '../views/orders_view.dart';"));
+      expect(output, contains("import 'orders_list_view.dart';"));
       expect(output, contains("import '../../../../config/di/injector.dart';"));
     });
 
     test('the view only reads the bloc the page provides', () {
       final output = bloc.FeatureTemplates.view(
-        'orders',
-        'Orders',
-        'orders',
+        listScreen('orders'),
         hasBloc: true,
       );
 
       // The provider and the locator belong to the page now.
-      expect(output, isNot(contains('class OrdersPage')));
+      expect(output, isNot(contains('class OrdersListPage')));
       expect(output, isNot(contains('BlocProvider(')));
       expect(
         output,
@@ -428,7 +409,7 @@ void main() {
       );
       // A plain BlocConsumer whose builder is one AppStatusView call — the
       // three shells live in the widget, not repeated in every feature.
-      expect(output, contains('BlocConsumer<OrdersBloc, OrdersState>'));
+      expect(output, contains('BlocConsumer<OrdersListBloc, OrdersListState>'));
       expect(output, contains('builder: (context, state) => AppStatusView('));
       expect(output, contains('status: state.status,'));
       expect(output, contains('message: state.errorMessage,'));
@@ -439,17 +420,15 @@ void main() {
         contains("import '../../../../shared/widgets/app_status_view.dart';"),
       );
       // Retry re-dispatches the one event there is.
-      expect(output, contains('add(const OrdersStarted())'));
-      expect(output, isNot(contains('OrdersRefreshed')));
+      expect(output, contains('add(const OrdersListStarted())'));
+      expect(output, isNot(contains('OrdersListRefreshed')));
       expect(output, isNot(contains('AppAsyncView')));
       expect(output, isNot(contains('ActionListener')));
     });
 
     test('the view listens as well as builds, and only on a change', () {
       final output = bloc.FeatureTemplates.view(
-        'orders',
-        'Orders',
-        'orders',
+        listScreen('orders'),
         hasBloc: true,
       );
 
@@ -478,24 +457,18 @@ void main() {
     });
 
     test('the bloc, its events and its state are imported as neighbours', () {
-      final blocOutput = bloc.FeatureTemplates.bloc(
-        'orders',
-        'Orders',
-        'orders',
-      );
+      final blocOutput = bloc.FeatureTemplates.bloc(listScreen('orders'));
       final viewOutput = bloc.FeatureTemplates.view(
-        'orders',
-        'Orders',
-        'orders',
+        listScreen('orders'),
         hasBloc: true,
       );
 
       // All three are in presentation/blocs/, so the bloc reaches its state
       // without climbing out of the folder.
-      expect(blocOutput, contains("import 'orders_state.dart';"));
-      expect(blocOutput, contains("import 'orders_event.dart';"));
+      expect(blocOutput, contains("import 'orders_list_state.dart';"));
+      expect(blocOutput, contains("import 'orders_list_event.dart';"));
       expect(blocOutput, isNot(contains('../states/')));
-      expect(viewOutput, contains("import '../blocs/orders_state.dart';"));
+      expect(viewOutput, contains("import 'orders_list_state.dart';"));
       expect(viewOutput, isNot(contains('../states/')));
     });
 
@@ -515,9 +488,7 @@ void main() {
   group('a holder without a repository', () {
     test('the Riverpod notifier drops the locator with it', () {
       final output = riverpod.FeatureTemplates.notifier(
-        'orders',
-        'Orders',
-        'orders',
+        listScreen('orders'),
         hasRepository: false,
       );
 
@@ -527,8 +498,8 @@ void main() {
         output,
         isNot(contains("import '../../../../config/di/injector.dart';")),
       );
-      expect(output, contains('FutureOr<OrdersState> build() async {'));
-      expect(output, contains('return const OrdersState();'));
+      expect(output, contains('FutureOr<OrdersListState> build() async {'));
+      expect(output, contains('return const OrdersListState();'));
     });
 
     test('the bloc is still registered, taking nothing', () {
@@ -576,7 +547,7 @@ void main() {
       expect(
         output.holderImports,
         contains(
-          "import '../../features/orders/presentation/blocs/order_feed_bloc.dart';",
+          "import '../../features/orders/presentation/list/order_feed_bloc.dart';",
         ),
       );
       expect(
@@ -584,36 +555,6 @@ void main() {
         contains(
           "import '../../features/orders/data/repositories/orders_repository.dart';",
         ),
-      );
-    });
-  });
-
-  group('auth', () {
-    test('the bloc is event-driven and restores the session on start', () {
-      final output = bloc.AuthTemplates.bloc();
-
-      expect(output, contains('on<AuthStarted>(_onStarted);'));
-      expect(output, contains('on<AuthLoginRequested>(_onLogin);'));
-      expect(output, contains('await _repo.isLoggedIn()'));
-      expect(
-        output,
-        contains('class AuthBloc extends Bloc<AuthEvent, AuthState>'),
-      );
-      // A failed restore is a signed-out app, not an error screen.
-      expect(output, contains('emit(const AuthUnauthenticated());'));
-    });
-
-    test('the events carry what the screens submit', () {
-      final output = bloc.AuthTemplates.event();
-
-      expect(output, contains('sealed class AuthEvent extends Equatable {'));
-      expect(
-        output,
-        contains('final class AuthLoginRequested extends AuthEvent {'),
-      );
-      expect(
-        output,
-        contains('final class AuthAccountDeleted extends AuthEvent {'),
       );
     });
   });
@@ -806,7 +747,7 @@ Future<void> setupInjector() async {
       // Both halves: the bloc to create and the event to open it with.
       expect(
         output,
-        contains("import 'features/auth/presentation/blocs/auth_event.dart';"),
+        contains("import 'features/auth/presentation/shared/auth_event.dart';"),
       );
       expect(output, isNot(contains('ProviderScope')));
     });
@@ -949,8 +890,8 @@ Future<void> setupInjector() async {
       expect(riverpod.hasPage, isFalse);
       expect(blocStack.pageFile('orders'), 'orders_page.dart');
       expect(
-        blocStack.featurePage('orders', 'Orders'),
-        contains('class OrdersPage extends StatelessWidget'),
+        blocStack.featurePage(listScreen('orders')),
+        contains('class OrdersListPage extends StatelessWidget'),
       );
     });
 
@@ -979,10 +920,10 @@ Future<void> setupInjector() async {
       // Previewing AppAsyncView on bloc imported two files that never existed
       // and the screen did not compile. Each stack now previews the widget it
       // actually has.
-      final blocPreview = SharedTemplates.designSystemView(
+      final blocPreview = designSystemViewTemplate(
         stateManagement: StateManagement.bloc,
       );
-      final riverpodPreview = SharedTemplates.designSystemView(
+      final riverpodPreview = designSystemViewTemplate(
         stateManagement: StateManagement.riverpod,
       );
 
@@ -1058,74 +999,11 @@ Future<void> setupInjector() async {
     });
   });
 
-  group('AuthFailure carries the session', () {
-    test('the state records the session it failed from', () {
-      final output = bloc.AuthTemplates.state();
-
-      expect(
-        output,
-        contains('AuthFailure(this.message, {this.session}) : id = ++_lastId;'),
-      );
-      expect(output, contains('bool get authenticated => session != null;'));
-      expect(output, contains('UserModel? get user => session?.user;'));
-      expect(
-        output,
-        contains('List<Object?> get props => [message, session, id];'),
-      );
-      // The user comes from GET /auth/me, not an id out of the token.
-      expect(output, contains('final UserModel? user;'));
-      expect(output, isNot(contains('userId')));
-      // Same reason as a feature's Failure: a second wrong password must not
-      // compare equal to the first and be dropped.
-      expect(output, isNot(contains('const AuthFailure(')));
-    });
-
-    test('a failed delete is reported instead of swallowed', () {
-      final output = bloc.AuthTemplates.bloc();
-
-      // The screen showing the confirm dialog had no way to know the delete
-      // failed: the handler caught the exception and emitted nothing.
-      expect(
-        output,
-        contains('emit(AuthFailure(e.message, session: current));'),
-      );
-      expect(
-        output,
-        isNot(contains('// The account is still there, so the session is.')),
-      );
-    });
-
-    test('the bloc signs in with the user /auth/me returned', () {
-      final output = bloc.AuthTemplates.bloc();
-      final events = bloc.AuthTemplates.event();
-
-      expect(output, contains('emit(AuthAuthenticated(user: user));'));
-      expect(output, contains('user = await _repo.me();'));
-      expect(output, contains('on<AuthUserReloadRequested>(_onUserReload);'));
-      expect(events, contains('final class AuthUserReloadRequested'));
-      expect(output, isNot(contains('currentUserId')));
-      // The guard `create tests` reads to seed the state these start from.
-      expect(
-        'if (current is! AuthAuthenticated) return;'.allMatches(output),
-        hasLength(2),
-      );
-    });
-
-    test('the redirect keeps a still-signed-in user where they are', () {
-      final output = bloc.AppTemplates.appRouter(withAuth: true);
-
-      expect(
-        output,
-        contains(
-          'auth is AuthAuthenticated || '
-          '(auth is AuthFailure && auth.authenticated)',
-        ),
-      );
-    });
-  });
-
   test('the router logs its diagnostics in debug builds only', () {
-    final output = bloc.AppTemplates.appRouter(withAuth: true);
+    final output = RouterTemplates.appRouter(
+      stateManagement: StateManagement.bloc,
+      withAuth: true,
+    );
 
     expect(output, contains('debugLogDiagnostics: kDebugMode'));
     expect(output, contains("import 'package:flutter/foundation.dart';"));

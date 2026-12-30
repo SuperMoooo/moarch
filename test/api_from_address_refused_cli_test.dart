@@ -11,6 +11,8 @@ import 'package:test/test.dart';
 /// written, and the refusal never prints the address, so credentials typed
 /// into it do not reach the terminal or a CI log.
 void main() {
+  late Directory cliDir;
+  late String cli;
   late Directory tempDir;
   late String root;
 
@@ -25,7 +27,7 @@ void main() {
   /// everything it printed.
   Future<(int, String)> runCli(List<String> arguments) async {
     final result = await Process.run(Platform.resolvedExecutable, [
-      'bin/main.dart',
+      cli,
       'api',
       'generate',
       '--path',
@@ -34,6 +36,22 @@ void main() {
     ]);
     return (result.exitCode, '${result.stdout}\n${result.stderr}');
   }
+
+  // Compiled once: each run would otherwise compile it again.
+  setUpAll(() async {
+    cliDir = Directory.systemTemp.createTempSync('api_from_address_cli');
+    cli = p.join(cliDir.path, 'moarch.dill');
+    final compiled = await Process.run(Platform.resolvedExecutable, [
+      'compile',
+      'kernel',
+      'bin/main.dart',
+      '-o',
+      cli,
+    ]);
+    expect(compiled.exitCode, 0, reason: '${compiled.stderr}');
+  });
+
+  tearDownAll(() => cliDir.deleteSync(recursive: true));
 
   setUp(() {
     tempDir = Directory.systemTemp.createTempSync('api_from_address');

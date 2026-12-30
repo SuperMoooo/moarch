@@ -220,13 +220,14 @@ class _UpdateCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  policy.title ?? 'A new version is out',
+                  policy.title ?? AppTexts.of(context).updateAvailable,
                   style: theme.textTheme.titleMedium,
                 ),
                 const SizedBox(height: AppDesign.space4),
                 Text(
                   policy.message ??
-                      'Version ${policy.latestVersion} is in the store.',
+                      AppTexts.of(context)
+                          .versionInStore('${policy.latestVersion}'),
                   style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: AppDesign.space8),
@@ -236,12 +237,12 @@ class _UpdateCard extends StatelessWidget {
                   children: [
                     TextButton(
                       onPressed: onDismiss,
-                      child: const Text('Not now'),
+                      child: Text(AppTexts.of(context).notNow),
                     ),
                     if (policy.storeUrl != null)
                       FilledButton(
                         onPressed: () => unawaited(_openStore(policy)),
-                        child: const Text('Update'),
+                        child: Text(AppTexts.of(context).update),
                       ),
                   ],
                 ),
@@ -290,15 +291,13 @@ class UpdateRequiredView extends StatelessWidget {
                 ),
                 const SizedBox(height: AppDesign.space24),
                 Text(
-                  policy.title ?? 'Update required',
+                  policy.title ?? AppTexts.of(context).updateRequired,
                   style: theme.textTheme.titleLarge,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppDesign.space8),
                 Text(
-                  policy.message ??
-                      'This version of the app is no longer supported. '
-                          'Update it to keep going.',
+                  policy.message ?? AppTexts.of(context).versionUnsupported,
                   style: theme.textTheme.bodyMedium,
                   textAlign: TextAlign.center,
                 ),
@@ -306,7 +305,7 @@ class UpdateRequiredView extends StatelessWidget {
                   const SizedBox(height: AppDesign.space32),
                   FilledButton(
                     onPressed: () => unawaited(_openStore(policy)),
-                    child: const Text('Update'),
+                    child: Text(AppTexts.of(context).update),
                   ),
                 ],
               ],

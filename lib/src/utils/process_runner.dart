@@ -28,9 +28,14 @@ Future<int> runInTerminal(
     // `fvm` and `flutter` are batch files on Windows, which only a shell
     // can start.
     runInShell: Platform.isWindows,
+    environment: windowsShellEnvironment,
   );
   return process.exitCode;
 }
+
+/// Makes `cmd` find a program on the PATH only. It looks in the current folder
+/// first, so a `dart.bat` inside a cloned project would run in its place.
+const windowsShellEnvironment = {'NoDefaultCurrentDirectoryInExePath': '1'};
 
 /// How a project runs Dart and Flutter: through FVM when it pins an SDK in
 /// `.fvmrc`, so the tools are the pinned SDK's, and straight from `PATH`

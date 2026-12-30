@@ -43,6 +43,13 @@ class DeclaredAppIds {
 
   /// Whether there is any platform folder to rename at all.
   bool get isEmpty => android.isEmpty && apple.isEmpty;
+
+  /// The ids that are not two or more dot-separated segments: replacing one
+  /// everywhere would change words that are no id.
+  List<String> get unusable => [
+    for (final id in {...android, ...apple})
+      if (!RegExp(r'^[A-Za-z][\w-]*(\.[A-Za-z0-9_][\w-]*)+$').hasMatch(id)) id,
+  ];
 }
 
 /// A file that moves with its package: a Kotlin or Java source under the old
@@ -72,6 +79,7 @@ class AppIdPlan {
     required this.sourceRoots,
     required this.firebaseConfigs,
     required this.conflicts,
+    required this.linkedFolders,
     required this.blocking,
     required this.skipped,
   });
@@ -87,7 +95,8 @@ class AppIdPlan {
        moves = const [],
        sourceRoots = const {},
        firebaseConfigs = const [],
-       conflicts = const [];
+       conflicts = const [],
+       linkedFolders = const [];
 
   /// The ids the project declared before the rename.
   final DeclaredAppIds declared;
@@ -116,6 +125,10 @@ class AppIdPlan {
 
   /// Moves whose destination is already taken. A plan with any is not applied.
   final List<String> conflicts;
+
+  /// Project-relative source folders that are reached through a link, so a
+  /// move would write outside the project. A plan with any is not applied.
+  final List<String> linkedFolders;
 
   /// Files the rename has to change and cannot read. A plan with any is not
   /// applied, and the rest of it may be incomplete.
@@ -156,13 +169,12 @@ abstract final class AppIdUtils {
     'firebase_options.dart',
   };
 
-  /// Folders that are build output, caches or someone else's checkout —
+  /// Folders that are caches or someone else's checkout wherever they are —
   /// `.fvm/flutter_sdk` is a link to the SDK, whose own templates say
   /// `com.example` and must never be rewritten.
   static final _skippedDirs =
       ('.dart_tool .fvm .git .gradle .idea .cxx .kotlin .pub .pub-cache '
-              '.symlinks build DerivedData ephemeral node_modules Pods '
-              'xcuserdata')
+              '.symlinks DerivedData node_modules xcuserdata')
           .split(' ')
           .toSet();
 
@@ -263,13 +275,15 @@ abstract final class AppIdUtils {
         ? null
         : shortest(
             RegExp(
-              r'''applicationId\s*=?\s*["']([^"']+)["']''',
+              r'''(?:^|[{;])\s*applicationId\s*=?\s*["']([^"']+)["']''',
+              multiLine: true,
             ).allMatches(gradle).map((m) => m[1]!),
           );
     final namespace = gradle == null
         ? null
         : RegExp(
-            r'''namespace\s*=?\s*["']([^"']+)["']''',
+            r'''(?:^|[{;])\s*namespace\s*=?\s*["']([^"']+)["']''',
+            multiLine: true,
           ).firstMatch(gradle)?[1];
 
     // The manifest's `.MainActivity` is relative to the namespace, so the one
@@ -293,7 +307,7 @@ abstract final class AppIdUtils {
     final kotlinPackage = mainActivity == null
         ? null
         : RegExp(
-            r'^\s*package\s+([\w.`]+)',
+            r'^\s*package[ \t]+([\w.`]+)[ \t]*;?[ \t]*(?://.*)?\r?$',
             multiLine: true,
           ).firstMatch(read(mainActivity))?[1]?.replaceAll('`', '');
 
@@ -317,7 +331,7 @@ abstract final class AppIdUtils {
     final macosBundleId = appInfo == null
         ? null
         : RegExp(
-            r'^PRODUCT_BUNDLE_IDENTIFIER\s*=\s*(\S+)',
+            r'^PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^\s$]+)\s*$',
             multiLine: true,
           ).firstMatch(appInfo)?[1];
 
@@ -358,12 +372,14 @@ abstract final class AppIdUtils {
   /// replaced only where they stand alone, with no segment after them (the
   /// full stop in `© 2026 com.example. All rights reserved.` is not one). In a
   /// Kotlin file ([kotlin]), the id in a `package` or `import` line is written
-  /// with its reserved segments backquoted.
+  /// with its reserved segments backquoted. [renameMention] decides a mention
+  /// by where it is, and answers null to leave it to [ids].
   static String rename(
     String content,
     Map<String, String> ids, {
     Map<String, String> orgs = const {},
     bool kotlin = false,
+    String? Function(RegExpMatch mention)? renameMention,
   }) {
     if (ids.isEmpty && orgs.isEmpty) return content;
     String alternation(Iterable<String> keys) =>
@@ -384,7 +400,7 @@ abstract final class AppIdUtils {
       final m = match as RegExpMatch;
       final id = ids.isEmpty ? null : m.namedGroup('id');
       if (id == null) return orgs[m.namedGroup('org')]!;
-      final renamed = ids[id]!;
+      final renamed = renameMention?.call(m) ?? ids[id]!;
       if (!kotlin) return renamed;
       final lineStart = m.start == 0
           ? 0
@@ -438,8 +454,10 @@ abstract final class AppIdUtils {
     }
 
     // The same old id can be both — `com.example.shop` on every platform —
-    // while the new ones differ (`my_shop` / `myShop`): the folder decides
-    // which it is.
+    // while the new ones differ (`my_shop` / `myShop`).
+    final shared = androidId == appleId
+        ? const <String>{}
+        : declared.android.intersection(declared.apple);
     String renamedIn(String relative, String source) {
       final isApple =
           relative.startsWith('ios/') || relative.startsWith('macos/');
@@ -451,6 +469,11 @@ abstract final class AppIdUtils {
             : {...apple, ...android, if (kotlin) ...kotlinSpellings},
         orgs: _orgFiles.contains(relative) ? orgs : const {},
         kotlin: kotlin,
+        renameMention: (mention) => !shared.contains(mention.namedGroup('id'))
+            ? null
+            : _isBundleId(relative, source, mention)
+            ? appleId
+            : androidId,
       );
     }
 
@@ -463,6 +486,12 @@ abstract final class AppIdUtils {
     ).any((text) => renamedIn(relative, text) != text);
     bool isMoved(File file) =>
         sourceRoots.keys.any((folder) => p.isWithin(folder, file.path));
+
+    final linkedFolders = [
+      for (final folder in sourceRoots.keys)
+        if (_linkOnTheWay(root, folder) case final link?)
+          ProjectManifest.relativeKey(root, link),
+    ];
 
     final edits = <String, String>{};
     final firebaseConfigs = <String>[];
@@ -525,9 +554,52 @@ abstract final class AppIdUtils {
       sourceRoots: sourceRoots,
       firebaseConfigs: firebaseConfigs,
       conflicts: conflicts,
+      linkedFolders: linkedFolders,
       blocking: blocking,
       skipped: skipped,
     );
+  }
+
+  /// Whether [mention], of an id Android and iOS share, is the iOS app's
+  /// bundle id. Any other string both sides read — a platform channel's name,
+  /// a background task's — must stay one name, and follows the Android id.
+  static bool _isBundleId(String relative, String source, RegExpMatch mention) {
+    final before = source.substring(0, mention.start);
+    if (before.endsWith('group.') || before.endsWith('iCloud.')) return true;
+    final isApple =
+        relative.startsWith('ios/') || relative.startsWith('macos/');
+    if (isApple && _appleSettings.contains(p.extension(relative))) return true;
+    if (isApple && p.extension(relative) == '.plist') {
+      return !source.startsWith('.', mention.end);
+    }
+    final lineEnd = source.indexOf('\n', mention.end);
+    final line = source.substring(
+      before.lastIndexOf('\n') + 1,
+      lineEnd == -1 ? source.length : lineEnd,
+    );
+    return _bundleIdLine.hasMatch(line);
+  }
+
+  static const _appleSettings = {
+    '.entitlements',
+    '.pbxproj',
+    '.xcconfig',
+    '.xcscheme',
+  };
+
+  static final _bundleIdLine = RegExp(
+    'app_?identifier|bundle_?id|appIDs?|TEAM_?ID',
+    caseSensitive: false,
+  );
+
+  /// The first link between [root] and [folder], itself included, or null.
+  static String? _linkOnTheWay(String root, String folder) {
+    var path = root;
+    for (final segment in p.split(p.relative(folder, from: root))) {
+      path = p.join(path, segment);
+      if (FileSystemEntity.isLinkSync(path)) return path;
+    }
+    return null;
   }
 
   /// The folders holding [package]'s sources, one per source set and
@@ -603,6 +675,9 @@ abstract final class AppIdUtils {
     if (plan.conflicts.isNotEmpty) {
       throw StateError('Not applied: ${plan.conflicts.join(', ')} exist.');
     }
+    if (plan.linkedFolders.isNotEmpty) {
+      throw StateError('Not applied: ${plan.linkedFolders.join(', ')} linked.');
+    }
     if (plan.blocking.isNotEmpty) throw UnreadableFilesException(plan.blocking);
     // Path → its bytes before the run, or null when it did not exist.
     final before = <String, List<int>?>{};
@@ -675,7 +750,9 @@ abstract final class AppIdUtils {
       for (final entity in dir.listSync(followLinks: false)) {
         final name = p.basename(entity.path);
         if (entity is Directory) {
-          if (!_skippedDirs.contains(name)) pending.add(entity);
+          if (!_skippedDirs.contains(name) && !_isBuildOutput(root, entity)) {
+            pending.add(entity);
+          }
         } else if (entity is File &&
             name != ProjectManifest.fileName &&
             (_textExtensions.contains(p.extension(name)) ||
@@ -684,6 +761,30 @@ abstract final class AppIdUtils {
         }
       }
     }
+  }
+
+  /// Whether [dir] is what a build tool writes beside its own project file: a
+  /// feature or a package segment may be called `build` too.
+  static bool _isBuildOutput(String root, Directory dir) {
+    if (p.isWithin(p.join(root, 'android', 'app', 'src'), dir.path)) {
+      return false;
+    }
+    bool hasBeside(String name) =>
+        File(p.join(dir.parent.path, name)).existsSync();
+    return switch (p.basename(dir.path)) {
+      'build' =>
+        const [
+              'pubspec.yaml',
+              'build.gradle',
+              'build.gradle.kts',
+              'package.json',
+              'Podfile',
+            ].any(hasBeside) ||
+            const ['ios', 'macos'].contains(p.basename(dir.parent.path)),
+      'Pods' => const ['ios', 'macos'].contains(p.basename(dir.parent.path)),
+      'ephemeral' => p.basename(dir.parent.path).toLowerCase() == 'flutter',
+      _ => false,
+    };
   }
 
   /// Deletes [dir] and its subfolders when they hold no files, then each

@@ -206,6 +206,29 @@ void main() {
       },
     );
 
+    test('a file it cannot write puts the others back', () async {
+      write('l10n.yaml', 'arb-dir: lib/l10n\ntemplate-arb-file: app_en.arb\n');
+      write('lib/l10n/app_en.arb', '{"@@locale": "en"}\n');
+      final view = file(
+        'lib/features/orders/presentation/views/orders_view.dart',
+      );
+      Future<void> setReadOnly({required bool readOnly}) => Platform.isWindows
+          ? Process.run('attrib', [readOnly ? '+R' : '-R', view.path])
+          : Process.run('chmod', [readOnly ? '444' : '644', view.path]);
+      await setReadOnly(readOnly: true);
+      addTearDown(() => setReadOnly(readOnly: false));
+
+      await expectLater(
+        runner.run(['l10n', 'extract', '--path', root.path]),
+        throwsA(isA<FileSystemException>()),
+      );
+
+      expect(
+        file('lib/l10n/app_en.arb').readAsStringSync(),
+        '{"@@locale": "en"}\n',
+      );
+    });
+
     test('a dry run writes nothing', () async {
       write('l10n.yaml', 'arb-dir: lib/l10n\ntemplate-arb-file: app_en.arb\n');
       write('lib/l10n/app_en.arb', '{"@@locale": "en"}\n');

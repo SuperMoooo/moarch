@@ -1,3 +1,4 @@
+import 'support/screens.dart';
 import 'package:moarch/src/templates/misc/skeleton_templates.dart';
 import 'package:moarch/src/templates/stack_templates.dart';
 import 'package:moarch/src/utils/state_management.dart';
@@ -5,18 +6,21 @@ import 'package:test/test.dart';
 
 void main() {
   group('SkeletonTemplates.feature', () {
-    final output = SkeletonTemplates.feature('orders', 'Orders');
+    final output = SkeletonTemplates.feature(listScreen('orders'));
 
     test('is a widget named after the feature', () {
       expect(
         output,
-        contains('class OrdersSkeleton extends StatelessWidget {'),
+        contains('class OrdersListSkeleton extends StatelessWidget {'),
       );
-      expect(output, contains('const OrdersSkeleton({super.key});'));
+      expect(output, contains('const OrdersListSkeleton({super.key});'));
     });
 
     test('draws a separated list over fake models', () {
-      expect(output, contains("import '../../data/models/orders_model.dart';"));
+      expect(
+        output,
+        contains("import '../../../data/models/orders_model.dart';"),
+      );
       expect(
         output,
         contains(
@@ -42,8 +46,7 @@ void main() {
 
     test('without a data layer there is no model to fake', () {
       final plain = SkeletonTemplates.feature(
-        'orders',
-        'Orders',
+        listScreen('orders'),
         withModel: false,
       );
 
@@ -56,10 +59,10 @@ void main() {
       expect(
         const StackTemplates(
           StateManagement.bloc,
-        ).featureSkeleton('orders', 'Orders'),
+        ).featureSkeleton(listScreen('orders')),
         const StackTemplates(
           StateManagement.riverpod,
-        ).featureSkeleton('orders', 'Orders'),
+        ).featureSkeleton(listScreen('orders')),
       );
     });
   });

@@ -21,6 +21,7 @@ class AsyncTemplates {
   static String appStatus() => r'''
 import 'package:bloc/bloc.dart';
 
+import '../constants/app_texts.dart';
 import '../errors/app_exception.dart';
 
 /// Where a screen's load is.
@@ -58,24 +59,37 @@ abstract interface class StatusState<S> {
 
 /// Shared loading/error handling for bloc event handlers.
 mixin ActionBlocMixin<E, S extends StatusState<S>> on Bloc<E, S> {
-  /// Runs [action], which gets the current state and returns the next one.
-  Future<void> runAction(
+  /// Runs [action], then puts what it returned on the state with [onDone].
+  ///
+  /// `current` is the state once [action] is done, with whatever changed on it
+  /// meanwhile, already on [AppStatus.success]. Cancelling is not a failure.
+  Future<void> runAction<R>(
     Emitter<S> emit,
-    Future<S> Function(S current) action,
-  ) async {
-    final current = state;
-    final loaded = current.status.isSuccess;
-    if (!loaded) emit(current.withStatus(AppStatus.loading));
-    final failed = loaded ? AppStatus.success : AppStatus.failure;
+    Future<R> Function() action, {
+    S Function(S current, R result)? onDone,
+  }) async {
+    final before = state.status;
+    if (!before.isSuccess) emit(state.withStatus(AppStatus.loading));
     try {
-      emit(await action(current));
+      final result = await action();
+      final current = state.withStatus(AppStatus.success);
+      emit(onDone?.call(current, result) ?? current);
+    } on CancelledException {
+      if (!state.status.isLoading) return;
+      emit(state.withStatus(before.isLoading ? AppStatus.initial : before));
     } on AppException catch (e) {
-      emit(current.withStatus(failed, errorMessage: e.message));
+      emit(_failedWith(e.message));
     } catch (error, stackTrace) {
       addError(error, stackTrace);
-      emit(current.withStatus(failed, errorMessage: 'Unknown error'));
+      emit(_failedWith(AppTexts.current.unexpectedError));
     }
   }
+
+  /// A failure on a loaded screen is a message, not the full error screen.
+  S _failedWith(String message) => state.withStatus(
+    state.status.isSuccess ? AppStatus.success : AppStatus.failure,
+    errorMessage: message,
+  );
 }
 ''';
 
@@ -147,13 +161,13 @@ class AppStatusView extends StatelessWidget {
     return switch (status) {
       AppStatus.initial || AppStatus.loading => _loading(context),
       AppStatus.failure => ErrorView(
-        title: errorTitle ?? 'Something went wrong',
+        title: errorTitle,
         message: message,
         onRetry: onRetry,
       ),
       AppStatus.success when isEmpty => EmptyView(
-        title: emptyTitle ?? 'Nothing here yet',
-        message: emptyMessage ?? 'No items are available right now.',
+        title: emptyTitle,
+        message: emptyMessage,
         icon: emptyIcon ?? Icons.inbox_outlined,
         actionLabel: emptyActionLabel,
         onAction: onEmptyAction,

@@ -71,6 +71,7 @@ class AppDialogs implements IAppDialogs {
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_design.dart';
+import '../../../core/constants/app_texts.dart';
 import '../buttons/app_button.dart';
 import '../icons/app_leading_icon.dart';
 import 'app_dialogs.dart';
@@ -84,8 +85,8 @@ class AppConfirmDialog extends StatelessWidget {
     this.icon,
     this.variant = AppVariant.primary,
     this.shape = AppShape.rounded,
-    this.confirmLabel = 'Confirm',
-    this.cancelLabel = 'Cancel',
+    this.confirmLabel,
+    this.cancelLabel,
   });
 
   final String title;
@@ -98,8 +99,8 @@ class AppConfirmDialog extends StatelessWidget {
 
   /// Corners of the dialog and its buttons.
   final AppShape shape;
-  final String confirmLabel;
-  final String cancelLabel;
+  final String? confirmLabel;
+  final String? cancelLabel;
 
   /// Shows the dialog through [dialogs] and resolves to whether the user
   /// confirmed.
@@ -110,8 +111,8 @@ class AppConfirmDialog extends StatelessWidget {
     IconData? icon,
     AppVariant variant = AppVariant.primary,
     AppShape shape = AppShape.rounded,
-    String confirmLabel = 'Confirm',
-    String cancelLabel = 'Cancel',
+    String? confirmLabel,
+    String? cancelLabel,
   }) async {
     final confirmed = await dialogs.showAppDialog<bool>(
       child: AppConfirmDialog(
@@ -169,7 +170,7 @@ class AppConfirmDialog extends StatelessWidget {
                     variant: AppVariant.secondary,
                     type: AppButtonType.ghost,
                     shape: shape,
-                    label: cancelLabel,
+                    label: cancelLabel ?? AppTexts.of(context).cancel,
                     onPressed: () => Navigator.of(context).pop(false),
                   ),
                 ),
@@ -178,7 +179,7 @@ class AppConfirmDialog extends StatelessWidget {
                   child: AppButton(
                     variant: variant,
                     shape: shape,
-                    label: confirmLabel,
+                    label: confirmLabel ?? AppTexts.of(context).confirm,
                     onPressed: () => Navigator.of(context).pop(true),
                   ),
                 ),

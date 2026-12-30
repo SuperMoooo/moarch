@@ -90,14 +90,17 @@ void main() {
     test('create feature names the file that declares the class', () async {
       await scaffold('riverpod');
       write(
-        'lib/shared/widgets/cart_view.dart',
-        'class CartView {\n  const CartView();\n}\n',
+        'lib/shared/widgets/cart_list_view.dart',
+        'class CartListView {\n  const CartListView();\n}\n',
       );
 
       expect(await run(['create', 'feature', 'cart', '--all', '-p', root]), 1);
       expect(
         logger.errors.single,
-        allOf(contains('CartView'), contains('shared/widgets/cart_view.dart')),
+        allOf(
+          contains('CartListView'),
+          contains('shared/widgets/cart_list_view.dart'),
+        ),
       );
       expect(
         Directory(p.join(root, 'lib', 'features', 'cart')).existsSync(),
@@ -111,7 +114,7 @@ void main() {
       await run(['create', 'feature', 'shop', '--all', '-p', root]);
       final before = filesOnDisk();
 
-      for (final name in ['connection', 'status', 'orders']) {
+      for (final name in ['connection', 'status', 'orders_list']) {
         logger.errors.clear();
         expect(
           await run(['create', 'bloc', 'shop', name, '-p', root]),

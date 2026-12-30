@@ -9,6 +9,7 @@ import '../../templates/stack_templates.dart';
 import '../../utils/file_utils.dart';
 import '../../utils/project_declarations.dart';
 import '../../utils/project_paths.dart';
+import '../../utils/screen_names.dart';
 import '../../utils/state_management.dart';
 import '../../utils/string_utils.dart';
 
@@ -113,7 +114,11 @@ class CreateScopeCommand extends Command<int> {
       _logger.err('"${rest[1]}" is not a usable scope name.');
       return 1;
     }
-    final scopeDir = p.join(featurePath, 'presentation', 'scopes');
+    final scopeDir = p.join(
+      featurePath,
+      'presentation',
+      ScreenNames.sharedFolder,
+    );
     final scopeFile = p.join(
       scopeDir,
       '${StringUtils.toSnakeCase(stem)}_scope.dart',

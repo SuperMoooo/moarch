@@ -1,4 +1,5 @@
 import '../../utils/dart_source.dart';
+import '../../utils/screen_names.dart';
 import '../core/cache_templates.dart';
 
 /// Generates feature scaffold templates.
@@ -76,7 +77,7 @@ abstract class ${cls}Model with _\$${cls}Model {
   /// The header both model variants carry: the one class a feature uses, on
   /// the wire and on the screen.
   static const String _modelDoc = '''
-/// Run `fvm dart run build_runner build --delete-conflicting-outputs` after
+/// Run `fvm dart run build_runner build` after
 /// editing this file.''';
 
   // ── Data — Remote datasource ────────────────────────────────────────────────
@@ -297,9 +298,11 @@ $methods
   /// Returns the generated state template.
   ///
   /// [useFirestore] adds the `items` the live query fills in.
-  static String state(String name, String cls, {bool useFirestore = false}) =>
-      DartSource.format('''
-import '../../../../core/utils/action_notifier.dart';${useFirestore ? "\nimport '../../data/models/${name}_model.dart';" : ''}
+  static String state(ScreenNames screen, {bool useFirestore = false}) {
+    final cls = screen.className;
+    final model = '${screen.featureClass}Model';
+    return DartSource.format('''
+import '../../../../core/utils/action_notifier.dart';${useFirestore ? "\nimport '../../data/models/${screen.feature}_model.dart';" : ''}
 
 class ${cls}State implements ActionState<${cls}State> {
   const ${cls}State({${useFirestore ? '\n    this.items = const [],' : ''}
@@ -309,13 +312,13 @@ class ${cls}State implements ActionState<${cls}State> {
   });${useFirestore ? '''
 
   /// The collection as of the last snapshot.
-  final List<${cls}Model> items;''' : ''}
+  final List<$model> items;''' : ''}
 
   final bool isLoadingAction;
   final String? error;
   final String? success;
 
-  ${cls}State copyWith({${useFirestore ? '\n    List<${cls}Model>? items,' : ''}
+  ${cls}State copyWith({${useFirestore ? '\n    List<$model>? items,' : ''}
     bool? isLoadingAction,
     String? error,
     String? success,
@@ -328,12 +331,14 @@ class ${cls}State implements ActionState<${cls}State> {
   }
 
   @override
-  ${cls}State copyWithLoading() => copyWith(isLoadingAction: true);
+  ${cls}State copyWithLoading({required bool isLoading}) =>
+      copyWith(isLoadingAction: isLoading);
 
   @override
   ${cls}State copyWithError(String message) => copyWith(error: message);
 }
 ''');
+  }
 
   // ── Presentation — Notifier ─────────────────────────────────────────────────
 
@@ -361,18 +366,19 @@ class ${cls}State implements ActionState<${cls}State> {
   /// [localOnly] is [offlineFirst] for a feature with no API: the same
   /// notifier, whose comments say it loads what is on the device.
   static String notifier(
-    String name,
-    String cls,
-    String varName, {
+    ScreenNames screen, {
     bool useFirestore = false,
     bool offlineFirst = false,
     bool localOnly = false,
     bool hasRepository = true,
   }) {
-    final dependency =
-        '  ${cls}Repository get _repo => getIt<${cls}Repository>();';
+    final cls = screen.className;
+    final varName = screen.varName;
+    final repository = '${screen.featureClass}Repository';
+    final dependency = '  $repository get _repo => getIt<$repository>();';
 
-    final imports = "import '../../data/repositories/${name}_repository.dart';";
+    final imports =
+        "import '../../data/repositories/${screen.feature}_repository.dart';";
 
     // No data layer to reach, so no locator and no repository to import.
     if (!hasRepository) {
@@ -382,10 +388,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/utils/action_notifier.dart';
-import '../states/${name}_state.dart';
+import '${screen.file}_state.dart';
 
 final ${varName}NotifierProvider =
-    AsyncNotifierProvider<${cls}Notifier, ${cls}State>(${cls}Notifier.new);
+    AsyncNotifierProvider.autoDispose<${cls}Notifier, ${cls}State>(${cls}Notifier.new);
 
 class ${cls}Notifier extends AsyncNotifier<${cls}State>
     with ActionNotifierMixin<${cls}State> {
@@ -397,11 +403,10 @@ class ${cls}Notifier extends AsyncNotifier<${cls}State>
 
   // TODO: one method per action, each wrapped in runAction:
   //
-  // Future<void> doSomething() {
-  //   return runAction((current) async {
-  //     return current.copyWith(success: 'Done!');
-  //   });
-  // }
+  // Future<void> doSomething() => runAction(
+  //   () async {},
+  //   onDone: (current, _) => current.copyWith(success: 'Done!'),
+  // );
 }
 ''');
     }
@@ -414,10 +419,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../config/di/injector.dart';
 import '../../../../core/utils/action_notifier.dart';
 $imports
-import '../states/${name}_state.dart';
+import '${screen.file}_state.dart';
 
 final ${varName}NotifierProvider =
-    AsyncNotifierProvider<${cls}Notifier, ${cls}State>(${cls}Notifier.new);
+    AsyncNotifierProvider.autoDispose<${cls}Notifier, ${cls}State>(${cls}Notifier.new);
 
 class ${cls}Notifier extends AsyncNotifier<${cls}State>
     with ActionNotifierMixin<${cls}State> {
@@ -439,20 +444,17 @@ ${offlineFirst
   }
 
   /// ${localOnly ? 'Rereads the list, keeping it on screen (pull-to-refresh).' : 'Refetches, keeping the list on screen (pull-to-refresh, a retry banner).'}
-  Future<void> refresh() {
-    return runAction((current) async {
-      return current.copyWith(items: await _repo.fetchAll());
-    });
-  }
+  Future<void> refresh() => runAction(
+    () => _repo.fetchAll(),
+    onDone: (current, items) => current.copyWith(items: items),
+  );
 
   // TODO: one method per action, each wrapped in runAction:
   //
-  // Future<void> doSomething() {
-  //   return runAction((current) async {
-  //     await _repo.doSomething();
-  //     return current.copyWith(success: 'Done!');
-  //   });
-  // }'''
+  // Future<void> doSomething() => runAction(
+  //   () => _repo.doSomething(),
+  //   onDone: (current, _) => current.copyWith(success: 'Done!'),
+  // );'''
         : useFirestore
         ? '''  @override
   FutureOr<${cls}State> build() {
@@ -486,12 +488,10 @@ ${offlineFirst
   // TODO: one method per action, each wrapped in runAction. A write need not
   // touch `items`: the subscription re-emits with the change.
   //
-  // Future<void> doSomething() {
-  //   return runAction((current) async {
-  //     await _repo.doSomething();
-  //     return current.copyWith(success: 'Done!');
-  //   });
-  // }'''
+  // Future<void> doSomething() => runAction(
+  //   () => _repo.doSomething(),
+  //   onDone: (current, _) => current.copyWith(success: 'Done!'),
+  // );'''
         : '''  @override
   FutureOr<${cls}State> build() async {
     // TODO: put the result on the state.
@@ -501,12 +501,10 @@ ${offlineFirst
 
   // TODO: one method per action, each wrapped in runAction:
   //
-  // Future<void> doSomething() {
-  //   return runAction((current) async {
-  //     await _repo.doSomething();
-  //     return current.copyWith(success: 'Done!');
-  //   });
-  // }'''}
+  // Future<void> doSomething() => runAction(
+  //   () => _repo.doSomething(),
+  //   onDone: (current, _) => current.copyWith(success: 'Done!'),
+  // );'''}
 
 
 }
@@ -521,13 +519,13 @@ ${offlineFirst
   /// current, so the screen redraws on every change to the collection without
   /// a refresh gesture or an `invalidate` anywhere.
   static String view(
-    String name,
-    String cls,
-    String varName, {
+    ScreenNames screen, {
     required bool hasNotifier,
     bool useFirestore = false,
     bool offlineFirst = false,
   }) {
+    final cls = screen.className;
+    final varName = screen.varName;
     if (!hasNotifier) {
       return '''
 import 'package:material_ui/material_ui.dart';
@@ -538,7 +536,7 @@ class ${cls}View extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('$cls')),
+      appBar: AppBar(title: const Text('${screen.title}')),
       body: const SizedBox.shrink(),
     );
   }
@@ -552,9 +550,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/widgets/app_async_view.dart';
 import '../../../../shared/widgets/feedback/action_listener.dart';
-import '../notifiers/${name}_notifier.dart';
-import '../states/${name}_state.dart';
-import '../widgets/${name}_skeleton.dart';
+import '${screen.file}_notifier.dart';
+import '${screen.file}_state.dart';
+import 'widgets/${screen.file}_skeleton.dart';
 
 class ${cls}View extends ConsumerStatefulWidget {
   const ${cls}View({super.key});
@@ -574,7 +572,7 @@ class _${cls}ViewState extends ConsumerState<${cls}View> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('$cls')),
+      appBar: AppBar(title: const Text('${screen.title}')),
       body: AppAsyncView<${cls}State>(
         value: ref.watch(${varName}NotifierProvider),
         onRetry: () => ref.invalidate(${varName}NotifierProvider),
@@ -590,9 +588,9 @@ ${useFirestore ? '''
     return ListView.builder(
       itemCount: state.items.length,
       itemBuilder: (context, index) {
-        final $varName = state.items[index];
+        final item = state.items[index];
         return ListTile(
-          title: Text(${offlineFirst ? "'\${$varName.id}'" : '$varName.id'}),
+          title: Text(${offlineFirst ? "'\${item.id}'" : 'item.id'}),
         );
       },
     );

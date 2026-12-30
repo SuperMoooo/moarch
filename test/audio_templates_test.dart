@@ -125,8 +125,8 @@ void main() {
 
     test('a failed load says so and offers a retry', () {
       expect(output, contains('widget.onError?.call(error);'));
-      expect(output, contains('This audio could not be played.'));
-      expect(output, contains('TextButton(onPressed: _load'));
+      expect(output, contains('AppTexts.of(context).audioFailed'));
+      expect(output, contains('onPressed: _load,'));
     });
 
     test('formats an hour only once there is one', () {

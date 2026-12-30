@@ -224,7 +224,9 @@ class ProjectManifest {
     } else {
       buffer.writeln('files:');
       for (final key in sortedKeys) {
-        buffer.writeln("  '${key.replaceAll("'", "''")}': '${files[key]}'");
+        buffer.writeln(
+          "  '${key.replaceAll("'", "''")}': '${files[key]!.replaceAll("'", "''")}'",
+        );
       }
     }
     return buffer.toString();

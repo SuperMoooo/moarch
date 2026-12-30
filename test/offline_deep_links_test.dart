@@ -188,28 +188,6 @@ void main() {
       );
     });
 
-    test('the router carries a link through splash and login', () {
-      for (final stack in [riverpod, bloc]) {
-        final router = stack.appRouter(withAuth: true);
-        expect(
-          router,
-          contains('_withFrom(AppRoutes.splash, state.uri.toString())'),
-        );
-        expect(
-          router,
-          contains('_withFrom(AppRoutes.login, state.uri.toString())'),
-        );
-        expect(router, contains('return from ?? AppRoutes.home;'));
-        // Only an in-app path is followed.
-        expect(
-          router,
-          contains(
-            "if (from == null || !from.startsWith('/') || from.startsWith('//'))",
-          ),
-        );
-      }
-    });
-
     test('AGENTS.md says a route must open from its URL alone', () {
       final agents = AgentsTemplates.agentsMd(
         projectName: 'demo',

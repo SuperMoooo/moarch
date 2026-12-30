@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -12,6 +13,33 @@ import 'package_versions.dart';
 /// the target pubspec are preserved.
 class PubspecUtils {
   PubspecUtils._();
+
+  /// Whether [pubspec] lists [package] under [section], as an entry of its
+  /// own: not commented out, not in another section, and not as the start of
+  /// a longer name.
+  static bool lists(
+    String pubspec,
+    String package, {
+    String section = 'dependencies',
+  }) {
+    var isInSection = false;
+    String? entryIndent;
+    for (final line in const LineSplitter().convert(pubspec)) {
+      if (line.trim().isEmpty || line.trimLeft().startsWith('#')) continue;
+      final indent = line.substring(0, line.length - line.trimLeft().length);
+      if (indent.isEmpty) {
+        isInSection = line.startsWith('$section:');
+        entryIndent = null;
+        continue;
+      }
+      if (!isInSection) continue;
+      entryIndent ??= indent;
+      if (indent == entryIndent && line.trimLeft().startsWith('$package:')) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// Ensures default dependency entries are present in a target pubspec file.
   ///

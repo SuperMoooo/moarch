@@ -20,6 +20,7 @@ class PagingTemplates {
       r'''
 import 'package:bloc/bloc.dart';
 
+import '../constants/app_texts.dart';
 import '../errors/app_exception.dart';
 import '../network/paginated.dart';
 
@@ -53,7 +54,7 @@ mixin PagedBlocMixin<E, S, T> on Bloc<E, S> {
       settled = loading.failed(e.message);
     } catch (error, stackTrace) {
       addError(error, stackTrace);
-      settled = loading.failed('Unknown error');
+      settled = loading.failed(AppTexts.current.unexpectedError);
     }
 
     if (emit.isDone || !identical(pagedOf(state), loading)) return;

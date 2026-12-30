@@ -360,7 +360,7 @@ model gets its `.freezed.dart` and `.g.dart` from **freezed** and
 **json_serializable**.
 
 ```bash
-fvm dart run build_runner build --delete-conflicting-outputs
+fvm dart run build_runner build
 ```
 
 Run it again whenever `.env` changes, or whenever you add a field to a model. Until it has run once none of the generated halves exist and the
@@ -386,7 +386,6 @@ configurations (${flavors.isEmpty ? '`debug`, `profile`, `release`' : 'one per f
 |---|---|
 | `app_env.g.dart` not found, or `_\$XModel` undefined | you skipped step 4 |
 | A model's `toJson()` holds an object instead of a map | `build.yaml` is missing or lost its `explicit_to_json` |
-| build_runner: "conflicting outputs" | re-run it with `--delete-conflicting-outputs` |
 | iOS build fails resolving a plugin | plugins come through Swift Package Manager; `fvm flutter clean`, then build again (`cd ios && pod install` only if the project still has a `Podfile`) |
 | The analyzer flags things `fvm flutter analyze` does not | run `fvm use`, then reload the window |
 | Anything stale or inexplicable | `fvm flutter clean && fvm flutter pub get` |${withFirebase ? '\n| Firebase errors on startup | the console side is not done — see `docs/FIREBASE_SETUP.md` |' : ''}${withLocalization ? '\n| `AppLocalizations` not found | `fvm flutter gen-l10n` |' : ''}
@@ -631,15 +630,19 @@ ${packages.toString().trimRight()}
     final feature = withAuthFeature ? 'auth' : 'profile';
     final presentation = bloc
         ? '''│       └── presentation/
-│           ├── blocs/                   # events, states and the bloc
-│           ├── pages/                   # the route target: provides the bloc
-│           ├── views/                   # the screen itself
-│           └── widgets/                 # its sections (header, list item…), one per file'''
+│           ├── <screen>/                # one folder per screen
+│           │   ├── <x>_bloc.dart        # with its _event and _state
+│           │   ├── <x>_page.dart        # the route target: provides the bloc
+│           │   ├── <x>_view.dart        # the screen itself
+│           │   └── widgets/             # its sections (header, list item…), one per file
+│           └── shared/                  # what several of its screens use'''
         : '''│       └── presentation/
-│           ├── notifiers/               # the AsyncNotifier
-│           ├── states/                  # its immutable state class
-│           ├── views/                   # the screens
-│           └── widgets/                 # their sections (header, list item…), one per file''';
+│           ├── <screen>/                # one folder per screen
+│           │   ├── <x>_notifier.dart    # the AsyncNotifier
+│           │   ├── <x>_state.dart       # its immutable state class
+│           │   ├── <x>_view.dart        # the screen itself
+│           │   └── widgets/             # its sections (header, list item…), one per file
+│           └── shared/                  # what several of its screens use''';
 
     return '''
 ## 4. Project structure
@@ -650,7 +653,7 @@ lib/
 │   ├── di/                           # get_it registrations, one file per layer
 │   ├── env/app_env.dart             # the compiled-in .env values
 │   ├── theme/app_theme.dart         # colours, typography, component themes
-${withRouter ? '│   ├── router/                      # GoRouter routes + the auth redirect\n' : ''}${withFirebase ? '│   ├── firebase/                    # Firebase instances, behind providers\n' : ''}│   └── ...
+${withRouter ? '│   ├── router/                      # every path, the GoRouter setup${withAuthFeature ? ', the auth redirect' : ''}\n' : ''}${withFirebase ? '│   ├── firebase/                    # Firebase instances, behind providers\n' : ''}│   └── ...
 ├── core/                            # Shared by every feature, owned by none
 │   ├── constants/                   # App and API constants
 │   ├── errors/app_exception.dart    # the one error type the UI ever sees
@@ -695,7 +698,7 @@ Two rules keep those folders meaningful:
   not, it is in `core/`.
 - **A widget composes into a screen; a view *is* one.** `shared/widgets/` holds
   the pieces, `shared/views/` the whole routes that answer to no feature — the
-  same line `features/<name>/presentation/views/` already draws.
+  same line a feature draws between a screen's folder and its `widgets/`.
 - **A feature never imports another feature's `data/` layer.** If two features
   need the same data, the repository belongs to whichever owns it, and the other
   depends on that repository.
@@ -746,7 +749,7 @@ payload and on the screen, with no mapping in between. The other half of the
 class is code-generated: after editing a model run
 
 ```bash
-fvm dart run build_runner build --delete-conflicting-outputs
+fvm dart run build_runner build
 ```
 
 A **datasource** is where the bytes come from${withDio ? ' — an HTTP call through the shared\nDio client' : ''}. The **repository** is what the
@@ -859,24 +862,36 @@ because they are the ones most often broken:
   static String _riverpodGuide() => r'''
 ## 6. State management — Riverpod
 
-Screens do not hold their own state. Each feature has a **notifier** that owns
+Screens do not hold their own state. Each screen has a **notifier** that owns
 one immutable **state** object, and the screen watches it.
 
 ### The state
 
-An immutable class in `presentation/states/profile_state.dart`:
+An immutable class beside the screen, in
+`presentation/list/profile_list_state.dart`:
 
 ```dart
 class ProfileState implements ActionState<ProfileState> {
-  const ProfileState({this.items = const [], this.success, this.error});
+  const ProfileState({
+    this.items = const [],
+    this.isLoadingAction = false,
+    this.success,
+    this.error,
+  });
 
   final List<ProfileModel> items;
+  final bool isLoadingAction;
   final String? success;
   final String? error;
 
+  ProfileState copyWith({...}) => ...;
+
   @override
-  ProfileState copyWith({List<ProfileModel>? items, String? success}) =>
-      ProfileState(items: items ?? this.items, success: success);
+  ProfileState copyWithLoading({required bool isLoading}) =>
+      copyWith(isLoadingAction: isLoading);
+
+  @override
+  ProfileState copyWithError(String message) => copyWith(error: message);
 }
 ```
 
@@ -886,11 +901,13 @@ rebuilds; mutating in place leaves it nothing to compare.
 
 ### The notifier
 
-`presentation/notifiers/profile_notifier.dart`:
+`presentation/list/profile_list_notifier.dart`:
 
 ```dart
 final profileNotifierProvider =
-    AsyncNotifierProvider<ProfileNotifier, ProfileState>(ProfileNotifier.new);
+    AsyncNotifierProvider.autoDispose<ProfileNotifier, ProfileState>(
+      ProfileNotifier.new,
+    );
 
 class ProfileNotifier extends AsyncNotifier<ProfileState>
     with ActionNotifierMixin<ProfileState> {
@@ -902,12 +919,10 @@ class ProfileNotifier extends AsyncNotifier<ProfileState>
     return ProfileState(items: items);
   }
 
-  Future<void> rename({required String id, required String name}) {
-    return runAction((current) async {
-      await _repo.rename(id: id, name: name);
-      return current.copyWith(success: 'Saved');
-    });
-  }
+  Future<void> rename({required String id, required String name}) => runAction(
+    () => _repo.rename(id: id, name: name),
+    onDone: (current, _) => current.copyWith(success: 'Saved'),
+  );
 }
 ```
 
@@ -918,8 +933,9 @@ Three things worth noticing:
   is no `isLoading` boolean to set or forget.
 - **`runAction` is every action after that.** It comes from
   `ActionNotifierMixin` (`lib/core/utils/action_notifier.dart`) and handles the
-  loading flag, `AppException` and unknown errors for you. It hands you the
-  state as it was before the action; return the state that should follow.
+  loading flag, `AppException` and unknown errors for you. `onDone` gets the
+  state once the call is done, with whatever changed on it meanwhile, and what
+  the call returned; it returns the state that should follow.
 - **The repository comes out of `getIt`, not out of another provider.**
   `injector.dart` owns the data layer; the notifier is the seam between it and
   Riverpod.
@@ -967,13 +983,14 @@ was mounted above it.
   static String _blocGuide() => r'''
 ## 6. State management — Bloc
 
-Screens do not hold their own state. Each feature has a **bloc**: it receives
+Screens do not hold their own state. Each screen has a **bloc**: it receives
 **events** and emits **states**. The screen sends events and rebuilds on states.
 Nothing else moves between them.
 
 ### The events
 
-A sealed family in `presentation/blocs/profile_event.dart`:
+A sealed family beside the screen, in
+`presentation/list/profile_list_event.dart`:
 
 ```dart
 sealed class ProfileEvent extends Equatable {
@@ -1066,31 +1083,33 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState>
     ProfileStarted event,
     Emitter<ProfileState> emit,
   ) =>
-      runAction(emit, (current) async {
-        final items = await _repo.fetchAll();
-        return current.copyWith(status: AppStatus.success, items: items);
-      });
+      runAction(
+        emit,
+        () => _repo.fetchAll(),
+        onDone: (current, items) => current.copyWith(items: items),
+      );
 
   Future<void> _onRenamed(
     ProfileRenamed event,
     Emitter<ProfileState> emit,
   ) =>
-      runAction(emit, (current) async {
-        await _repo.rename(id: event.id, name: event.name);
-        return current.copyWith(successMessage: 'Saved');
-      });
+      runAction(
+        emit,
+        () => _repo.rename(id: event.id, name: event.name),
+        onDone: (current, _) => current.copyWith(successMessage: 'Saved'),
+      );
 }
 ```
 
 - **`runAction` is every handler.** It comes from `ActionBlocMixin`
   (`lib/core/utils/app_status.dart`) and handles loading, `AppException` and
-  unknown errors for you. It hands you the state as it was before the handler;
-  return the state that should follow. Where the screen already is decides
+  unknown errors for you. `onDone` gets the state once the call is done,
+  already on `success`, and what the call returned; it returns the state that
+  should follow. Where the screen already is decides
   what a failure looks like: with nothing on screen yet it emits `loading`
   first and lands on `failure` (the error screen); over data already on screen
   it emits no `loading` and keeps `success`, setting only `errorMessage` — a
-  toast, not a blank screen. The first load returns
-  `status: AppStatus.success` itself; later actions inherit it from `current`.
+  toast, not a blank screen.
 - The repository is a constructor parameter, so a test hands it a fake. The
   locator is what fills it in, in `presentation_module.dart`:
   `getIt.registerFactory<ProfileBloc>(() => ProfileBloc(getIt<ProfileRepository>()))`.
@@ -1150,8 +1169,7 @@ switch (state.status) {
 }
 ```
 
-The skeleton is `presentation/widgets/profile_skeleton.dart`, written by
-`moarch create feature`: real widgets over fake data, since Skeletonizer
+The skeleton is in the screen's `widgets/` folder, written with the screen: real widgets over fake data, since Skeletonizer
 shimmers whatever it is handed. `BoneMock` (`BoneMock.name`,
 `BoneMock.words(3)`, `BoneMock.date`…) gives fake strings whose length sets
 each bone's width.
@@ -1209,12 +1227,12 @@ state. The ruleset is in `analysis_options.yaml`.
     required bool withLocalCache,
   }) {
     final stateStep = bloc
-        ? '''3. **Hold the screen's state.** Add the fields to `profile_state.dart`
+        ? '''3. **Hold the screen's state.** Add the fields to `profile_list_state.dart`
    (and to `copyWith` and `props`), add an event to
-   `profile_event.dart`, register it with `on<ProfileSomething>(...)` in the
+   `profile_list_event.dart`, register it with `on<ProfileSomething>(...)` in the
    bloc's constructor, and wrap the handler's body in `runAction` so loading
    and errors are handled for you.'''
-        : '''3. **Hold the screen's state.** Add the fields to `profile_state.dart`
+        : '''3. **Hold the screen's state.** Add the fields to `profile_list_state.dart`
    (and to `copyWith`), then add methods to the notifier — wrap each one in
    `runAction` so loading and errors are handled for you.''';
 
@@ -1241,13 +1259,17 @@ Then the part that is yours:
 $stateStep
 4. **Draw it.** Build the view out of `lib/shared/widgets/` rather than raw
    Material widgets — the kit is catalogued in `docs/UI_KIT.md`.
-${withRouter ? '5. **Route to it.** `moarch create feature` already added `AppRoutes.profile`\n   and its `GoRoute`; point the route at the screen if it needs parameters\n   (`docs/ROUTING.md`).\n' : ''}
+5. **Add the other screens.** `moarch create screen profile edit` writes
+   `presentation/edit/` with its own ${bloc ? 'bloc' : 'notifier'} and state${withRouter ? ', and routes it' : ''}. What
+   several screens use goes in `presentation/shared/`.
+${withRouter ? '6. **Route with parameters.** Each screen already has its `AppRoutes` constant\n   and its `GoRoute`; one that needs an id is in `docs/ROUTING.md`.\n' : ''}
 ### The other generators
 
 | Command | What it does |
 |---|---|
 | `moarch create feature <name>` | A whole feature, layers selectable |
-| `moarch create model <feature> <name>` | A model inside an existing feature (`--from-json` infers its fields from a sample) |${bloc ? '\n| `moarch create bloc <feature> <name>` | Another state + event + bloc trio |\n| `moarch create scope <feature> <name>` | Carries a screen\'s blocs to the routes, sheets and dialogs it opens |' : ''}
+| `moarch create screen <feature> <name>` | Another screen: its view, state and ${bloc ? 'bloc' : 'notifier'}, registered and routed |
+| `moarch create model <feature> <name>` | A model inside an existing feature (`--from-json` infers its fields from a sample) |${bloc ? '\n| `moarch create bloc <feature> <name>` | A bloc several screens share, in `presentation/shared/` |\n| `moarch create scope <feature> <name>` | Carries a screen\'s blocs to the routes, sheets and dialogs it opens |' : ''}
 | `moarch create widget <name>` | A widget from the kit (`docs/UI_KIT.md`) |
 | `moarch create empty-factories [feature]` | Injects `.empty()` factories into every model |
 | `moarch create tests [feature]` | Unit tests for every state holder, integration tests for every GET endpoint |
@@ -1581,10 +1603,11 @@ keychain, and that keychain dies with the job.
   it as a widget class, not as a `Widget _buildHeader()` method. A class gets
   its own `const` constructor and its own rebuild boundary; a method is
   rebuilt with its parent every time.
-- **One section per file.** The class is public and lives in the feature's
-  `presentation/widgets/` (`profile_header.dart` → `ProfileHeader`), never as
-  a private `_ProfileHeader` at the bottom of the view. A widget a second
-  feature needs moves to `lib/shared/widgets/`.
+- **One section per file.** The class is public and lives in the screen's
+  `widgets/` folder (`profile_header.dart` → `ProfileHeader`), never as a
+  private `_ProfileHeader` at the bottom of the view. A widget a second screen
+  needs moves to `presentation/shared/widgets/`, one a second feature needs to
+  `lib/shared/widgets/`.
 - **A single kit widget is not a section.** One `AppInput`, one `AppButton`
   or a styled `Text` stays inline where it is used: a feature widget that
   only wraps it moves a line to another file and gains nothing. Extract a

@@ -139,13 +139,19 @@ void main() {
     test('add-action follows the stack', () {
       final riverpod = render('add-action', options(StateManagement.riverpod));
       expect(riverpod, contains('# Add an action (Riverpod)'));
-      expect(riverpod, contains('ref.read(orderNotifierProvider.notifier)'));
+      expect(
+        riverpod,
+        contains('ref.read(ordersListNotifierProvider.notifier)'),
+      );
       expect(riverpod, isNot(contains('BlocConsumer')));
 
       final bloc = render('add-action', options(StateManagement.bloc));
       expect(bloc, contains('# Add an action (Bloc)'));
-      expect(bloc, contains('final class OrderDeleted extends OrderEvent'));
-      expect(bloc, contains('runAction(emit,'));
+      expect(
+        bloc,
+        contains('final class OrderDeleted extends OrdersListEvent'),
+      );
+      expect(bloc, contains('runAction('));
       expect(bloc, contains('droppable()'));
       expect(bloc, contains('moarch create scope'));
       expect(bloc, isNot(contains('ref.read')));
@@ -198,7 +204,7 @@ void main() {
         final source = render('build-screen', options(stack));
         expect(source, contains('**Split by section, not by widget.**'));
         expect(source, contains('stays inline in its'));
-        expect(source, contains('presentation/widgets/'));
+        expect(source, contains("the screen's `widgets/` folder"));
         expect(source, isNot(contains('Split a growing `build` into private')));
       }
     });
@@ -213,10 +219,9 @@ void main() {
         options(StateManagement.bloc, withRouter: true),
       );
       expect(routed, contains('## The route'));
-      expect(routed, contains('whose builder returns the page'));
-      // The feature's own route comes from `create feature`, above the anchor.
-      expect(routed, contains('`moarch create feature` adds it'));
-      expect(routed, contains('above `// moarch:routes`'));
+      expect(routed, contains('page (which provides the bloc)'));
+      expect(routed, contains('`moarch create screen` add it'));
+      expect(routed, contains('Never remove a `// moarch:routes` line'));
     });
 
     test('add-feature says the route is already there', () {
@@ -293,7 +298,7 @@ void main() {
       final riverpod = render('fix-bug', options(StateManagement.riverpod));
       expect(riverpod, contains('## 2. Make it fail on command'));
       expect(riverpod, contains('A unit test on the notifier'));
-      expect(riverpod, contains('orderNotifierProvider.notifier'));
+      expect(riverpod, contains('ordersListNotifierProvider.notifier'));
       expect(riverpod, isNot(contains('blocTest')));
       // No Dio: no integration tests, and the device loop is the fourth.
       expect(riverpod, isNot(contains('test/integration/')));
@@ -304,7 +309,7 @@ void main() {
         options(StateManagement.bloc, withDio: true),
       );
       expect(bloc, contains('A unit test on the bloc'));
-      expect(bloc, contains('blocTest<OrderBloc, OrderState>('));
+      expect(bloc, contains('blocTest<OrdersListBloc, OrdersListState>('));
       expect(bloc, contains('missing from `props`'));
       expect(bloc, contains('through `safeApiCall`'));
       expect(bloc, contains('\n4. **An integration test**'));

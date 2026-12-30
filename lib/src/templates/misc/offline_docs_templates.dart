@@ -68,7 +68,7 @@ else. Once a feature's model has its fields, give it a real table:
 
 ```bash
 moarch create table orders
-fvm dart run build_runner build -d
+fvm dart run build_runner build
 ```
 
 That reads `OrderModel`'s fields and writes
@@ -118,6 +118,11 @@ Stream<List<OrderModel>> watchOpen() {
 **Changing the model later:** run `moarch create table orders` again. It
 rewrites the table and the datasource's row mapping (your queries stay), and
 bumps `schemaVersion` again.
+
+**Records that exist only on the device:** an upgrade cannot refill the new
+table from an API, so the command stops and prints the migration that carries
+them over. Run it again with `--manual-migration`, then add that migration at
+the end of `onUpgrade`. Skip it only while no installed app holds records.
 ''';
 
   static const _migrations = r'''

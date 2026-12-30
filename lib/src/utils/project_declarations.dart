@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'project_file.dart';
+
 /// The classes, mixins and enums a project's own Dart files declare.
 ///
 /// The commands read it before writing, so a name the project already uses is
@@ -11,8 +13,12 @@ class ProjectDeclarations {
   ProjectDeclarations._(this._filesByName, this.enums);
 
   /// Reads every Dart file under [libPath] except the generated `.g.dart` and
-  /// `.freezed.dart` ones.
-  factory ProjectDeclarations.read(String libPath) {
+  /// `.freezed.dart` ones, through [read]. Left out, a file that is not UTF-8
+  /// is read as far as it decodes.
+  factory ProjectDeclarations.read(
+    String libPath, {
+    ReadProjectFile read = _readLeniently,
+  }) {
     final filesByName = <String, List<String>>{};
     final enums = <String>{};
     final lib = Directory(libPath);
@@ -25,7 +31,7 @@ class ProjectDeclarations {
           path.endsWith('.freezed.dart')) {
         continue;
       }
-      final source = utf8.decode(file.readAsBytesSync(), allowMalformed: true);
+      final source = read(file);
       final relative = p.relative(path, from: libPath).replaceAll(r'\', '/');
       for (final match in _declaration.allMatches(source)) {
         final name = match.namedGroup('name')!;
@@ -35,6 +41,9 @@ class ProjectDeclarations {
     }
     return ProjectDeclarations._(filesByName, enums);
   }
+
+  static String _readLeniently(File file) =>
+      utf8.decode(file.readAsBytesSync(), allowMalformed: true);
 
   static final RegExp _declaration = RegExp(
     r'^\s*(?:(?:abstract|base|final|interface|sealed|mixin)\s+)*'

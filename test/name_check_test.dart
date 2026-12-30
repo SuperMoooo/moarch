@@ -114,20 +114,9 @@ void main() {
   });
 
   group('StringUtils.featureNameProblem', () {
-    test('refuses a name whose generated classes clash with ones a feature '
-        'imports', () {
-      // ListView, PageView, GridView, FormState, ConnectionState: material_ui
-      // or flutter_riverpod exports each, so a file importing both stops
-      // compiling (ambiguous_import).
-      for (final name in ['list', 'page', 'grid', 'form', 'connection']) {
-        expect(StringUtils.featureNameProblem(name), isNotNull, reason: name);
-      }
-    });
-
-    test('accepts a name whose clash a declaration shadows', () {
-      // flutter_riverpod exports StreamNotifier and Flutter KeyEvent, but the
-      // feature's own class is declared where it is used, so nothing breaks.
-      for (final name in ['stream', 'key', 'selection', 'orders', 'settings']) {
+    test('accepts what only clashes without a screen name beside it', () {
+      // `list` declares ListListView: Flutter's ListView is out of the way.
+      for (final name in ['list', 'form', 'connection', 'orders']) {
         expect(StringUtils.featureNameProblem(name), isNull, reason: name);
       }
     });
@@ -151,23 +140,41 @@ void main() {
     test('still refuses what nameProblem refuses', () {
       expect(StringUtils.featureNameProblem('../x'), isNotNull);
     });
+  });
 
-    test('refuses every spelling whose classes are a taken name, and names '
-        'the class it would declare', () {
-      // The class name drops underscores, so these are `list` and
-      // `form_field` to the compiler.
-      expect(StringUtils.featureNameProblem('list_'), contains('ListView'));
-      expect(StringUtils.featureNameProblem('List'), contains('ListView'));
-      expect(
-        StringUtils.featureNameProblem('form__field'),
-        contains('FormFieldView'),
-      );
-      expect(
-        StringUtils.featureNameProblem('list_'),
-        contains('list_items'),
-        reason: 'the suggestion must itself be accepted',
-      );
-      expect(StringUtils.featureNameProblem('list_items'), isNull);
+  group('StringUtils.screenNameProblem', () {
+    test('refuses a pair whose classes Flutter exports', () {
+      for (final (feature, screen) in [
+        ('form', 'field'),
+        ('animated', 'list'),
+        ('form_', 'field'),
+      ]) {
+        expect(
+          StringUtils.screenNameProblem(feature, screen),
+          isNotNull,
+          reason: '$feature $screen',
+        );
+      }
+    });
+
+    test('accepts a reserved word, since the feature comes first', () {
+      for (final screen in ['new', 'list', 'create', 'edit']) {
+        expect(
+          StringUtils.screenNameProblem('orders', screen),
+          isNull,
+          reason: screen,
+        );
+      }
+    });
+
+    test('refuses the shared folder and names no folder can have', () {
+      for (final screen in ['shared', '../x', '1st', 'nul', '']) {
+        expect(
+          StringUtils.screenNameProblem('orders', screen),
+          isNotNull,
+          reason: screen,
+        );
+      }
     });
   });
 

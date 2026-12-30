@@ -19,6 +19,7 @@ class MaintenanceTemplates {
               "import 'package:flutter_riverpod/flutter_riverpod.dart';\n"
               '\n'
               "import '../../config/di/injector.dart';\n"
+              "import '../../core/constants/app_texts.dart';\n"
               "import 'error_view.dart';\n"
         : withDio
         ? "import 'dart:async';\n"
@@ -29,10 +30,12 @@ class MaintenanceTemplates {
               '\n'
               "import '../../config/di/injector.dart';\n"
               "import '../../core/constants/api_constants.dart';\n"
+              "import '../../core/constants/app_texts.dart';\n"
               "import 'error_view.dart';\n"
         : "import 'package:material_ui/material_ui.dart';\n"
               "import 'package:flutter_riverpod/flutter_riverpod.dart';\n"
               '\n'
+              "import '../../core/constants/app_texts.dart';\n"
               "import 'error_view.dart';\n";
 
     final provider = withFirestore
@@ -179,11 +182,8 @@ class MaintenanceView extends ConsumerWidget {
       body: SafeArea(
         child: ErrorView(
           icon: Icons.construction_outlined,
-          title: status.title ?? 'Under maintenance',
-          message:
-              status.message ??
-              'The app is unavailable for a moment while we finish some work. '
-                  'Please try again shortly.',
+          title: status.title ?? AppTexts.of(context).maintenanceTitle,
+          message: status.message ?? AppTexts.of(context).maintenanceMessage,
           onRetry: () => ref.invalidate(maintenanceStatusProvider),
         ),
       ),

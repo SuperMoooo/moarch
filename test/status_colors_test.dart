@@ -28,9 +28,9 @@ void main() {
 
     test('is where the status widgets read their colors', () {
       for (final source in [
-        SharedTemplates.appTag(),
-        SharedTemplates.appBanner(),
-        SharedTemplates.appToast(),
+        appTagTemplate(),
+        appBannerTemplate(),
+        appToastTemplate(),
       ]) {
         expect(
           source,
@@ -60,8 +60,8 @@ void main() {
 
     test('is where the kit reads its shadows', () {
       for (final source in [
-        SharedTemplates.appCard(),
-        SharedTemplates.appToast(),
+        appCardTemplate(),
+        appToastTemplate(),
         NavigationTemplates.appBottomNav(),
       ]) {
         expect(source, contains('context.shadows.'));

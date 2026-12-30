@@ -1,5 +1,4 @@
 import '../../utils/dart_source.dart';
-import '../core/analytics_templates.dart';
 
 /// The Riverpod flavor of the app-level templates: the entry point, the
 /// shared runAction notifier base, the GoRouter setup and the DI wiring that
@@ -56,7 +55,7 @@ class AppTemplates {
     // The services come out of the locator now, so nothing in main() needs a
     // container of its own: one `ProviderScope` over the whole app is all
     // Riverpod is here for.
-    const rootScope = 'const ProviderScope(child: App())';
+    const rootScope = 'const ProviderScope(retry: _noRetry, child: App())';
 
     // MoAdapt is the outermost widget so the entire app — EasyLocalization,
     // provider scopes, MaterialApp — renders in design-space coordinates.
@@ -89,7 +88,7 @@ class AppTemplates {
       runAppCall = '''runApp(
     const MoAdapt(
       designSize: Size(412, 924),
-      child: ProviderScope(child: App()),
+      child: ProviderScope(retry: _noRetry, child: App()),
     ),
   );''';
     } else {
@@ -175,6 +174,12 @@ ${[if (withNotificationsService) _guardedInit('NotificationService', 'Notificati
         ? '\n    Sentry.captureException(details.exception, stackTrace: details.stack);'
         : '';
 
+    final appTextsImport = withLocalization || withEasyLocalization
+        ? "import 'core/constants/app_texts.dart';\n"
+        : '';
+    final followTexts = withLocalization || withEasyLocalization
+        ? '        AppTexts.follow(context);\n'
+        : '';
     final localizationConfig = withEasyLocalization
         ? '''
       locale: context.locale,
@@ -293,7 +298,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';$localizationImports$notificationImport$firebaseNotificationImport$firebaseImports$sentryImport
 import 'config/di/injector.dart';
-import 'core/utils/app_logger.dart';
+${appTextsImport}import 'core/utils/app_logger.dart';
 import 'shared/widgets/error_view.dart';$maintenanceImport$moAdaptImport
 import 'config/theme/app_theme.dart';
 import 'config/router/app_router.dart';
@@ -312,6 +317,9 @@ $notificationInit$reconnectHook$syncStart
   // After runApp, so the splash gives way to a painted first frame.
   FlutterNativeSplash.remove();
 }
+
+// Riverpod would retry a failed load ten times, with the skeleton up all along.
+Duration? _noRetry(int retryCount, Object error) => null;
 
 void _installErrorHandlers() {
   PlatformDispatcher.instance.onError = (error, stackTrace) {
@@ -352,7 +360,7 @@ $themeConfig
 $localizationConfig      routerConfig: router,
       debugShowCheckedModeBanner: false,
       builder: (context, child) {
-        final systemScaler = MediaQuery.textScalerOf(context);
+$followTexts        final systemScaler = MediaQuery.textScalerOf(context);
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(
             // WCAG's bar for resizable text: up to 2x.
@@ -375,7 +383,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';$localizationImports$notificationImport$firebaseNotificationImport$firebaseImports$sentryImport
 import 'config/di/injector.dart';
-import 'core/utils/app_logger.dart';
+${appTextsImport}import 'core/utils/app_logger.dart';
 import 'shared/widgets/error_view.dart';$maintenanceImport$moAdaptImport
 import 'config/theme/app_theme.dart';
 
@@ -393,6 +401,9 @@ $notificationInit$reconnectHook$syncStart
   // After runApp, so the splash gives way to a painted first frame.
   FlutterNativeSplash.remove();
 }
+
+// Riverpod would retry a failed load ten times, with the skeleton up all along.
+Duration? _noRetry(int retryCount, Object error) => null;
 
 void _installErrorHandlers() {
   PlatformDispatcher.instance.onError = (error, stackTrace) {
@@ -431,7 +442,7 @@ ${notificationsBootstrap}class App extends ConsumerWidget {
 $themeConfig
 $localizationConfig      debugShowCheckedModeBanner: false,
       builder: (context, child) {
-        final systemScaler = MediaQuery.textScalerOf(context);
+$followTexts        final systemScaler = MediaQuery.textScalerOf(context);
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(
             // WCAG's bar for resizable text: up to 2x.
@@ -465,230 +476,59 @@ $localizationConfig      debugShowCheckedModeBanner: false,
   /// Returns the generated actionNotifier template — the shared runAction
   /// helper used by all feature notifiers.
   static String actionNotifier() => r'''
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../constants/app_texts.dart';
 import '../errors/app_exception.dart';
 
 /// Contract for states usable with [ActionNotifierMixin.runAction].
 abstract interface class ActionState<T> {
-  T copyWithLoading();
+  T copyWithLoading({required bool isLoading});
   T copyWithError(String message);
 }
 
 /// Shared loading/error handling for AsyncNotifier actions.
 mixin ActionNotifierMixin<S extends ActionState<S>> on AsyncNotifier<S> {
-  /// Runs [action] with shared loading/error handling.
-  Future<void> runAction(Future<S> Function(S current) action) async {
-    final current = state.value;
-    if (current == null) return;
-    state = AsyncData(current.copyWithLoading());
+  /// Runs [action] with shared loading/error handling, then puts what it
+  /// returned on the state with [onDone].
+  ///
+  /// `current` is the state once [action] is done, with whatever changed on it
+  /// meanwhile. Cancelling is not a failure.
+  Future<void> runAction<R>(
+    Future<R> Function() action, {
+    S Function(S current, R result)? onDone,
+  }) async {
+    final before = state.value;
+    if (before == null) return;
+    state = AsyncData(before.copyWithLoading(isLoading: true));
+    final S Function(S current) finish = await _outcomeOf(action, onDone);
+    if (!ref.mounted) return;
+    final current = (state.value ?? before).copyWithLoading(isLoading: false);
+    state = AsyncData(finish(current));
+  }
+
+  Future<S Function(S current)> _outcomeOf<R>(
+    Future<R> Function() action,
+    S Function(S current, R result)? onDone,
+  ) async {
     try {
-      state = AsyncData(await action(current));
+      final result = await action();
+      return (S current) => onDone?.call(current, result) ?? current;
+    } on CancelledException {
+      return (S current) => current;
     } on AppException catch (e) {
-      state = AsyncData(current.copyWithError(e.message));
-    } catch (_) {
-      state = AsyncData(current.copyWithError('Unknown error'));
+      return (S current) => current.copyWithError(e.message);
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stackTrace),
+      );
+      return (S current) =>
+          current.copyWithError(AppTexts.current.unexpectedError);
     }
   }
 }
 ''';
-
-  /// Returns the generated appRouter template.
-  ///
-  /// [withAuth] wires the redirect to `authNotifierProvider` and parks the
-  /// router on a splash route until the session is restored, so neither login
-  /// nor home flashes on startup.
-  static String appRouter({
-    bool withAuth = false,
-    bool withAccountScreens = false,
-    bool withAnalytics = false,
-    bool withSentry = false,
-  }) {
-    final accountScreens = withAuth && withAccountScreens;
-    final relativeImports = withAuth
-        ? "import '../../features/auth/presentation/notifiers/auth_notifier.dart';\n"
-              "${accountScreens ? "import '../../features/auth/presentation/views/forgot_password_view.dart';\n" : ''}"
-              "import '../../features/auth/presentation/views/login_view.dart';\n"
-              "import '../../features/auth/presentation/views/register_view.dart';\n"
-              "${accountScreens ? "import '../../features/auth/presentation/views/verify_email_view.dart';\n" : ''}"
-              "import '../../shared/widgets/loadings/app_loading_data.dart';\n"
-              "import './app_routes.dart';"
-        : "import './app_routes.dart';";
-
-    final options = withAuth
-        ? '''    initialLocation: AppRoutes.splash,
-    refreshListenable: _AuthRefresh(ref),
-    redirect: (context, state) => _redirect(ref, state),'''
-        : '    initialLocation: AppRoutes.home,';
-    final observers = AnalyticsTemplates.routerObservers(
-      '    ',
-      withAnalytics: withAnalytics,
-      withSentry: withSentry,
-    );
-
-    final authRoutes = withAuth
-        ? '''
-      GoRoute(
-        path: AppRoutes.splash,
-        builder: (context, state) => const AppLoadingData(),
-      ),
-      GoRoute(
-        path: AppRoutes.login,
-        builder: (context, state) => const LoginView(),
-      ),
-      GoRoute(
-        path: AppRoutes.register,
-        builder: (context, state) => const RegisterView(),
-      ),${accountScreens ? '''
-
-      GoRoute(
-        path: AppRoutes.forgotPassword,
-        builder: (context, state) => const ForgotPasswordView(),
-      ),
-      GoRoute(
-        path: AppRoutes.verifyEmail,
-        builder: (context, state) => const VerifyEmailView(),
-      ),''' : ''}
-'''
-        : '';
-
-    final authGuard = !withAuth
-        ? ''
-        : accountScreens
-        ? _authGuard
-              .replaceFirst('{{verify}}', _riverpodVerify)
-              .replaceFirst('{{home}}', 'signedInHome')
-              .replaceFirst('{{home}}', 'signedInHome')
-              .replaceFirst('{{verify_rules}}', _verifyRules)
-        : _authGuard
-              .replaceFirst('{{verify}}', '')
-              .replaceFirst('{{home}}', 'from ?? AppRoutes.home')
-              .replaceFirst('{{home}}', 'from ?? AppRoutes.home')
-              .replaceFirst('{{verify_rules}}', '');
-
-    final source = _appRouter(
-      withAnalytics
-          ? AnalyticsTemplates.withRouterImports(relativeImports)
-          : relativeImports,
-      '$options$observers',
-      authRoutes,
-      authGuard,
-    );
-    return DartSource.format(
-      withSentry ? AnalyticsTemplates.withSentryImport(source) : source,
-    );
-  }
-
-  static const String _riverpodVerify = r'''
-
-  final verified = auth.value?.emailVerified ?? true;
-  final onVerify = state.matchedLocation == AppRoutes.verifyEmail;
-  final signedInHome = verified
-      ? from ?? AppRoutes.home
-      : AppRoutes.verifyEmail;
-''';
-
-  static const String _verifyRules = r'''
-
-  if (isAuthenticated && !verified && !onVerify) return AppRoutes.verifyEmail;
-  if (verified && onVerify) return AppRoutes.home;''';
-
-  static const String _authGuard = r'''
-
-
-class _AuthRefresh extends ChangeNotifier {
-  _AuthRefresh(Ref ref) {
-    ref.listen(authNotifierProvider, (_, _) => notifyListeners());
-  }
-}
-
-String? _redirect(Ref ref, GoRouterState state) {
-  final auth = ref.read(authNotifierProvider);
-  final onSplash = state.matchedLocation == AppRoutes.splash;
-  final from = _fromOf(state);
-
-  if (auth.isLoading) {
-    return onSplash ? null : _withFrom(AppRoutes.splash, state.uri.toString());
-  }
-
-  final isAuthenticated = auth.value?.authenticated ?? false;{{verify}}
-  if (onSplash) {
-    return isAuthenticated
-        ? {{home}}
-        : _withFrom(AppRoutes.login, from);
-  }
-
-  final onPublicRoute = AppRoutes.publicRoutes.contains(state.matchedLocation);
-  if (!isAuthenticated && !onPublicRoute) {
-    return _withFrom(AppRoutes.login, state.uri.toString());
-  }
-  if (isAuthenticated && onPublicRoute) return {{home}};{{verify_rules}}
-  return null;
-}
-
-String _withFrom(String path, String? from) =>
-    from == null || from == AppRoutes.home
-    ? path
-    : Uri(path: path, queryParameters: {'from': from}).toString();
-
-String? _fromOf(GoRouterState state) {
-  final from = state.uri.queryParameters['from'];
-  if (from == null || !from.startsWith('/') || from.startsWith('//')) {
-    return null;
-  }
-  return from;
-}''';
-
-  static String _appRouter(
-    String relativeImports,
-    String options,
-    String authRoutes,
-    String authGuard,
-  ) {
-    return '''
-import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-
-$relativeImports
-
-/// Navigate without a BuildContext: `ref.read(routerProvider).go(...)`.
-final rootNavigatorKey = GlobalKey<NavigatorState>();
-
-final routerProvider = Provider<GoRouter>((ref) {
-  return GoRouter(
-    navigatorKey: rootNavigatorKey,
-$options
-    debugLogDiagnostics: kDebugMode,
-    routes: [
-$authRoutes      GoRoute(
-        path: AppRoutes.home,
-        builder: (context, state) =>
-            const Scaffold(body: Center(child: Text('Home — replace me!'))),
-      ),
-
-      // `moarch create feature` adds each feature's route above the next line — keep it.
-      // moarch:routes
-
-      // Path parameter — build the location with AppRoutes.featureDetailOf(id).
-      // GoRoute(
-      //   path: AppRoutes.featureDetail,
-      //   builder: (context, state) =>
-      //       FeatureDetailView(id: state.pathParameters['id']!),
-      // ),
-
-      // Whole object, passed as `extra` instead of through the URL.
-      // GoRoute(
-      //   path: '/recipe/detail',
-      //   builder: (context, state) =>
-      //       RecipeDetailView(recipe: state.extra! as RecipeModel),
-      // ),
-    ],
-  );
-});$authGuard
-''';
-  }
 
   /// `lib/core/services/theme_mode_service.dart` — the user's light / dark /
   /// system choice, saved across launches. Only with the dark theme: with one

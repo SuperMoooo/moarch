@@ -80,17 +80,13 @@ class PlatformRequirement {
     permissions: ['android.permission.INTERNET'],
   );
 
-  /// `MediaService`, which asks for `Permission.camera` and
-  /// `Permission.photos` through permission_handler — undeclared, both come
-  /// back permanently denied without a prompt.
+  /// `MediaService`, which asks for `Permission.camera` through
+  /// permission_handler — undeclared, it comes back permanently denied without
+  /// a prompt. Photos and files come from the system pickers, which need none,
+  /// and Google Play restricts `READ_MEDIA_IMAGES` to apps that do.
   static const media = PlatformRequirement(
     service: 'MediaService',
-    permissions: [
-      'android.permission.CAMERA',
-      'android.permission.READ_MEDIA_IMAGES',
-      'android.permission.READ_EXTERNAL_STORAGE',
-    ],
-    maxSdkVersions: {'android.permission.READ_EXTERNAL_STORAGE': 32},
+    permissions: ['android.permission.CAMERA'],
     usageDescriptions: {
       'NSCameraUsageDescription':
           'This app uses the camera to take photos and record videos.',

@@ -48,7 +48,7 @@ void main() {
         parent: const ScopeParent(
           className: 'SessionScope',
           field: 'session',
-          import: '../../../auth/presentation/scopes/session_scope.dart',
+          import: '../../../auth/presentation/shared/session_scope.dart',
         ),
       );
       expect(source, contains('session: SessionScope.of(context),'));
@@ -56,7 +56,7 @@ void main() {
       expect(
         source,
         contains(
-          "import '../../../auth/presentation/scopes/session_scope.dart';",
+          "import '../../../auth/presentation/shared/session_scope.dart';",
         ),
       );
     });
@@ -109,11 +109,11 @@ void main() {
         'name: shop\ndependencies:\n  flutter_bloc: ^9.0.0\n',
       );
       write(
-        'lib/features/orders/presentation/blocs/orders_bloc.dart',
+        'lib/features/orders/presentation/list/orders_bloc.dart',
         'class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {}\n',
       );
       write(
-        'lib/features/auth/presentation/blocs/auth_bloc.dart',
+        'lib/features/auth/presentation/shared/auth_bloc.dart',
         'class AuthBloc extends Bloc<AuthEvent, AuthState> {}\n',
       );
     });
@@ -127,7 +127,7 @@ void main() {
         'features',
         feature,
         'presentation',
-        'scopes',
+        'shared',
         '${name}_scope.dart',
       ),
     ).readAsStringSync();
@@ -140,7 +140,7 @@ void main() {
         contains('OrdersScope(orders: context.read<OrdersBloc>());'),
       );
       expect(source, isNot(contains('AuthBloc')));
-      expect(source, contains("import '../blocs/orders_bloc.dart';"));
+      expect(source, contains("import '../list/orders_bloc.dart';"));
     });
 
     test('takes blocs from other features by name, and a parent', () async {
@@ -161,7 +161,7 @@ void main() {
       expect(source, contains('session: SessionScope.of(context),'));
       expect(
         source,
-        contains("import '../../../auth/presentation/blocs/auth_bloc.dart';"),
+        contains("import '../../../auth/presentation/shared/auth_bloc.dart';"),
       );
     });
 

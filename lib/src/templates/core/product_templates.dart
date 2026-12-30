@@ -376,19 +376,20 @@ class LocationService {
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../constants/app_texts.dart';
+
 /// Barcodes and QR codes through the camera.
 class ScannerService {
   /// Opens the scanner; [title] is its app bar.
-  Future<String?> scan(BuildContext context, {String title = 'Scan'}) =>
-      Navigator.of(context).push(
-        MaterialPageRoute<String>(builder: (_) => _ScannerPage(title: title)),
-      );
+  Future<String?> scan(BuildContext context, {String? title}) => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<String>(builder: (_) => _ScannerPage(title: title)));
 }
 
 class _ScannerPage extends StatefulWidget {
   const _ScannerPage({required this.title});
 
-  final String title;
+  final String? title;
 
   @override
   State<_ScannerPage> createState() => _ScannerPageState();
@@ -400,7 +401,7 @@ class _ScannerPageState extends State<_ScannerPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title)),
+    appBar: AppBar(title: Text(widget.title ?? AppTexts.of(context).scan)),
     body: MobileScanner(
       onDetect: (capture) {
         final value = capture.barcodes.firstOrNull?.rawValue;
@@ -826,7 +827,7 @@ class ModerationService {
   static String deviceIntegrityService() => r'''
 import 'dart:io';
 
-import 'package:app_device_integrity/app_device_integrity.dart';
+import 'package:app_attest/app_attest.dart';
 import 'package:dio/dio.dart';
 import 'package:safe_device/safe_device.dart';
 
@@ -850,22 +851,39 @@ class DeviceIntegrityService {
   /// Gets a one-time challenge from the backend, has the platform sign it, and
   /// returns whether the backend accepted the token.
   Future<bool> attest() async {
+    if (!await AppAttest.isSupported()) return false;
     final challenge = await _dio.get<Map<String, dynamic>>(
       ApiConstants.integrityChallenge,
     );
     final nonce = challenge.data?['challenge'] as String?;
     if (nonce == null) return false;
-    final token = await AppDeviceIntegrity().getAttestationServiceSupport(
-      challengeString: nonce,
-      gcp: googleCloudProjectNumber,
-    );
-    if (token == null) return false;
+    final proof = Platform.isIOS
+        ? await _appAttestProof(nonce)
+        : await _playIntegrityProof(nonce);
     final verdict = await _dio.post<Map<String, dynamic>>(
       ApiConstants.integrityVerify,
-      data: {'token': token, 'platform': Platform.operatingSystem},
+      data: {...proof, 'platform': Platform.operatingSystem},
     );
     return verdict.data?['valid'] == true;
   }
+
+  Future<Map<String, String>> _appAttestProof(String challenge) async {
+    final attestation = await AppAttest.attestKey(
+      keyId: await AppAttest.generateKey(),
+      challenge: challenge,
+    );
+    return {
+      'token': attestation.attestationObject,
+      'key_id': attestation.keyId,
+    };
+  }
+
+  Future<Map<String, String>> _playIntegrityProof(String nonce) async => {
+    'token': await AppAttest.requestClassicPlayIntegrityToken(
+      nonce: nonce,
+      cloudProjectNumber: googleCloudProjectNumber,
+    ),
+  };
 }
 ''';
 

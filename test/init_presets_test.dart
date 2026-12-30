@@ -1,9 +1,9 @@
-import 'package:moarch/src/commands/init_command.dart';
+import 'package:moarch/src/init/init_options.dart';
 import 'package:moarch/src/utils/service_options.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final presets = InitCommand.presets;
+  final presets = initPresets;
 
   test('there are presets, each with a unique slug', () {
     expect(presets.length, greaterThanOrEqualTo(6));
@@ -21,7 +21,7 @@ void main() {
       // skipped" for a choice the user never made.
       test('survives the dependency rules unchanged', () {
         final stack = {...preset.selected};
-        expect(InitCommand.reconcileSelection(stack), isEmpty);
+        expect(InitOptions.reconcile(stack), isEmpty);
         expect(stack, preset.selected);
       });
     });
@@ -32,7 +32,7 @@ void main() {
       'Mixpanel (beside Firebase Analytics)',
       ServiceOptions.appInfo.label,
     };
-    expect(InitCommand.reconcileSelection(stack), hasLength(2));
+    expect(InitOptions.reconcile(stack), hasLength(2));
     expect(stack, isEmpty);
 
     final complete = {
@@ -41,7 +41,7 @@ void main() {
       'Dio (REST API)',
       ServiceOptions.appInfo.label,
     };
-    expect(InitCommand.reconcileSelection(complete), isEmpty);
+    expect(InitOptions.reconcile(complete), isEmpty);
     expect(complete, hasLength(4));
   });
 
@@ -50,7 +50,7 @@ void main() {
       'Deep links (App Links + Universal Links)',
       'Offline sync (outbox + background)',
     };
-    final notes = InitCommand.reconcileSelection(stack);
+    final notes = InitOptions.reconcile(stack);
     expect(stack, isEmpty);
     expect(notes, hasLength(2));
   });

@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../l10n/string_extractor.dart';
+import '../utils/file_utils.dart';
 import '../utils/scaffold_catalog.dart';
 
 /// `moarch l10n` — the project's translations.
@@ -153,6 +154,46 @@ class ExtractCommand extends Command<int> {
       return 0;
     }
 
+    FileUtils.beginSession();
+    FileUtils.keepOriginal([
+      setup.sourceFile.path,
+      for (final file in setup.otherFiles) file.path,
+      for (final file in rewrites.keys) file.path,
+    ]);
+    try {
+      _moveStrings(root, setup, added, rewrites);
+    } on FileSystemException {
+      FileUtils.rollback();
+      rethrow;
+    }
+
+    _logger.info('');
+    _logger.success(
+      '✓ ${added.length} keys added to ${p.basename(setup.sourceFile.path)}, '
+      '${rewrites.length} files rewritten.',
+    );
+    if (setup.otherFiles.isNotEmpty && added.isNotEmpty) {
+      _logger.warn(
+        '  Translate them in '
+        '${setup.otherFiles.map((f) => p.basename(f.path)).join(', ')}: '
+        'they hold the source text for now.',
+      );
+    }
+    _report(skipped);
+    if (setup.accessor == L10nAccessor.generated) {
+      _logger.info('Next: fvm flutter gen-l10n, then fvm dart format .');
+    } else {
+      _logger.info('Next: fvm dart format .');
+    }
+    return 0;
+  }
+
+  void _moveStrings(
+    String root,
+    _Setup setup,
+    Map<String, String> added,
+    Map<File, Map<int, String>> rewrites,
+  ) {
     _write(setup.sourceFile, added);
     for (final other in setup.otherFiles) {
       // The source text, so the language still builds; the list below says
@@ -179,26 +220,6 @@ class ExtractCommand extends Command<int> {
         ),
       );
     });
-
-    _logger.info('');
-    _logger.success(
-      '✓ ${added.length} keys added to ${p.basename(setup.sourceFile.path)}, '
-      '${rewrites.length} files rewritten.',
-    );
-    if (setup.otherFiles.isNotEmpty && added.isNotEmpty) {
-      _logger.warn(
-        '  Translate them in '
-        '${setup.otherFiles.map((f) => p.basename(f.path)).join(', ')}: '
-        'they hold the source text for now.',
-      );
-    }
-    _report(skipped);
-    if (setup.accessor == L10nAccessor.generated) {
-      _logger.info('Next: fvm flutter gen-l10n, then fvm dart format .');
-    } else {
-      _logger.info('Next: fvm dart format .');
-    }
-    return 0;
   }
 
   void _report(List<String> skipped) {

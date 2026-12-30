@@ -148,4 +148,14 @@ void main() {
     );
     expect(PlistUtils.readString(googleServices, 'API_KEY'), isNull);
   });
+
+  test('ensureArrayValues fills an emptied array', () {
+    const plist =
+        '<dict>\n\t<key>UIBackgroundModes</key>\n\t<array/>\n</dict>\n';
+    expect(
+      PlistUtils.ensureArrayValues(plist, 'UIBackgroundModes', ['audio']),
+      '<dict>\n\t<key>UIBackgroundModes</key>\n\t<array>\n'
+      '\t\t<string>audio</string>\n\t</array>\n</dict>\n',
+    );
+  });
 }

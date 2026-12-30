@@ -11,6 +11,7 @@ import './app_input_style.dart';
 import './input_title.dart';
 import './search_picker_sheet.dart';
 import '../../../core/constants/app_design.dart';
+import '../../../core/constants/app_texts.dart';
 
 /// What a country reads as in a closed field.
 enum AppCountryDisplay {
@@ -32,9 +33,9 @@ class AppCountryPicker extends StatelessWidget {
   const AppCountryPicker({
     super.key,
     this.onChanged,
-    this.label = 'Country',
+    this.label,
     this.selectedIso,
-    this.hint = 'Select a country',
+    this.hint,
     this.display = AppCountryDisplay.flagAndName,
     this.countries,
     this.enabled = true,
@@ -44,7 +45,7 @@ class AppCountryPicker extends StatelessWidget {
     this.autovalidateMode,
     this.showDialCodeInSheet = true,
     this.pickerTitle,
-    this.searchHint = 'Search country',
+    this.searchHint,
     this.onCleared,
     this.prefixIcon,
     this.suffixIcon,
@@ -60,12 +61,12 @@ class AppCountryPicker extends StatelessWidget {
   /// get them is work this already did.
   final ValueChanged<AppCountry>? onChanged;
 
-  final String label;
+  final String? label;
 
   /// The current selection, by ISO 3166-1 alpha-2.
   final String? selectedIso;
 
-  final String hint;
+  final String? hint;
   final AppCountryDisplay display;
 
   /// Narrows the list — the countries you ship to, the ones you have numbers
@@ -93,7 +94,7 @@ class AppCountryPicker extends StatelessWidget {
   /// Heading over the sheet.
   final String? pickerTitle;
 
-  final String searchHint;
+  final String? searchHint;
 
   /// Offers a clear button once something is selected.
   final VoidCallback? onCleared;
@@ -118,15 +119,15 @@ class AppCountryPicker extends StatelessWidget {
     BuildContext context, {
     String? selectedIso,
     List<AppCountry>? countries,
-    String title = 'Select a country',
-    String searchHint = 'Search country',
+    String? title,
+    String? searchHint,
     bool showDialCode = true,
     AppVariant? variant,
   }) {
     return SearchPickerSheet.show<AppCountry>(
       context,
-      title: title,
-      searchHint: searchHint,
+      title: title ?? AppTexts.of(context).selectCountry,
+      searchHint: searchHint ?? AppTexts.of(context).searchCountry,
       items: countries ?? AppCountries.all,
       idOf: (country) => country.iso,
       labelOf: (country) => country.name,
@@ -166,8 +167,8 @@ class AppCountryPicker extends StatelessWidget {
       context,
       selectedIso: selectedIso,
       countries: countries,
-      title: pickerTitle ?? label,
-      searchHint: searchHint,
+      title: pickerTitle ?? label ?? AppTexts.of(context).country,
+      searchHint: searchHint ?? AppTexts.of(context).searchCountry,
       showDialCode: showDialCodeInSheet,
       variant: variant,
     );
@@ -185,7 +186,7 @@ class AppCountryPicker extends StatelessWidget {
     );
 
     return InputFieldLayout(
-      label: label,
+      label: label ?? AppTexts.of(context).country,
       required: required,
       labelMode: labelMode,
       variant: variant,
@@ -226,10 +227,10 @@ class AppCountryPicker extends StatelessWidget {
                   type: type,
                   shape: shape,
                   size: size,
-                  label: label,
+                  label: label ?? AppTexts.of(context).country,
                   labelMode: labelMode,
                   required: required,
-                  hint: hint,
+                  hint: hint ?? AppTexts.of(context).selectCountry,
                   prefixIcon: prefixIcon,
                   suffixIcon: suffixIcon ?? _trailing(state, country),
                   enabled: enabled,

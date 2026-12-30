@@ -45,7 +45,7 @@ class ScopeParent {
 /// route or a sheet already reads the same notifier — there is nothing to
 /// carry.
 abstract final class ScopeTemplates {
-  /// Returns `presentation/scopes/<name>_scope.dart`.
+  /// Returns `presentation/shared/<name>_scope.dart`.
   ///
   /// [name] is the scope's PascalCase stem (`Matter` → `MatterScope`), and
   /// [blocs] what it carries. [parent], when given, is carried too and

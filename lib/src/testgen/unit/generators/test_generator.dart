@@ -2,6 +2,7 @@ import 'package:dart_style/dart_style.dart';
 
 import '../models/notifier_info.dart';
 import '../utils/method_call_detector.dart';
+import '../utils/state_field_writes.dart';
 import '../utils/mock_value_generator.dart';
 import '../../testgen_conventions.dart';
 import 'bloc_test_generator.dart';
@@ -179,11 +180,15 @@ class TestGenerator {
     for (final name in methodNames) {
       final perDep = <String, List<RepositoryMethodCall>>{};
       for (final repo in dependencies) {
-        perDep[repo.type] = MethodCallDetector.detectRepositoryMethodCalls(
-          n.sourceFilePath,
-          repo.type,
-          methodName: name,
-          fieldName: repo.name,
+        perDep[repo.type] = _stubbable(
+          repo,
+          MethodCallDetector.detectRepositoryMethodCalls(
+            n.sourceFilePath,
+            repo.type,
+            methodName: name,
+            fieldName: repo.name,
+          ),
+          n,
         );
       }
       callsByMethod[name] = perDep;
@@ -315,6 +320,19 @@ class TestGenerator {
       extraImports: imports,
     );
   }
+
+  /// [calls] without the reads that turn out not to be a getter of the
+  /// dependency, such as a method passed as a tear-off.
+  List<RepositoryMethodCall> _stubbable(
+    RepositoryDep repo,
+    List<RepositoryMethodCall> calls,
+    NotifierInfo n,
+  ) => [
+    for (final call in calls)
+      if (!call.isGetter ||
+          (_resolveCallSignature(repo, call.methodName, n)?.isGetter ?? false))
+        call,
+  ];
 
   /// Resolves the declared signature of a dependency method: repository
   /// interfaces are parsed from their conventional source location, notifier
@@ -879,24 +897,13 @@ class TestGenerator {
 
     for (final field in commonSuccessFields) {
       if (stateFieldNames.contains(field)) {
-        // Only assert a success message appears when the method body
-        // actually mentions the field — plenty of methods legitimately
-        // never set one, and asserting isNotNull there always fails.
-        // An unknown body (bodySource == null) gets the benefit of the
-        // doubt to stay compatible with pre-parsed inputs.
-        if (expectSuccess && !_methodMentions(method, field)) break;
+        if (expectSuccess && !alwaysSets(method.bodySource, field)) break;
         b.writeln(
           '        expect($access.$field, ${expectSuccess ? 'isNotNull' : 'isNull'});',
         );
         break;
       }
     }
-  }
-
-  bool _methodMentions(MethodInfo method, String identifier) {
-    final body = method.bodySource;
-    if (body == null) return true;
-    return body.contains(identifier);
   }
 
   // ── Success-path stubs for one method ────────────────────────────────────

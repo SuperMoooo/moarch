@@ -73,15 +73,8 @@ void main() {
   });
 
   // `hashCode`, `toString` and `runtimeType` are instance members every
-  // class inherits, and `featureDetailOf` is a static method of the
-  // template's AppRoutes: a `static const` of the same name beside either
-  // does not compile.
-  for (final name in [
-    'hash_code',
-    'to_string',
-    'runtime_type',
-    'feature_detail_of',
-  ]) {
+  // class inherits: a `static const` of the same name does not compile.
+  for (final name in ['hash_code', 'to_string', 'runtime_type']) {
     test('create feature $name is refused, because its constant would clash '
         'with a member AppRoutes or ApiConstants already has', () async {
       final routes = read(RouterUtils.routesFileFor(libPath));

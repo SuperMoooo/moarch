@@ -1,9 +1,10 @@
+import 'support/screens.dart';
 import 'package:moarch/src/templates/core/core_templates.dart';
 import 'package:moarch/src/templates/core/error_templates.dart';
 import 'package:moarch/src/templates/core/services_templates.dart';
 import 'package:moarch/src/templates/misc/docs_templates.dart';
 import 'package:moarch/src/templates/riverpod/feature_templates.dart';
-import 'package:moarch/src/templates/riverpod/firebase_auth_templates.dart';
+import 'package:moarch/src/templates/auth/firebase_auth_templates.dart';
 import 'package:moarch/src/templates/riverpod/app_templates.dart' as riverpod;
 import 'package:test/test.dart';
 
@@ -308,8 +309,7 @@ void main() {
 
     test('the state holds what the query emits', () {
       final output = FeatureTemplates.state(
-        'order',
-        'Order',
+        listScreen('order'),
         useFirestore: true,
       );
 
@@ -319,15 +319,15 @@ void main() {
       expect(output, contains('items: items ?? this.items,'));
 
       expect(
-        FeatureTemplates.state('order', 'Order'),
+        FeatureTemplates.state(listScreen('order')),
         isNot(contains('items')),
       );
     });
 
     test('the state carries no skeleton data — the skeleton file does', () {
       for (final output in [
-        FeatureTemplates.state('order', 'Order', useFirestore: true),
-        FeatureTemplates.state('order', 'Order'),
+        FeatureTemplates.state(listScreen('order'), useFirestore: true),
+        FeatureTemplates.state(listScreen('order')),
       ]) {
         expect(output, isNot(contains('placeholder')));
         expect(output, isNot(contains('package:skeletonizer')));
@@ -338,16 +338,14 @@ void main() {
       'the notifier subscribes once and hands the subscription to Riverpod',
       () {
         final output = FeatureTemplates.notifier(
-          'order',
-          'Order',
-          'order',
+          listScreen('order'),
           useFirestore: true,
         );
 
         expect(output, contains('_repo.watchAll().listen('));
         expect(
           output,
-          contains('final firstSnapshot = Completer<OrderState>()'),
+          contains('final firstSnapshot = Completer<OrderListState>()'),
         );
         expect(output, contains('ref.onDispose(subscription.cancel)'));
         expect(output, contains('return firstSnapshot.future;'));
@@ -359,32 +357,33 @@ void main() {
 
         // The REST notifier still starts from nothing.
         expect(
-          FeatureTemplates.notifier('order', 'Order', 'order'),
-          contains('return const OrderState();'),
+          FeatureTemplates.notifier(listScreen('order')),
+          contains('return const OrderListState();'),
         );
       },
     );
 
     test('the view renders the live items', () {
       final output = FeatureTemplates.view(
-        'order',
-        'Order',
-        'order',
+        listScreen('order'),
         hasNotifier: true,
         useFirestore: true,
       );
 
       expect(output, contains('itemCount: state.items.length'));
-      expect(output, contains('final order = state.items[index];'));
+      expect(output, contains('final item = state.items[index];'));
       expect(output, contains('isEmpty: (state) => state.items.isEmpty,'));
       // Skeletonizer traces the real layout, so the rows need a size to
       // shimmer — the fake ones live on the state, not inline here.
-      expect(output, contains('skeleton: (context) => const OrderSkeleton(),'));
+      expect(
+        output,
+        contains('skeleton: (context) => const OrderListSkeleton(),'),
+      );
       // Which is why the view no longer names the model at all.
       expect(output, isNot(contains('OrderModel')));
 
       expect(
-        FeatureTemplates.view('order', 'Order', 'order', hasNotifier: true),
+        FeatureTemplates.view(listScreen('order'), hasNotifier: true),
         contains('return const SizedBox.shrink();'),
       );
     });
@@ -430,7 +429,7 @@ void main() {
       expect(output, contains('signInWithEmailAndPassword'));
       expect(output, contains('createUserWithEmailAndPassword'));
       expect(output, contains('sendPasswordResetEmail'));
-      expect(output, contains('_auth.authStateChanges()'));
+      expect(output, contains('_auth.userChanges()'));
       expect(output, contains('await _googleSignIn.signOut();'));
       // Deleting a Google-linked account must revoke the grant too.
       expect(output, contains('_googleSignIn.disconnect()'));
@@ -497,44 +496,6 @@ void main() {
         contains("part 'auth_user_model.g.dart';"),
       );
     });
-
-    test('the notifier restores the session from the auth stream', () {
-      final output = FirebaseAuthTemplates.notifier();
-
-      expect(output, contains('FutureOr<AuthState> build() async'));
-      // currentUser can still be null right after launch — the first stream
-      // event is what says whether the app opened signed in.
-      expect(output, contains('final restored = await changes.first;'));
-      expect(output, contains('ref.onDispose(subscription.cancel);'));
-      expect(output, contains('with ActionNotifierMixin<AuthState>'));
-      expect(output, contains('Future<void> signInWithGoogle()'));
-      // A cancelled sign-in leaves the state alone. It is caught as its own
-      // subclass, so every other AppException still reaches runAction.
-      expect(output, contains('} on CancelledException {'));
-      expect(output, contains('return current;'));
-    });
-
-    test('exposes the same names as the REST auth feature', () {
-      // The notifier is the only provider either variant declares — the data
-      // layer below it is registered in the locator.
-      expect(
-        FirebaseAuthTemplates.notifier(),
-        contains('final authNotifierProvider ='),
-      );
-      expect(
-        FirebaseAuthTemplates.notifier(),
-        contains('AuthRepository get _repo => getIt<AuthRepository>();'),
-      );
-      expect(FirebaseAuthTemplates.repository(), isNot(contains('Provider<')));
-      expect(
-        FirebaseAuthTemplates.remoteDatasource(),
-        isNot(contains('Provider<')),
-      );
-      expect(
-        FirebaseAuthTemplates.state(),
-        contains('implements ActionState<AuthState>'),
-      );
-    });
   });
 
   group('FCM notifications service', () {
@@ -587,24 +548,9 @@ void main() {
       expect(output, contains('Future<bool> requestPermissions() async {'));
     });
 
-    test('the auth feature registers the device on sign-in and on restore', () {
-      final notifier = FirebaseAuthTemplates.notifier(
-        withPushNotifications: true,
-      );
+    test('the repository hands the FCM token to the datasource', () {
       final impl = FirebaseAuthTemplates.repository(
         withPushNotifications: true,
-      );
-
-      // Login, register, Google, Apple, and the session Firebase restored at
-      // start-up.
-      expect(
-        'unawaited(_repo.syncDeviceToken());'.allMatches(notifier).length,
-        equals(5),
-      );
-      // Nothing to register when the app opened signed out.
-      expect(
-        notifier,
-        contains('if (restored != null) unawaited(_repo.syncDeviceToken());'),
       );
 
       expect(impl, contains('Future<void> syncDeviceToken() async {'));
@@ -641,7 +587,6 @@ void main() {
       for (final output in [
         FirebaseAuthTemplates.repository(withFirestore: true),
         FirebaseAuthTemplates.remoteDatasource(withFirestore: true),
-        FirebaseAuthTemplates.notifier(),
       ]) {
         expect(output, isNot(contains('syncDeviceToken')));
         expect(output, isNot(contains('saveDeviceToken')));

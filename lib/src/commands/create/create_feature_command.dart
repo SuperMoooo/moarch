@@ -11,16 +11,17 @@ import '../../templates/stack_templates.dart';
 import '../../utils/api_constants_utils.dart';
 import '../../utils/checklist.dart';
 import '../../utils/file_utils.dart';
+import '../../utils/manifest_saver.dart';
 import '../../utils/injector_utils.dart';
 import '../../utils/project_declarations.dart';
 import '../../utils/project_manifest.dart';
 import '../../utils/project_paths.dart';
-import '../../utils/pubspec_utils.dart';
 import '../../utils/router_utils.dart';
 import '../../utils/scaffold_catalog.dart';
+import '../../utils/screen_names.dart';
 import '../../utils/state_management.dart';
 import '../../utils/string_utils.dart';
-import '../../utils/widget_catalog.dart';
+import 'screen_writer.dart';
 
 // Layer labels used in the checklist
 const _kRemoteDatasource = 'Remote Datasource';
@@ -54,6 +55,13 @@ class CreateFeatureCommand extends Command<int> {
         help:
             "The API spec's tag the feature's endpoints are under, when it is "
             'not the feature name (projects with `moarch api generate`).',
+      )
+      ..addOption(
+        'screen',
+        defaultsTo: ScreenNames.firstScreen,
+        help:
+            "The feature's first screen, a folder under presentation/. Add "
+            'more with `moarch create screen`.',
       );
   }
 
@@ -92,7 +100,6 @@ class CreateFeatureCommand extends Command<int> {
 
   /// Checks the name and the project, then scaffolds the feature.
   Future<int> _createFeature() async {
-    _warnedUnrecorded = false;
     final rest = argResults?.rest ?? [];
     if (rest.isEmpty) {
       _logger.err(
@@ -101,7 +108,11 @@ class CreateFeatureCommand extends Command<int> {
       return 1;
     }
 
-    final nameProblem = StringUtils.featureNameProblem(rest.first);
+    final screenName =
+        argResults?['screen'] as String? ?? ScreenNames.firstScreen;
+    final nameProblem =
+        StringUtils.featureNameProblem(rest.first) ??
+        StringUtils.screenNameProblem(rest.first, screenName);
     if (nameProblem != null) {
       _logger.err(nameProblem);
       return 1;
@@ -121,52 +132,22 @@ class CreateFeatureCommand extends Command<int> {
     // The layer's label follows the stack, so the checklist reads as what it
     // will actually generate.
     final holderItem = templates.holderChecklistItem;
+    final screen = ScreenNames(feature: featureName, screen: screenName);
+    final manifests = ManifestSaver(logger: _logger);
+    final screenWriter = ScreenWriter(
+      libPath: libPath,
+      templates: templates,
+      screen: screen,
+      manifests: manifests,
+    );
 
-    // ── Existing feature — offer tests only ───────────────────────────────────
+    // ── Existing feature — nothing to scaffold ────────────────────────────────
     if (featureExists) {
       _logger.warn('Feature "$featureName" already exists at $featurePath');
       _logger.info('');
 
-      // For existing features we need to know which layers exist
-      // to generate the right tests — use the checklist for test selection
-      final hasRemote = File(
-        p.join(
-          featurePath,
-          'data',
-          'datasources',
-          '${featureName}_remote_datasource.dart',
-        ),
-      ).existsSync();
-      final hasRepo = File(
-        p.join(
-          featurePath,
-          'data',
-          'repositories',
-          '${featureName}_repository.dart',
-        ),
-      ).existsSync();
-      final hasHolder = File(
-        p.join(
-          featurePath,
-          'presentation',
-          templates.holderDir,
-          templates.holderFile(featureName),
-        ),
-      ).existsSync();
-
-      final selected = <String>{
-        if (hasRemote) _kRemoteDatasource,
-        if (hasRepo) _kRepository,
-        if (hasHolder) holderItem,
-      };
-
-      _printTree(
-        featureName,
-        className,
-        selected,
-        templates,
-        holderItem,
-        testsOnly: true,
+      _logger.info(
+        'Add a screen to it with: moarch create screen $featureName <name>',
       );
       _logger.info('Generate its tests with: moarch create tests $featureName');
       return 0;
@@ -186,12 +167,8 @@ class CreateFeatureCommand extends Command<int> {
     }
     final clash = ProjectDeclarations.read(libPath).clashProblem(
       [
+        ...ScreenWriter.classNames(templates, screen.className),
         for (final suffix in [
-          'View',
-          'Skeleton',
-          'State',
-          if (templates.isBloc) ...['Page', 'Bloc', 'Event', 'Started'],
-          if (!templates.isBloc) 'Notifier',
           'Repository',
           'RemoteDataSource',
           'LocalDataSource',
@@ -371,12 +348,16 @@ class CreateFeatureCommand extends Command<int> {
     // feature by one of those names would get no route of its own, while
     // the router kept building init's screen.
     if (selected.contains(_kView)) {
-      final screen = _screenFor(featureName, className, templates, selected);
+      final target = screenWriter.routeTarget(
+        hasHolder: selected.contains(holderItem),
+      );
       if (RouterUtils.isTakenByAnotherScreen(
         libPath,
+        feature: featureName,
+        path: RouterUtils.pathFor([featureName]),
         varName: varName,
-        screen: screen.className,
-        screenImport: screen.import,
+        screen: target.className,
+        screenImport: target.import,
       )) {
         _logger.err(
           'AppRoutes.$varName already exists and routes to another screen, '
@@ -432,7 +413,7 @@ class CreateFeatureCommand extends Command<int> {
     try {
       // Inside the try: a kept file that cannot be read stops the spinner
       // and is reported like any other failure.
-      FileUtils.keepOriginal(_filesThisRunMayPatch(libPath));
+      FileUtils.keepOriginal(_filesThisRunMayPatch(libPath, featureName));
       if (selected.contains(_kRemoteDatasource)) {
         // Every path lives in ApiConstants, so the endpoint goes there first
         // and the datasource names it. Firestore has a collection instead.
@@ -459,7 +440,7 @@ class CreateFeatureCommand extends Command<int> {
           // The datasource imports the Firebase wiring and the safe-call
           // wrapper. A project that took Firestore through `moarch init` has
           // both; one that added cloud_firestore by hand does not.
-          await _ensureFirebaseFiles(libPath, context, templates);
+          await _ensureFirebaseFiles(libPath, context, templates, manifests);
         }
       }
       if (selected.contains(_kLocalDatasource)) {
@@ -489,7 +470,7 @@ class CreateFeatureCommand extends Command<int> {
         );
       }
       if (localOnly) {
-        databaseKeepsRecords = await _keepLocalRecords(libPath);
+        databaseKeepsRecords = await _keepLocalRecords(libPath, manifests);
       }
       if (writesModel) {
         await _writeModel(
@@ -501,52 +482,21 @@ class CreateFeatureCommand extends Command<int> {
         );
       }
       if (selected.contains(holderItem)) {
-        await _writeState(
-          featurePath,
-          featureName,
-          className,
-          templates,
-          useFirestore: liveQuery,
-        );
-        await _writeHolder(
-          featurePath,
-          featureName,
-          className,
-          varName,
-          templates,
+        await screenWriter.writeHolder(
+          hasRepository: hasRepository,
+          hasItems: liveQuery,
           useFirestore: liveQuery && !followsCache,
           offlineFirst: followsCache,
           localOnly: localOnly,
-          hasRepository: hasRepository,
         );
-        // Both stacks' state/holder depend on the shared runAction helper —
-        // write it if the project doesn't have it yet (writeFile never
-        // overwrites, so an older copy is only reported, below).
-        if (templates.hasActionBase) {
-          final actionBase = p.join(
-            libPath,
-            'core',
-            'utils',
-            templates.actionBaseFile,
-          );
-          await FileUtils.writeFile(actionBase, templates.actionBase());
-        }
       }
       if (selected.contains(_kView)) {
-        await _writeView(
-          featurePath,
-          featureName,
-          className,
-          varName,
-          templates,
+        await screenWriter.writeView(
           hasHolder: selected.contains(holderItem),
-          useFirestore: liveQuery,
+          hasItems: liveQuery,
           offlineFirst: followsCache,
           hasModel: writesModel,
         );
-        if (selected.contains(holderItem)) {
-          await _ensureViewWidgets(libPath);
-        }
       }
 
       // The feature's dependencies go in the one file that holds them, the
@@ -565,6 +515,9 @@ class CreateFeatureCommand extends Command<int> {
           hasLocal: selected.contains(_kLocalDatasource),
           hasRepository: selected.contains(_kRepository),
           hasBloc: hasBloc,
+          blocClassName: screen.className,
+          blocFileName: screen.file,
+          screenFolder: screen.folder,
           useFirestore: useFirestore,
           withLocalCache: withCache,
           withSync: synced,
@@ -576,13 +529,16 @@ class CreateFeatureCommand extends Command<int> {
       // route the same way the data layer gets its registrations. On bloc it
       // is the page, which creates the bloc — closing the route closes it.
       if (selected.contains(_kView)) {
-        final screen = _screenFor(featureName, className, templates, selected);
+        final target = screenWriter.routeTarget(
+          hasHolder: selected.contains(holderItem),
+        );
         routePatch = await RouterUtils.register(
           libPath,
-          featureName: featureName,
+          feature: featureName,
+          path: RouterUtils.pathFor([featureName]),
           varName: varName,
-          screen: screen.className,
-          screenImport: screen.import,
+          screen: target.className,
+          screenImport: target.import,
         );
       }
 
@@ -596,10 +552,11 @@ class CreateFeatureCommand extends Command<int> {
 
     _printTree(
       featureName,
-      className,
       selected,
-      templates,
-      holderItem,
+      screenWriter.files(
+        hasHolder: selected.contains(holderItem),
+        hasView: selected.contains(_kView),
+      ),
       withModel: writesModel,
     );
     _reportApiClient(
@@ -710,21 +667,27 @@ class CreateFeatureCommand extends Command<int> {
       case RoutePatchResult.added:
       case RoutePatchResult.alreadyThere:
         _logger.info(
-          '  Route: AppRoutes.$varName → ${RouterUtils.pathFor(featureName)} '
-          '(lib/config/router/).',
+          '  Route: AppRoutes.$varName → ${RouterUtils.pathFor([featureName])} '
+          '(${featureName}_routes.dart).',
         );
         _logger.info('');
       case RoutePatchResult.missingAnchor:
-        final screen = _screenFor(featureName, className, templates, selected);
+        final target = screenWriter.routeTarget(
+          hasHolder: selected.contains(holderItem),
+        );
         _logger.warn(
-          '  No route was added — app_routes.dart or app_router.dart has no',
+          '  No route was added: a router file has no `${RouterUtils.anchor}` '
+          'comment.',
         );
-        _logger.info(
-          '  `${RouterUtils.anchor}` comment. Add it yourself: in AppRoutes,',
+        final steps = RouterUtils.manualSteps(
+          feature: featureName,
+          path: RouterUtils.pathFor([featureName]),
+          varName: varName,
+          screen: target.className,
         );
-        _logger.info('  ${RouterUtils.routeConstant(featureName, varName)}');
-        _logger.info("  and in the router's routes list:");
-        _logger.info(RouterUtils.goRoute(varName, screen.className, '    '));
+        for (final step in steps) {
+          _logger.info('  $step');
+        }
         _logger.info('');
       case RoutePatchResult.noRouter:
         break;
@@ -791,87 +754,18 @@ class CreateFeatureCommand extends Command<int> {
     _logger.info('');
   }
 
-  /// The widget a feature's route builds, and its import from
-  /// `lib/config/router/`: the page where the stack has one (it provides the
-  /// bloc), the view otherwise.
-  ({String className, String import}) _screenFor(
-    String name,
-    String cls,
-    StackTemplates templates,
-    Set<String> selected,
-  ) {
-    final hasPage =
-        templates.hasPage && selected.contains(templates.holderChecklistItem);
-    return hasPage
-        ? (
-            className: '${cls}Page',
-            import:
-                '../../features/$name/presentation/pages/${templates.pageFile(name)}',
-          )
-        : (
-            className: '${cls}View',
-            import: '../../features/$name/presentation/views/${name}_view.dart',
-          );
-  }
-
   // ── Writers ─────────────────────────────────────────────────────────────────
-
-  /// Writes the kit widgets the generated view imports — `AppStatusView` on
-  /// bloc, `AppAsyncView` and the action listener on Riverpod — along with
-  /// everything they import in turn.
-  ///
-  /// A no-op where they are all there ([FileUtils.writeFile] never
-  /// overwrites); a project that deleted one gets it back.
-  Future<void> _ensureViewWidgets(String libPath) async {
-    final projectRoot = p.dirname(p.absolute(libPath));
-    // Read off the project, so these come out for the stack the view uses.
-    final variants = WidgetVariants.detect(libPath);
-    final specs = WidgetCatalog.resolve(
-      // A bloc view draws its shells through AppStatusView and reports its
-      // one-shot messages from BlocConsumer's own listener, so it needs the
-      // toast directly; `deps` pulls in the error and empty screens under it.
-      variants.hasBloc
-          ? ['status-view', 'toast']
-          : ['async-view', 'action-listener'],
-      stateManagement: variants.stateManagement,
-    );
-    final manifest = ProjectManifest.loadOrCreate(projectRoot);
-
-    var wroteAny = false;
-    final packages = <String>{};
-
-    for (final spec in specs) {
-      final content = WidgetCatalog.sourceFor(spec, variants);
-      final path = spec.pathIn(libPath);
-      final wrote = await FileUtils.writeFile(path, content);
-      if (!wrote) continue;
-      // Recorded so `moarch update` can tell a file it wrote from one the user
-      // has since edited. A file that was already there is left unrecorded:
-      // its content is the user's, not ours to vouch for.
-      manifest.record(projectRoot, path, content);
-      packages.addAll(spec.packages);
-      wroteAny = true;
-    }
-
-    if (!wroteAny) return;
-    if (packages.isNotEmpty) {
-      await PubspecUtils.ensureDependencies(
-        projectRoot,
-        dependencies: packages.toList(),
-      );
-    }
-    await _saveManifest(manifest, projectRoot);
-  }
 
   /// Writes the Firebase files the Firestore datasource imports, for a project
   /// that has cloud_firestore but was never scaffolded with it.
   ///
-  /// Mirrors [_ensureViewWidgets]: [FileUtils.writeFile] never overwrites, so
-  /// a project that already has them is left exactly as it is.
+  /// [FileUtils.writeFile] never overwrites, so a project that already has
+  /// them is left exactly as it is.
   Future<void> _ensureFirebaseFiles(
     String libPath,
     ScaffoldContext context,
     StackTemplates templates,
+    ManifestSaver manifests,
   ) async {
     final projectRoot = p.dirname(p.absolute(libPath));
     final manifest = ProjectManifest.loadOrCreate(projectRoot);
@@ -899,14 +793,17 @@ class CreateFeatureCommand extends Command<int> {
       wroteAny = true;
     }
 
-    if (wroteAny) await _saveManifest(manifest, projectRoot);
+    if (wroteAny) await manifests.save(manifest, projectRoot);
   }
 
   /// The project files a feature edits rather than creates, so a failed run
   /// can put them back ([FileUtils.keepOriginal]): the endpoint, the
   /// locator modules, the routes, `AppDatabase`, the packages and the
   /// manifest.
-  static List<String> _filesThisRunMayPatch(String libPath) {
+  static List<String> _filesThisRunMayPatch(
+    String libPath,
+    String featureName,
+  ) {
     final root = p.dirname(p.absolute(libPath));
     return [
       ApiConstantsUtils.fileFor(libPath),
@@ -915,6 +812,7 @@ class CreateFeatureCommand extends Command<int> {
       InjectorUtils.presentationFileFor(libPath),
       RouterUtils.routesFileFor(libPath),
       RouterUtils.routerFileFor(libPath),
+      RouterUtils.featureRoutesFileFor(libPath, featureName),
       ScaffoldContext.detect(
         root,
       ).resolve('lib/core/database/app_database.dart'),
@@ -923,21 +821,13 @@ class CreateFeatureCommand extends Command<int> {
     ];
   }
 
-  /// Whether this run already said the manifest could not be read.
-  bool _warnedUnrecorded = false;
-
-  /// Saves [manifest], saying once per run when an unreadable manifest was
-  /// left as it is: three steps of a feature may each save it.
-  Future<void> _saveManifest(ProjectManifest manifest, String root) async {
-    if (await manifest.save(root) || _warnedUnrecorded) return;
-    _warnedUnrecorded = true;
-    _logger.warn(ProjectManifest.unrecordedWarning(root));
-  }
-
   /// A local-only feature's records exist nowhere else, so `AppDatabase`
   /// must stop rebuilding its tables on upgrade. Rewritten while it is still
   /// what moarch wrote; false when it was edited and still rebuilds.
-  Future<bool> _keepLocalRecords(String libPath) async {
+  Future<bool> _keepLocalRecords(
+    String libPath,
+    ManifestSaver manifests,
+  ) async {
     final root = p.dirname(p.absolute(libPath));
     final context = ScaffoldContext.detect(root);
     final path = context.resolve('lib/core/database/app_database.dart');
@@ -962,7 +852,7 @@ class CreateFeatureCommand extends Command<int> {
     final next = render(keepRecords: true);
     await FileUtils.writeFile(path, next, overwriteWhen: (_) => true);
     manifest.record(root, path, next);
-    await _saveManifest(manifest, root);
+    await manifests.save(manifest, root);
     return true;
   }
 
@@ -1054,156 +944,40 @@ class CreateFeatureCommand extends Command<int> {
     );
   }
 
-  Future<void> _writeState(
-    String fp,
-    String name,
-    String cls,
-    StackTemplates templates, {
-    bool useFirestore = false,
-  }) async {
-    await FileUtils.writeDartFile(
-      p.join(fp, 'presentation', templates.stateDir, '${name}_state.dart'),
-      templates.featureState(name, cls, useFirestore: useFirestore),
-    );
-  }
-
-  /// The state holder, plus the event family when the stack has one.
-  Future<void> _writeHolder(
-    String fp,
-    String name,
-    String cls,
-    String varName,
-    StackTemplates templates, {
-    bool useFirestore = false,
-    bool offlineFirst = false,
-    bool localOnly = false,
-    bool hasRepository = true,
-  }) async {
-    final eventFile = templates.eventFile(name);
-    if (eventFile != null) {
-      await FileUtils.writeDartFile(
-        p.join(fp, 'presentation', templates.holderDir, eventFile),
-        templates.featureEvent(name, cls),
-      );
-    }
-    await FileUtils.writeDartFile(
-      p.join(
-        fp,
-        'presentation',
-        templates.holderDir,
-        templates.holderFile(name),
-      ),
-      templates.featureHolder(
-        name,
-        cls,
-        varName,
-        useFirestore: useFirestore,
-        offlineFirst: offlineFirst,
-        localOnly: localOnly,
-        hasRepository: hasRepository,
-      ),
-    );
-  }
-
-  /// The screen, plus the page that provides its state holder where the stack
-  /// has one — without a holder there is nothing to provide.
-  Future<void> _writeView(
-    String fp,
-    String name,
-    String cls,
-    String varName,
-    StackTemplates templates, {
-    required bool hasHolder,
-    bool useFirestore = false,
-    bool offlineFirst = false,
-    bool hasModel = true,
-  }) async {
-    await FileUtils.writeDartFile(
-      p.join(fp, 'presentation', 'views', '${name}_view.dart'),
-      templates.featureView(
-        name,
-        cls,
-        varName,
-        hasHolder: hasHolder,
-        useFirestore: useFirestore,
-        offlineFirst: offlineFirst,
-      ),
-    );
-    // Only a view with a holder draws a loading state.
-    if (hasHolder) {
-      await FileUtils.writeDartFile(
-        p.join(fp, 'presentation', 'widgets', '${name}_skeleton.dart'),
-        templates.featureSkeleton(name, cls, withModel: hasModel),
-      );
-    }
-    if (hasHolder && templates.hasPage) {
-      await FileUtils.writeDartFile(
-        p.join(fp, 'presentation', 'pages', templates.pageFile(name)),
-        templates.featurePage(name, cls),
-      );
-    }
-  }
-
   // ── Tree summary ─────────────────────────────────────────────────────────────
 
   void _printTree(
     String name,
-    String cls,
     Set<String> selected,
-    StackTemplates templates,
-    String holderItem, {
-    bool testsOnly = false,
-    bool withModel = true,
+    List<String> presentation, {
+    required bool withModel,
   }) {
     _logger.success('');
 
     void line(String s) => _logger.info('  $s');
 
-    final hasDataLayer =
-        selected.contains(_kRemoteDatasource) ||
+    if (selected.contains(_kRemoteDatasource) ||
         selected.contains(_kLocalDatasource) ||
-        selected.contains(_kRepository);
-
-    if (!testsOnly) {
-      if (hasDataLayer) {
-        line('data/');
-        if (selected.contains(_kRemoteDatasource)) {
-          line('├── datasources/${name}_remote_datasource.dart');
-        }
-        if (selected.contains(_kLocalDatasource)) {
-          line('├── datasources/${name}_local_datasource.dart');
-        }
-        if (withModel) line('├── models/${name}_model.dart');
-        if (selected.contains(_kRepository)) {
-          line('└── repositories/${name}_repository.dart');
-        }
+        selected.contains(_kRepository)) {
+      line('data/');
+      if (selected.contains(_kRemoteDatasource)) {
+        line('├── datasources/${name}_remote_datasource.dart');
       }
-
-      final hasHolder = selected.contains(holderItem);
-      final eventFile = templates.eventFile(name);
-      final presentation = <String>[
-        if (hasHolder) ...[
-          '${templates.stateDir}/${name}_state.dart',
-          if (eventFile != null) '${templates.holderDir}/$eventFile',
-          '${templates.holderDir}/${templates.holderFile(name)}',
-        ],
-        if (selected.contains(_kView)) ...[
-          // The page only exists where there is a holder for it to provide.
-          if (hasHolder && templates.hasPage)
-            'pages/${templates.pageFile(name)}',
-          'views/${name}_view.dart',
-          if (hasHolder) 'widgets/${name}_skeleton.dart',
-        ],
-      ];
-
-      line('presentation/');
-      for (var i = 0; i < presentation.length; i++) {
-        final connector = i == presentation.length - 1 ? '└──' : '├──';
-        line('$connector ${presentation[i]}');
+      if (selected.contains(_kLocalDatasource)) {
+        line('├── datasources/${name}_local_datasource.dart');
       }
-      line('');
+      if (withModel) line('├── models/${name}_model.dart');
+      if (selected.contains(_kRepository)) {
+        line('└── repositories/${name}_repository.dart');
+      }
     }
 
+    line('presentation/');
+    for (var i = 0; i < presentation.length; i++) {
+      final connector = i == presentation.length - 1 ? '└──' : '├──';
+      line('$connector ${presentation[i]}');
+    }
+    line('');
     _logger.info('');
   }
 }

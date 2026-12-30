@@ -12,6 +12,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import './app_input_style.dart';
+import '../../../core/constants/app_texts.dart';
 
 /// Holds the strokes of an [AppSignaturePad]: read [isEmpty], [clear] it, and
 /// [toPng] the signature for upload.
@@ -65,7 +66,7 @@ class AppSignaturePad extends StatelessWidget {
     super.key,
     required this.controller,
     this.height = 180,
-    this.hint = 'Sign here',
+    this.hint,
     this.variant,
     this.type = AppInputType.outlined,
     this.shape,
@@ -75,7 +76,7 @@ class AppSignaturePad extends StatelessWidget {
   final double height;
 
   /// Shown on the empty pad.
-  final String hint;
+  final String? hint;
 
   /// Colors the border and the ink.
   final AppVariant? variant;
@@ -91,7 +92,7 @@ class AppSignaturePad extends StatelessWidget {
     final edge = BorderSide(color: accent ?? scheme.outlineVariant);
     final isUnderline = type == AppInputType.underline;
     return Semantics(
-      label: hint,
+      label: hint ?? AppTexts.of(context).signHere,
       child: Container(
         height: height,
         decoration: BoxDecoration(
@@ -125,7 +126,7 @@ class AppSignaturePad extends StatelessWidget {
                   child: controller.isEmpty
                       ? Center(
                           child: Text(
-                            hint,
+                            hint ?? AppTexts.of(context).signHere,
                             style: TextStyle(color: scheme.onSurfaceVariant),
                           ),
                         )
@@ -185,6 +186,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config/di/injector.dart';
 import '../../core/constants/app_design.dart';
+import '../../core/constants/app_texts.dart';
 import '../../core/services/preferences_service.dart';
 import 'buttons/app_button.dart';
 import 'navigation/app_step_indicator.dart';
@@ -278,7 +280,10 @@ class _OnboardingGateState extends State<OnboardingGate> {
                 alignment: AlignmentDirectional.centerEnd,
                 child: last
                     ? const SizedBox(height: 48)
-                    : TextButton(onPressed: _finish, child: const Text('Skip')),
+                    : TextButton(
+                        onPressed: _finish,
+                        child: Text(AppTexts.of(context).skip),
+                      ),
               ),
               Expanded(
                 child: PageView.builder(
@@ -321,7 +326,9 @@ class _OnboardingGateState extends State<OnboardingGate> {
               const SizedBox(height: AppDesign.space24),
               AppButton(
                 variant: AppVariant.primary,
-                label: last ? 'Get started' : 'Next',
+                label: last
+                    ? AppTexts.of(context).getStarted
+                    : AppTexts.of(context).next,
                 width: double.infinity,
                 onPressed: _next,
               ),

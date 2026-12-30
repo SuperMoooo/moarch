@@ -38,13 +38,18 @@ description: "Add a widget to moarch's UI kit (what `moarch create widget` gener
    (`SharedTemplates.designSystemView`), or add it to `_notPreviewed` in
    `test/widget_catalog_test.dart` with the reason. The test fails otherwise.
 
+   A word the widget shows by itself (a tooltip, a default label) is a text
+   in `AppTextsTemplates`, in English and Portuguese, read with
+   `AppTexts.of(context)`: `test/app_texts_templates_test.dart` fails on a
+   literal one of them already has.
+
 4. **Tests** — assert on the generated source in the family's
    `test/<family>_templates_test.dart`. `widget_catalog_test.dart` already
    checks that every relative import resolves to a file moarch generates.
 
 5. **Docs** — `docs/UI_KIT.md` in generated projects is built from the
-   catalog, so it needs nothing. Mention a notable widget in `README.md` and
-   `CHANGELOG.md`.
+   catalog, so it needs nothing. Explain a notable widget in
+   `docs/guides/design-system.md`, and mention it in `CHANGELOG.md`.
 
 ## Done when
 

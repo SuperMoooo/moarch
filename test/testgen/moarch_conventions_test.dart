@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:moarch/src/testgen/integration/generators/test_orchestrator.dart';
 import 'package:moarch/src/testgen/testgen_conventions.dart';
 import 'package:moarch/src/testgen/unit/generators/test_orchestrator.dart';
+import 'package:moarch/src/testgen/unit/utils/state_field_writes.dart';
 import 'package:moarch/src/utils/project_manifest.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -313,6 +314,178 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
       // Without the seed the bloc starts in OrdersIdle, the guard returns,
       // and the test verifies a call that never happened.
       expect(source, contains('seed: () => const OrdersLoaded(count: 0),'));
+    });
+
+    test('follows the private methods a handler calls', () {
+      const path = 'lib/features/orders/presentation/blocs/orders_bloc.dart';
+      write(
+        path,
+        read(path).replaceFirst(
+          RegExp(r'    final current = state;[\s\S]*$'),
+          '''
+    await _archive(emit);
+  }
+
+  Future<void> _archive(Emitter<OrdersState> emit) async {
+    final current = state;
+    if (current is! OrdersLoaded) return;
+    try {
+      await _repo.cancel(current.count);
+      emit(const OrdersGone());
+    } on Exception {
+      emit(const OrdersIdle());
+    }
+  }
+}
+''',
+        ),
+      );
+      UnitTestOrchestrator(projectRoot: root, packageName: 'shop').run();
+      final source = read('test/unit/features/orders/orders_bloc_test.dart');
+
+      expect(source, contains('mockOrdersRepository.cancel(any())'));
+      expect(source, contains('seed: () => const OrdersLoaded(count: 0),'));
+      expect(source, contains('isA<OrdersGone>()'));
+      expect(source, contains('isA<OrdersIdle>()'));
+    });
+  });
+
+  group('a stream the constructor listens to', () {
+    setUp(() {
+      write('lib/features/orders/data/repositories/orders_repository.dart', '''
+class OrdersRepository {
+  Stream<int> get changes => const Stream.empty();
+}
+''');
+      write('lib/features/orders/presentation/shared/orders_state.dart', '''
+class OrdersState {
+  const OrdersState();
+}
+''');
+    });
+
+    test('is stubbed as a getter for a bloc', () {
+      write('lib/features/orders/presentation/shared/orders_bloc.dart', '''
+import 'package:bloc/bloc.dart';
+
+import '../../data/repositories/orders_repository.dart';
+import 'orders_state.dart';
+
+sealed class OrdersEvent {}
+
+final class OrdersChanged extends OrdersEvent {}
+
+class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
+  OrdersBloc(this._repo) : super(const OrdersState()) {
+    on<OrdersChanged>((event, emit) => emit(const OrdersState()));
+    _repo.changes.listen((_) => add(OrdersChanged()));
+  }
+
+  final OrdersRepository _repo;
+}
+''');
+      UnitTestOrchestrator(projectRoot: root, packageName: 'shop').run();
+
+      expect(
+        read('test/unit/features/orders/orders_bloc_test.dart'),
+        allOf(
+          contains('() => mockOrdersRepository.changes)'),
+          contains('const Stream.empty()'),
+        ),
+      );
+    });
+  });
+
+  test(
+    'seeds a guarded state declared beside the bloc, without its message',
+    () {
+      write('lib/features/orders/data/repositories/orders_repository.dart', '''
+class OrdersRepository {
+  Future<void> archive() async {}
+}
+''');
+      write('lib/features/orders/presentation/shared/orders_event.dart', '''
+sealed class OrdersEvent {
+  const OrdersEvent();
+}
+
+final class OrdersArchived extends OrdersEvent {
+  const OrdersArchived();
+}
+''');
+      write('lib/features/orders/presentation/shared/orders_state.dart', '''
+sealed class OrdersState {
+  const OrdersState();
+}
+
+final class OrdersIdle extends OrdersState {
+  const OrdersIdle();
+}
+
+final class OrdersLoaded extends OrdersState {
+  const OrdersLoaded({required this.count, this.errorMessage});
+
+  final int count;
+  final String? errorMessage;
+}
+''');
+      write('lib/features/orders/presentation/shared/orders_bloc.dart', '''
+import 'package:bloc/bloc.dart';
+
+import '../../data/repositories/orders_repository.dart';
+import 'orders_event.dart';
+import 'orders_state.dart';
+
+class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
+  OrdersBloc(this._repo) : super(const OrdersIdle()) {
+    on<OrdersArchived>(_onArchived);
+  }
+
+  final OrdersRepository _repo;
+
+  Future<void> _onArchived(OrdersArchived event, Emitter<OrdersState> emit) =>
+      _whenLoaded(emit, () => _repo.archive());
+
+  Future<void> _whenLoaded(
+    Emitter<OrdersState> emit,
+    Future<void> Function() action,
+  ) async {
+    final before = state;
+    if (before is! OrdersLoaded) return;
+    await action();
+    emit(OrdersLoaded(count: before.count));
+  }
+}
+''');
+      UnitTestOrchestrator(projectRoot: root, packageName: 'shop').run();
+
+      expect(
+        read('test/unit/features/orders/orders_bloc_test.dart'),
+        contains('seed: () => const OrdersLoaded(count: 0),'),
+      );
+    },
+  );
+
+  group('alwaysSets', () {
+    test('is true only when no condition decides it', () {
+      expect(alwaysSets("=> copyWith(message: 'Saved');", 'message'), isTrue);
+      expect(
+        alwaysSets("=> ok ? this : copyWith(message: 'Saved');", 'message'),
+        isFalse,
+      );
+      expect(
+        alwaysSets("{ if (ok) emit(copyWith(message: 'Saved')); }", 'message'),
+        isFalse,
+      );
+      expect(
+        alwaysSets(
+          "{ if (ref.mounted) emit(copyWith(message: 'Saved')); }",
+          'message',
+        ),
+        isTrue,
+      );
+      expect(alwaysSets('=> copyWith(message: null);', 'message'), isFalse);
+      expect(alwaysSets('=> copyWith();', 'message'), isFalse);
     });
   });
 

@@ -712,8 +712,9 @@ import 'permission_service.dart';
 $_mediaServiceBody''';
 
   static const String _mediaServiceBody =
-      r'''/// Picks images, videos and files; a refused permission returns null, like a
-/// cancel.
+      r'''/// Picks images, videos and files. Only the camera needs a permission: the
+/// system pickers hand over just what the user chose. A refused one returns null,
+/// like a cancel.
 class MediaService {
   MediaService(this._permissionService);
 
@@ -729,11 +730,6 @@ class MediaService {
   }) async {
     if (source == ImageSource.camera) {
       final status = await _permissionService.request(Permission.camera);
-      if (!status.isGranted) {
-        return null;
-      }
-    } else if (Platform.isAndroid || Platform.isIOS) {
-      final status = await _permissionService.request(Permission.photos);
       if (!status.isGranted) {
         return null;
       }
@@ -755,13 +751,6 @@ class MediaService {
     double? maxHeight,
     int? imageQuality,
   }) async {
-    if (Platform.isAndroid || Platform.isIOS) {
-      final status = await _permissionService.request(Permission.photos);
-      if (!status.isGranted) {
-        return null;
-      }
-    }
-
     final List<XFile> files = await _imagePicker.pickMultiImage(
       maxWidth: maxWidth,
       maxHeight: maxHeight,
@@ -781,11 +770,6 @@ class MediaService {
       if (!status.isGranted) {
         return null;
       }
-    } else if (Platform.isAndroid || Platform.isIOS) {
-      final status = await _permissionService.request(Permission.photos);
-      if (!status.isGranted) {
-        return null;
-      }
     }
 
     final XFile? file = await _imagePicker.pickVideo(
@@ -802,13 +786,6 @@ class MediaService {
     List<String>? allowedExtensions,
     bool allowMultiple = false,
   }) async {
-    if (Platform.isAndroid) {
-      final status = await _permissionService.request(Permission.photos);
-      if (!status.isGranted) {
-        return null;
-      }
-    }
-
     final List<PlatformFile> files;
     if (allowMultiple) {
       files = await FilePicker.pickFiles(

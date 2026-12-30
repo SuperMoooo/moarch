@@ -98,6 +98,24 @@ void main() {
       }
     });
 
+    test('light text tones pass AA on every light surface', () {
+      final light = CoreTemplates.appDesign();
+      for (final text in ['onSurface', 'onSurfaceMuted']) {
+        for (final surface in [
+          'surface',
+          'surfaceContainerLowest',
+          'surfaceContainerLow',
+          'surfaceContainerHighest',
+        ]) {
+          expect(
+            _contrast(_color(light, text), _color(light, surface)),
+            greaterThanOrEqualTo(4.5),
+            reason: '$text on $surface',
+          );
+        }
+      }
+    });
+
     test('dark text tones pass AA on every dark surface', () {
       final dark = CoreTemplates.appDesign(withDark: true);
       for (final text in ['onSurfaceDark', 'onSurfaceMutedDark']) {
@@ -277,9 +295,9 @@ void main() {
   group('the kit keeps one accent', () {
     test('secondary and tertiary actions are neutral', () {
       for (final source in [
-        SharedTemplates.appButton(),
-        SharedTemplates.appIconButton(),
-        SharedTemplates.appInputStyle(),
+        appButtonTemplate(),
+        appIconButtonTemplate(),
+        appInputStyleTemplate(),
         TextTemplates.appTextButton(),
       ]) {
         expect(source, isNot(contains('colorScheme.secondary')));
@@ -290,7 +308,7 @@ void main() {
     test(
       'AppButton turns a filled secondary tonal and a tertiary outlined',
       () {
-        final button = SharedTemplates.appButton();
+        final button = appButtonTemplate();
         expect(button, contains('AppButtonType.filled when !_isAccented => ('));
         expect(button, contains('colorScheme.surfaceContainerHighest,'));
         expect(
@@ -303,13 +321,13 @@ void main() {
     );
 
     test('AppButton labels come off the type scale', () {
-      final button = SharedTemplates.appButton();
+      final button = appButtonTemplate();
       expect(button, contains('textStyle: textTheme.titleMedium,'));
       expect(button, isNot(contains('fontSize:')));
     });
 
     test('the empty state illustration is neutral', () {
-      final empty = SharedTemplates.emptyView();
+      final empty = emptyViewTemplate();
       expect(empty, isNot(contains('colorScheme.primary')));
       expect(empty, contains('color: theme.colorScheme.onSurfaceVariant,'));
     });
@@ -332,12 +350,12 @@ void main() {
     test('black or white is picked by contrast, not a brightness guess', () {
       // estimateBrightnessForColor puts white on oranges and teals that black
       // reads far better on; 0.179 is where the two contrasts cross.
-      final avatar = SharedTemplates.appAvatar();
+      final avatar = appAvatarTemplate();
       expect(avatar, contains('background.computeLuminance() > 0.179'));
       for (final source in [
-        SharedTemplates.appAvatar(),
-        SharedTemplates.appIconButton(),
-        SharedTemplates.appStepIndicator(),
+        appAvatarTemplate(),
+        appIconButtonTemplate(),
+        appStepIndicatorTemplate(),
         TextTemplates.appTextButton(),
         ContentTemplates.appTimeline(),
       ]) {
@@ -349,10 +367,10 @@ void main() {
   group('touch targets', () {
     test('AppCheckbox keeps 48dp unless a row is the target', () {
       expect(
-        SharedTemplates.appCheckbox(),
+        appCheckboxTemplate(),
         contains(': MaterialTapTargetSize.padded,'),
       );
-      expect(SharedTemplates.appCheckboxLabel(), contains('dense: true,'));
+      expect(appCheckboxLabelTemplate(), contains('dense: true,'));
     });
   });
 

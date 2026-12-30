@@ -7,6 +7,7 @@ import 'package:moarch/src/commands/create/create_firebase_apps_command.dart';
 import 'package:moarch/src/commands/create/create_flavors_command.dart';
 import 'package:moarch/src/commands/create/create_model_command.dart';
 import 'package:moarch/src/commands/create/create_scope_command.dart';
+import 'package:moarch/src/commands/create/create_screen_command.dart';
 import 'package:moarch/src/commands/create/create_table_command.dart';
 import 'package:moarch/src/commands/create/create_tests_command.dart';
 import 'package:moarch/src/commands/create/create_theme_command.dart';
@@ -17,6 +18,7 @@ class CreateCommand extends Command<int> {
   /// Creates the top-level feature generator command.
   CreateCommand({required Logger logger}) : _logger = logger {
     addSubcommand(CreateFeatureCommand(logger: logger));
+    addSubcommand(CreateScreenCommand(logger: logger));
     addSubcommand(CreateBlocCommand(logger: logger));
     addSubcommand(CreateModelCommand(logger: logger));
     addSubcommand(CreateEmptyFactoriesCommand(logger: logger));

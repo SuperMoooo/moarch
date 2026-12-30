@@ -11,6 +11,7 @@ import './app_input_style.dart';
 import './input_title.dart';
 import './search_picker_sheet.dart';
 import '../../../core/constants/app_design.dart';
+import '../../../core/constants/app_texts.dart';
 import '../../../core/utils/extensions.dart';
 
 /// How a multi-select field shows what is in it.
@@ -28,7 +29,7 @@ class AppMultiSelectInput<T> extends StatelessWidget {
     this.onChanged,
     this.selectedIds = const [],
     this.onSelected,
-    this.hint = 'Select options',
+    this.hint,
     this.enabled = true,
     this.readOnly = false,
     this.required = false,
@@ -38,7 +39,7 @@ class AppMultiSelectInput<T> extends StatelessWidget {
     this.autovalidateMode,
     this.display = AppMultiSelectDisplay.chips,
     this.maxVisibleChips = 3,
-    this.searchHint = 'Search',
+    this.searchHint,
     this.searchTitle,
     this.leadingOf,
     this.trailingLabelOf,
@@ -73,7 +74,7 @@ class AppMultiSelectInput<T> extends StatelessWidget {
   /// Called with the items themselves, alongside [onChanged] or in its place.
   final ValueChanged<List<T>>? onSelected;
 
-  final String hint;
+  final String? hint;
   final bool enabled;
 
   /// Shows the selection at full strength but refuses to reopen the sheet — see
@@ -99,7 +100,7 @@ class AppMultiSelectInput<T> extends StatelessWidget {
   /// How many chips are drawn before the rest become a "+N" chip.
   final int maxVisibleChips;
 
-  final String searchHint;
+  final String? searchHint;
 
   /// Heading over the sheet.
   final String? searchTitle;
@@ -139,9 +140,11 @@ class AppMultiSelectInput<T> extends StatelessWidget {
   }) {
     if (required && ids.isEmpty) return AppInputStyle.config.requiredMessage;
     if (min != null && ids.isNotEmpty && ids.length < min) {
-      return 'Pick at least $min';
+      return AppTexts.current.pickAtLeast(min);
     }
-    if (max != null && ids.length > max) return 'Pick no more than $max';
+    if (max != null && ids.length > max) {
+      return AppTexts.current.pickAtMost(max);
+    }
     return null;
   }
 
@@ -176,8 +179,8 @@ class AppMultiSelectInput<T> extends StatelessWidget {
       emptyLabel:
           emptyLabel ??
           (items.isEmpty
-              ? 'Nothing to choose from'
-              : 'Nothing matches that search'),
+              ? AppTexts.of(context).nothingToChoose
+              : AppTexts.of(context).noMatches),
       variant: variant,
     );
     if (picked == null) return;
@@ -200,7 +203,7 @@ class AppMultiSelectInput<T> extends StatelessWidget {
     ], state);
   }
 
-  Widget? _trailing(FormFieldState<List<String>> state) {
+  Widget? _trailing(BuildContext context, FormFieldState<List<String>> state) {
     if (suffixIcon != null) return suffixIcon;
     if (!enabled) return null;
 
@@ -215,7 +218,7 @@ class AppMultiSelectInput<T> extends StatelessWidget {
             HapticFeedback.selectionClick();
             _report(const [], state);
           },
-          tooltip: 'Clear',
+          tooltip: AppTexts.of(context).clear,
           icon: const Icon(Icons.close),
         ),
         chevron,
@@ -270,9 +273,9 @@ class AppMultiSelectInput<T> extends StatelessWidget {
                         label: label,
                         labelMode: labelMode,
                         required: required,
-                        hint: hint,
+                        hint: hint ?? AppTexts.of(context).selectOptions,
                         prefixIcon: prefixIcon,
-                        suffixIcon: _trailing(state),
+                        suffixIcon: _trailing(context, state),
                         enabled: enabled,
                       ).copyWith(
                         error: AppInputStyle.decorationErrorOrNull(
@@ -368,6 +371,7 @@ import 'package:flutter/services.dart';
 
 import './app_input_style.dart';
 import './input_title.dart';
+import '../../../core/constants/app_texts.dart';
 import '../../../core/utils/extensions.dart';
 
 /// A read-only field holding a start and an end date, opening the calendar
@@ -460,7 +464,7 @@ class AppDateRangeInput extends StatefulWidget {
       return required ? AppInputStyle.config.requiredMessage : null;
     }
     if (maxDays != null && range.duration.inDays + 1 > maxDays) {
-      return 'Pick a range of $maxDays days or fewer';
+      return AppTexts.current.rangeTooLong(maxDays);
     }
     return null;
   }
@@ -548,7 +552,7 @@ class _AppDateRangeInputState extends State<AppDateRangeInput> {
       children: [
         IconButton(
           onPressed: _clear,
-          tooltip: 'Clear',
+          tooltip: AppTexts.of(context).clear,
           icon: const Icon(Icons.close),
         ),
         calendar,
@@ -644,6 +648,7 @@ import 'package:flutter/services.dart';
 import './app_input_style.dart';
 import './input_title.dart';
 import '../../../core/constants/app_design.dart';
+import '../../../core/constants/app_texts.dart';
 import '../../../core/utils/extensions.dart';
 
 /// One attachment held by an [AppFilePickerField].
@@ -704,7 +709,7 @@ class AppFilePickerField extends StatelessWidget {
     required this.files,
     this.onPick,
     this.onChanged,
-    this.hint = 'Add a file',
+    this.hint,
     this.maxFiles,
     this.enabled = true,
     this.readOnly = false,
@@ -730,7 +735,7 @@ class AppFilePickerField extends StatelessWidget {
   final ValueChanged<List<AppPickedFile>>? onChanged;
 
   /// Copy on the add area.
-  final String hint;
+  final String? hint;
 
   /// Ceiling on how many may be held.
   final int? maxFiles;
@@ -767,7 +772,7 @@ class AppFilePickerField extends StatelessWidget {
       return AppInputStyle.config.requiredMessage;
     }
     if (max != null && files.length > max) {
-      return 'Attach no more than $max file${max == 1 ? '' : 's'}';
+      return AppTexts.current.attachAtMost(max);
     }
     return null;
   }
@@ -874,7 +879,7 @@ class AppFilePickerField extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: hint,
+      label: hint ?? AppTexts.of(context).addFile,
       child: InkWell(
         onTap: () => _add(state),
         borderRadius: radius,
@@ -905,7 +910,7 @@ class AppFilePickerField extends StatelessWidget {
                 color: accent,
               ),
               Text(
-                hint,
+                hint ?? AppTexts.of(context).addFile,
                 style: AppInputStyle.valueStyle(
                   context,
                   size: size,
@@ -968,7 +973,7 @@ class _FileRow extends StatelessWidget {
           if (onRemove != null)
             IconButton(
               onPressed: onRemove,
-              tooltip: 'Remove',
+              tooltip: AppTexts.of(context).remove,
               icon: const Icon(Icons.close),
             ),
         ],
@@ -1003,6 +1008,7 @@ import 'package:flutter/services.dart';
 import './app_input_style.dart';
 import './input_title.dart';
 import '../../../core/constants/app_design.dart';
+import '../../../core/constants/app_texts.dart';
 import '../../../core/utils/extensions.dart';
 
 /// A star rating, both ways round: tappable when [onChanged] is given, a
@@ -1078,7 +1084,7 @@ class AppRating extends StatelessWidget {
 
   /// The rule applied when no [validator] is given: a required rating is not 0.
   static String? validate(double value, {bool required = false}) =>
-      required && value <= 0 ? 'Please choose a rating' : null;
+      required && value <= 0 ? AppTexts.current.requiredRating : null;
 
   bool get _enabled => onChanged != null || readOnly;
 

@@ -148,8 +148,7 @@ class CreateFlavorsCommand extends Command<int> {
         pubspecFile.path,
         GitignoreUtils.fileIn(root).path,
         p.join(root, ProjectManifest.fileName),
-        for (final spec in _describingSpecs)
-          before.resolve(spec.pathIn(before)),
+        for (final spec in _describingSpecs) before.resolve(spec.path),
       ]);
       final manifest = ProjectManifest.loadOrCreate(root);
 
@@ -206,7 +205,7 @@ class CreateFlavorsCommand extends Command<int> {
       for (final spec in _describingSpecs) {
         switch (refreshUntouched(after, manifest, spec)) {
           case RefreshOutcome.refreshed:
-            changes.add('~ ${spec.pathIn(after)}');
+            changes.add('~ ${spec.path}');
           case RefreshOutcome.edited:
             edited.add(spec);
           case RefreshOutcome.unchanged:
@@ -240,7 +239,7 @@ class CreateFlavorsCommand extends Command<int> {
     }
     for (final spec in edited) {
       _logger.info(
-        '  · ${spec.pathIn(context)} was edited: `moarch update ${spec.name} '
+        '  · ${spec.path} was edited: `moarch update ${spec.name} '
         '--diff` shows what the flavors change in it.',
       );
     }
@@ -294,7 +293,7 @@ class CreateFlavorsCommand extends Command<int> {
     final gitignore = GitignoreUtils.fileIn(root);
     if (gitignore.existsSync()) unreadable.read(gitignore);
     for (final spec in _describingSpecs) {
-      final file = File(context.resolve(spec.pathIn(context)));
+      final file = File(context.resolve(spec.path));
       if (!file.existsSync()) continue;
       unreadable.read(file);
       spec.template(context);
@@ -305,7 +304,7 @@ class CreateFlavorsCommand extends Command<int> {
   static bool _sameNames(List<String> declared, List<String> named) =>
       declared.length == named.length && declared.toSet().containsAll(named);
 
-  /// Adds the instructions a flavorizr.yaml from before moarch 12.3 lacks.
+  /// Adds the instructions a flavorizr.yaml needs for `--flavor` on iOS.
   static bool _addIosTargets(
     String root,
     File config,

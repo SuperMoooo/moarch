@@ -23,6 +23,7 @@ class RepositoryMethodCall {
     required this.methodName,
     required this.argumentMatchers,
     this.returnType,
+    this.isGetter = false,
   });
 
   /// The repository method name being invoked.
@@ -35,11 +36,16 @@ class RepositoryMethodCall {
   /// Null when the return type could not be resolved.
   final String? returnType;
 
+  /// Whether this reads a getter (`_repo.sessionChanges`) rather than calling
+  /// a method.
+  final bool isGetter;
+
   /// Returns the matcher arguments joined into a single string.
   String get matcherArgs => argumentMatchers.join(', ');
 
   /// Returns the full invocation source for this repository method call.
-  String get invocationSource => '$methodName($matcherArgs)';
+  String get invocationSource =>
+      isGetter ? methodName : '$methodName($matcherArgs)';
 }
 
 /// Detects method calls to a specific repository type within a notifier source file.
@@ -172,26 +178,7 @@ class MethodCallDetector {
       final content = File(sourcePath).readAsStringSync();
       final parsed = parseString(content: content, path: sourcePath);
 
-      AstNode? root;
-      if (eventType != null) {
-        final finder = _EventHandlerFinder(eventType);
-        parsed.unit.visitChildren(finder);
-
-        final handler = finder.handler;
-        if (handler == null) return [];
-
-        final closure = AstHelpers.firstFunctionExpression(handler);
-        if (closure != null) {
-          root = closure.body;
-        } else {
-          final source = handler.toSource().trim();
-          if (!AstHelpers.isIdentifier(source)) return [];
-          root = _methodBody(parsed.unit, source);
-        }
-      } else if (methodName != null) {
-        root = _methodBody(parsed.unit, methodName);
-      }
-
+      final root = _actionBody(parsed.unit, eventType, methodName);
       if (root == null) return [];
 
       final visitor = _EmitVisitor();
@@ -200,6 +187,52 @@ class MethodCallDetector {
     } catch (_) {
       return [];
     }
+  }
+
+  /// The source of the private methods the action calls, for heuristics that
+  /// look at what it does rather than where the code sits.
+  static String helperSource(
+    String sourcePath, {
+    String? eventType,
+    String? methodName,
+  }) {
+    try {
+      final content = File(sourcePath).readAsStringSync();
+      final parsed = parseString(content: content, path: sourcePath);
+      final visitor = _HelperSourceVisitor();
+      _actionBody(parsed.unit, eventType, methodName)?.visitChildren(visitor);
+      return visitor.source;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// The body run for [eventType] in a bloc, or by [methodName] in a cubit.
+  static AstNode? _actionBody(
+    CompilationUnit unit,
+    String? eventType,
+    String? methodName,
+  ) {
+    AstNode? root;
+    if (eventType != null) {
+      final finder = _EventHandlerFinder(eventType);
+      unit.visitChildren(finder);
+
+      final handler = finder.handler;
+      if (handler == null) return null;
+
+      final closure = AstHelpers.firstFunctionExpression(handler);
+      if (closure != null) {
+        root = closure.body;
+      } else {
+        final source = handler.toSource().trim();
+        if (!AstHelpers.isIdentifier(source)) return null;
+        root = _methodBody(unit, source);
+      }
+    } else if (methodName != null) {
+      root = _methodBody(unit, methodName);
+    }
+    return root;
   }
 
   /// The state class a bloc/cubit starts in, read from the `super(...)` call
@@ -273,7 +306,14 @@ class MethodCallDetector {
 /// The declared signature of a dependency method, resolved from its source.
 class MethodSignature {
   /// Creates a resolved signature.
-  const MethodSignature({this.returnType, this.paramTypes = const []});
+  const MethodSignature({
+    this.returnType,
+    this.paramTypes = const [],
+    this.isGetter = false,
+  });
+
+  /// Whether the member is a getter.
+  final bool isGetter;
 
   /// The declared return type, e.g. `Future<UserEntity>`. `null` when the
   /// declaration omits it.
@@ -298,6 +338,7 @@ class _SignatureVisitor extends RecursiveAstVisitor<void> {
       signature = MethodSignature(
         returnType: node.returnType?.toSource(),
         paramTypes: _paramTypes(node.parameters),
+        isGetter: node.isGetter,
       );
     }
     super.visitMethodDeclaration(node);
@@ -372,6 +413,7 @@ class EmittedState {
 /// action's failure path.
 class _EmitVisitor extends RecursiveAstVisitor<void> {
   final List<EmittedState> emits = [];
+  final Set<FunctionBody> _followed = {};
   bool _inCatch = false;
 
   @override
@@ -398,6 +440,23 @@ class _EmitVisitor extends RecursiveAstVisitor<void> {
       }
     }
     super.visitMethodInvocation(node);
+    final helper = AstHelpers.privateHelperBody(node);
+    if (helper != null && _followed.add(helper)) helper.visitChildren(this);
+  }
+}
+
+/// Collects the source of every private method a body calls, and of those
+/// they call.
+class _HelperSourceVisitor extends RecursiveAstVisitor<void> {
+  final Set<FunctionBody> _followed = {};
+
+  String get source => _followed.map((body) => body.toSource()).join('\n');
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    super.visitMethodInvocation(node);
+    final helper = AstHelpers.privateHelperBody(node);
+    if (helper != null && _followed.add(helper)) helper.visitChildren(this);
   }
 }
 
@@ -482,6 +541,7 @@ class _MethodCallVisitor extends RecursiveAstVisitor<void> {
   final bool skipClosures;
 
   final Map<String, RepositoryMethodCall> methodCalls = {};
+  final Set<FunctionBody> _followed = {};
 
   @override
   void visitFunctionExpression(FunctionExpression node) {
@@ -514,10 +574,9 @@ class _MethodCallVisitor extends RecursiveAstVisitor<void> {
   void visitMethodInvocation(MethodInvocation node) {
     super.visitMethodInvocation(node);
 
-    if (_isDirectRepoCall(node) ||
-        _isRefReadCall(node) ||
-        _isLocatorCall(node) ||
-        _isFieldRepositoryCall(node)) {
+    _followHelper(node);
+
+    if (_isRepository(node.target)) {
       final callName = node.methodName.name;
       methodCalls.putIfAbsent(
         callName,
@@ -529,10 +588,40 @@ class _MethodCallVisitor extends RecursiveAstVisitor<void> {
     }
   }
 
-  /// Checks if this is a direct _repo.methodName() call.
-  bool _isDirectRepoCall(MethodInvocation node) {
-    final target = node.target;
+  void _followHelper(MethodInvocation node) {
+    final helper = AstHelpers.privateHelperBody(node);
+    if (helper != null && _followed.add(helper)) helper.visitChildren(this);
+  }
 
+  @override
+  void visitPrefixedIdentifier(PrefixedIdentifier node) {
+    super.visitPrefixedIdentifier(node);
+    if (_isRepository(node.prefix)) _addGetter(node.identifier.name);
+  }
+
+  @override
+  void visitPropertyAccess(PropertyAccess node) {
+    super.visitPropertyAccess(node);
+    if (_isRepository(node.target)) _addGetter(node.propertyName.name);
+  }
+
+  void _addGetter(String name) => methodCalls.putIfAbsent(
+    name,
+    () => RepositoryMethodCall(
+      methodName: name,
+      argumentMatchers: const [],
+      isGetter: true,
+    ),
+  );
+
+  bool _isRepository(Expression? target) =>
+      _isDirectRepoCall(target) ||
+      _isRefReadCall(target) ||
+      _isLocatorCall(target) ||
+      _isFieldRepositoryCall(target);
+
+  /// Checks if this is a direct _repo.methodName() call.
+  bool _isDirectRepoCall(Expression? target) {
     if (target is SimpleIdentifier) {
       final varName = target.name;
       return varName == '_repo' ||
@@ -548,8 +637,7 @@ class _MethodCallVisitor extends RecursiveAstVisitor<void> {
 
   /// Checks if this is an inline locator call —
   /// `getIt<AuthRepository>().login(...)`.
-  bool _isLocatorCall(MethodInvocation node) {
-    final target = node.target;
+  bool _isLocatorCall(Expression? target) {
     if (target is! MethodInvocation) return false;
     final typeArgs = target.typeArguments?.arguments;
     if (typeArgs == null || typeArgs.length != 1) return false;
@@ -562,9 +650,7 @@ class _MethodCallVisitor extends RecursiveAstVisitor<void> {
   }
 
   /// Checks if this is a ref.read(repositoryProvider).methodName() call.
-  bool _isRefReadCall(MethodInvocation node) {
-    final target = node.target;
-
+  bool _isRefReadCall(Expression? target) {
     if (target is MethodInvocation) {
       final targetMethod = target.methodName.name;
 
@@ -588,9 +674,7 @@ class _MethodCallVisitor extends RecursiveAstVisitor<void> {
   }
 
   /// Checks if this is a field/getter repository call like this.repository.methodName().
-  bool _isFieldRepositoryCall(MethodInvocation node) {
-    final target = node.target;
-
+  bool _isFieldRepositoryCall(Expression? target) {
     if (target is PropertyAccess) {
       final propertyName = target.propertyName.name;
 

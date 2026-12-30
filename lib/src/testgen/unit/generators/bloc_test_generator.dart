@@ -2,6 +2,7 @@ import 'package:dart_style/dart_style.dart';
 
 import '../models/notifier_info.dart';
 import '../utils/method_call_detector.dart';
+import '../utils/state_field_writes.dart';
 import '../utils/mock_value_generator.dart';
 import '../../testgen_conventions.dart';
 import 'generator_support.dart';
@@ -118,7 +119,7 @@ class BlocTestGenerator {
     for (final action in actions) {
       final perDep = <String, List<RepositoryMethodCall>>{};
       for (final dep in dependencies) {
-        perDep[dep.type] = action.isEvent
+        final calls = action.isEvent
             ? MethodCallDetector.detectEventHandlerCalls(
                 n.sourceFilePath,
                 dep.type,
@@ -131,6 +132,7 @@ class BlocTestGenerator {
                 methodName: action.name,
                 fieldName: dep.name,
               );
+        perDep[dep.type] = _stubbable(dep, calls, n);
       }
       callsByAction[action.name] = perDep;
     }
@@ -139,10 +141,14 @@ class BlocTestGenerator {
     // once in setUp() instead of in each blocTest's own setUp:.
     final constructorCalls = <String, List<RepositoryMethodCall>>{};
     for (final dep in dependencies) {
-      final calls = MethodCallDetector.detectConstructorCalls(
-        n.sourceFilePath,
-        dep.type,
-        fieldName: dep.name,
+      final calls = _stubbable(
+        dep,
+        MethodCallDetector.detectConstructorCalls(
+          n.sourceFilePath,
+          dep.type,
+          fieldName: dep.name,
+        ),
+        n,
       );
       if (calls.isNotEmpty) constructorCalls[dep.type] = calls;
     }
@@ -264,6 +270,10 @@ class BlocTestGenerator {
               name: e.type,
               isEvent: true,
               bodySource: e.handlerBodySource,
+              helperSource: MethodCallDetector.helperSource(
+                n.sourceFilePath,
+                eventType: e.type,
+              ),
               params: eventRegistry[e.type]?.params ?? const [],
               emits: MethodCallDetector.detectEmittedStates(
                 n.sourceFilePath,
@@ -281,6 +291,10 @@ class BlocTestGenerator {
             name: m.name,
             isEvent: false,
             bodySource: m.bodySource,
+            helperSource: MethodCallDetector.helperSource(
+              n.sourceFilePath,
+              methodName: m.name,
+            ),
             params: m.params,
             method: m,
             emits: MethodCallDetector.detectEmittedStates(
@@ -318,6 +332,19 @@ class BlocTestGenerator {
     }
     return found;
   }
+
+  /// [calls] without the reads that turn out not to be a getter of the
+  /// dependency, such as a method passed as a tear-off.
+  List<RepositoryMethodCall> _stubbable(
+    RepositoryDep dep,
+    List<RepositoryMethodCall> calls,
+    NotifierInfo n,
+  ) => [
+    for (final call in calls)
+      if (!call.isGetter ||
+          (_resolveCallSignature(dep, call.methodName, n)?.isGetter ?? false))
+        call,
+  ];
 
   /// Resolves the declared signature of a dependency method. Repository
   /// interfaces are parsed from their conventional source location; a bloc or
@@ -703,7 +730,7 @@ class BlocTestGenerator {
   bool _catchesErrors(_BlocAction action) {
     // An emit from inside a `catch` is proof, not a guess.
     if (action.emits.any((e) => e.inCatch)) return true;
-    final body = action.bodySource;
+    final body = action.fullSource;
     if (body == null) return true;
     // moarch's `runAction` (ActionBlocMixin) catches the AppException and
     // writes it to the state's errorMessage — the handler has no catch of
@@ -900,9 +927,7 @@ class BlocTestGenerator {
 
     for (final field in successFields) {
       if (!names.contains(field)) continue;
-      // Only assert a success message appears when the handler body actually
-      // mentions the field — plenty of actions legitimately never set one.
-      if (expectSuccess && !_mentions(action, field)) break;
+      if (expectSuccess && !alwaysSets(action.bodySource, field)) break;
       b.writeln(
         '          expect($sut.state.$field, ${expectSuccess ? 'isNotNull' : 'isNull'});',
       );
@@ -934,12 +959,6 @@ class BlocTestGenerator {
     b.writeln(
       '          // expect($sut.state, isA<${n.stateType ?? 'Object'}>());',
     );
-  }
-
-  bool _mentions(_BlocAction action, String identifier) {
-    final body = action.bodySource;
-    if (body == null) return true;
-    return body.contains(identifier);
   }
 
   // ── act ──────────────────────────────────────────────────────────────────
@@ -997,7 +1016,7 @@ class BlocTestGenerator {
   /// action that never ran. `null` when there is no such guard, or the state
   /// class is not one the project scan found.
   String? _seed(_BlocAction action) {
-    final body = action.bodySource;
+    final body = action.fullSource;
     if (body == null) return null;
     final match = RegExp(
       r'\bis!\s+(\w+)\s*\)\s*\{?\s*return\b',
@@ -1006,7 +1025,7 @@ class BlocTestGenerator {
     final type = match.group(1)!;
     final info = eventRegistry[type];
     if (info == null) return null;
-    return _construct(type, info.params);
+    return _construct(type, info.params.where((p) => p.isRequired).toList());
   }
 
   void _writeSeed(StringBuffer b, _BlocAction action) {
@@ -1029,6 +1048,7 @@ class _BlocAction {
     required this.name,
     required this.isEvent,
     this.bodySource,
+    this.helperSource = '',
     this.params = const [],
     this.method,
     this.emits = const [],
@@ -1042,6 +1062,13 @@ class _BlocAction {
 
   /// The handler / method body source, when captured.
   final String? bodySource;
+
+  /// The source of the private methods the action calls.
+  final String helperSource;
+
+  /// Everything the action runs, or `null` when its body is unknown.
+  String? get fullSource =>
+      bodySource == null ? null : '$bodySource\n$helperSource';
 
   /// The event constructor parameters, or the cubit method parameters.
   final List<ParamInfo> params;

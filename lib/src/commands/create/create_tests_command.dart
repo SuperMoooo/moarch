@@ -268,8 +268,8 @@ class CreateTestsCommand extends Command<int> {
   }) async {
     if (!unit) return;
     final missing = [
-      if (!context.hasPackage('mocktail')) 'mocktail',
-      if (context.hasBloc && !context.hasPackage('bloc_test')) 'bloc_test',
+      if (!context.hasDevPackage('mocktail')) 'mocktail',
+      if (context.hasBloc && !context.hasDevPackage('bloc_test')) 'bloc_test',
     ];
     if (missing.isEmpty) return;
     await PubspecUtils.ensureDependencies(

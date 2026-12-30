@@ -211,4 +211,18 @@ void main() {
       ProjectManifest.hashContent('x'),
     );
   });
+
+  test('a value with a quote survives a save and a reload', () async {
+    final root = await Directory.systemTemp.createTemp('manifest_quote');
+    addTearDown(() => root.delete(recursive: true));
+    final manifest = ProjectManifest(
+      version: '1.0.0',
+      generatedAt: DateTime(2026),
+      files: {'lib/a.dart': "it's"},
+    );
+
+    expect(await manifest.save(root.path), isTrue);
+
+    expect(ProjectManifest.load(root.path)?.files, {'lib/a.dart': "it's"});
+  });
 }

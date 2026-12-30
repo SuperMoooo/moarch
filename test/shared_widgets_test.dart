@@ -20,34 +20,34 @@ void main() {
     /// Every widget in the kit a finger can act on. A control that changes
     /// something and says nothing back is the gap these cover.
     final tactile = <String, String Function()>{
-      'appButton': SharedTemplates.appButton,
-      'appIconButton': SharedTemplates.appIconButton,
+      'appButton': appButtonTemplate,
+      'appIconButton': appIconButtonTemplate,
       'appTextButton': TextTemplates.appTextButton,
       'appRichText': TextTemplates.appRichText,
-      'appInput': SharedTemplates.appInput,
-      'dateInput': SharedTemplates.dateInput,
-      'timeInput': SharedTemplates.timeInput,
-      'cupertinoPickerSheet': SharedTemplates.cupertinoPickerSheet,
-      'appDropdown': SharedTemplates.appDropdown,
-      'searchPickerSheet': SharedTemplates.searchPickerSheet,
+      'appInput': appInputTemplate,
+      'dateInput': dateInputTemplate,
+      'timeInput': timeInputTemplate,
+      'cupertinoPickerSheet': cupertinoPickerSheetTemplate,
+      'appDropdown': appDropdownTemplate,
+      'searchPickerSheet': searchPickerSheetTemplate,
       'appPhoneInput': PhoneTemplates.appPhoneInput,
-      'appCheckbox': SharedTemplates.appCheckbox,
-      'appCheckboxLabel': SharedTemplates.appCheckboxLabel,
-      'appSwitch': SharedTemplates.appSwitch,
-      'appSegmented': SharedTemplates.appSegmented,
-      'appChoiceChip': SharedTemplates.appChoiceChip,
-      'appRadioGroup': SharedTemplates.appRadioGroup,
-      'appSlider': SharedTemplates.appSlider,
-      'appStepper': SharedTemplates.appStepper,
-      'appListTile': SharedTemplates.appListTile,
-      'appCard': SharedTemplates.appCard,
-      'appExpansionTile': SharedTemplates.appExpansionTile,
-      'appSectionHeader': SharedTemplates.appSectionHeader,
-      'appBanner': SharedTemplates.appBanner,
-      'appToast': SharedTemplates.appToast,
+      'appCheckbox': appCheckboxTemplate,
+      'appCheckboxLabel': appCheckboxLabelTemplate,
+      'appSwitch': appSwitchTemplate,
+      'appSegmented': appSegmentedTemplate,
+      'appChoiceChip': appChoiceChipTemplate,
+      'appRadioGroup': appRadioGroupTemplate,
+      'appSlider': appSliderTemplate,
+      'appStepper': appStepperTemplate,
+      'appListTile': appListTileTemplate,
+      'appCard': appCardTemplate,
+      'appExpansionTile': appExpansionTileTemplate,
+      'appSectionHeader': appSectionHeaderTemplate,
+      'appBanner': appBannerTemplate,
+      'appToast': appToastTemplate,
       'appBottomNav': NavigationTemplates.appBottomNav,
-      'appBottomSheetScaffold': SharedTemplates.appBottomSheetScaffold,
-      'appFab': SharedTemplates.appFab,
+      'appBottomSheetScaffold': appBottomSheetScaffoldTemplate,
+      'appFab': appFabTemplate,
       'appMultiSelect': InputsTemplates.appMultiSelect,
       'appDateRangeInput': InputsTemplates.appDateRangeInput,
       'appFilePickerField': InputsTemplates.appFilePickerField,
@@ -62,7 +62,7 @@ void main() {
       'appDrawer': NavigationTemplates.appDrawer,
       'appNavRail': NavigationTemplates.appNavRail,
       'appTimeline': ContentTemplates.appTimeline,
-      'appOtpInput': SharedTemplates.appOtpInput,
+      'appOtpInput': appOtpInputTemplate,
     };
 
     tactile.forEach((name, template) {
@@ -78,7 +78,7 @@ void main() {
     });
 
     test('the OTP field is self-contained and styled like the inputs', () {
-      final output = SharedTemplates.appOtpInput();
+      final output = appOtpInputTemplate();
       expect(output, isNot(contains('package:mo_2fa_code')));
       expect(output, contains('class AppOtpController extends ChangeNotifier'));
       expect(output, contains('AutofillHints.oneTimeCode'));
@@ -86,23 +86,23 @@ void main() {
     });
 
     test('a toast tells you how bad the news is by feel', () {
-      final output = SharedTemplates.appToast();
+      final output = appToastTemplate();
       expect(output, contains('AppToastType.success => HapticFeedback.light'));
       expect(output, contains('AppToastType.warning => HapticFeedback.medium'));
       expect(output, contains('AppToastType.error => HapticFeedback.heavy'));
     });
 
     test('a continuous slider buzzes on grab, a stepped one on each step', () {
-      final output = SharedTemplates.appSlider();
+      final output = appSliderTemplate();
       expect(output, contains('onChangeStart:'));
       expect(output, contains('if (divisions != null && newValue != value)'));
     });
 
     test('a checkbox row buzzes once, whichever half is tapped', () {
-      expect(SharedTemplates.appCheckbox(), contains('onChanged: _live'));
+      expect(appCheckboxTemplate(), contains('onChanged: _live'));
       // Both halves of the row report through one `toggle`, which is the only
       // place the row buzzes — so neither half can double up or stay silent.
-      final row = SharedTemplates.appCheckboxLabel();
+      final row = appCheckboxLabelTemplate();
       expect(row, contains('void toggle(bool isChecked) {'));
       expect('HapticFeedback.'.allMatches(row).length, 1);
       expect(row, contains('onTap: live ? () => toggle(!value) : null'));
@@ -110,10 +110,7 @@ void main() {
     });
 
     test('a picker reports the open and the pick, not every wheel notch', () {
-      for (final output in [
-        SharedTemplates.dateInput(),
-        SharedTemplates.timeInput(),
-      ]) {
+      for (final output in [dateInputTemplate(), timeInputTemplate()]) {
         // Once when the sheet or dialog opens, once when a value comes back.
         expect('HapticFeedback.'.allMatches(output).length, 2);
       }
@@ -121,7 +118,7 @@ void main() {
   });
 
   group('appToast', () {
-    final output = SharedTemplates.appToast();
+    final output = appToastTemplate();
 
     test('draws its own outlined card on the overlay', () {
       expect(output, contains('class _ToastCard extends StatelessWidget'));
@@ -319,9 +316,7 @@ void main() {
   group('appButton disabled state', () {
     test('one guard covers all three ways a press is refused', () {
       for (final hasBiometricAuth in [false, true]) {
-        final output = SharedTemplates.appButton(
-          hasBiometricAuth: hasBiometricAuth,
-        );
+        final output = appButtonTemplate(hasBiometricAuth: hasBiometricAuth);
 
         expect(
           output,
@@ -353,7 +348,7 @@ void main() {
     });
 
     test('busy is not the same as unavailable', () {
-      final output = SharedTemplates.appButton();
+      final output = appButtonTemplate();
 
       // A loading button keeps its full color; one that is actually disabled
       // fades, and stays faded even while it loads.
@@ -374,7 +369,7 @@ void main() {
     });
 
     test('the preview screen shows both ways of disabling', () {
-      final preview = SharedTemplates.designSystemView();
+      final preview = designSystemViewTemplate();
 
       expect(preview, contains("label: 'Disabled (onPressed: null)'"));
       expect(preview, contains("label: 'Disabled (isDisabled: true)'"));
@@ -383,7 +378,7 @@ void main() {
   });
 
   group('appButton hint', () {
-    final output = SharedTemplates.appButton();
+    final output = appButtonTemplate();
 
     test('sits above the button, centered over it', () {
       expect(output, contains('if (hint == null) return button;'));
@@ -427,7 +422,7 @@ void main() {
   });
 
   group('appSingleScrollView', () {
-    final output = SharedTemplates.appSingleScrollView();
+    final output = appSingleScrollViewTemplate();
 
     test('decides the page defaults so screens stop re-deciding them', () {
       expect(output, contains('this.padding = AppDesign.paddingPage'));
@@ -496,18 +491,18 @@ void main() {
   /// description.
   group('a control keeps its name', () {
     test('a loading button is still called by its label', () {
-      final output = SharedTemplates.appButton();
+      final output = appButtonTemplate();
 
       // The spinner takes the label's place on screen only.
       expect(output, contains('semanticsLabel: label,'));
     });
 
     test('a button reads its hint as part of itself', () {
-      expect(SharedTemplates.appButton(), contains('return MergeSemantics('));
+      expect(appButtonTemplate(), contains('return MergeSemantics('));
     });
 
     test('an icon button falls back to its tooltip for a name', () {
-      final output = SharedTemplates.appIconButton();
+      final output = appIconButtonTemplate();
 
       expect(output, contains('final String? semanticLabel;'));
       expect(output, contains('label: semanticLabel ?? tooltip,'));
@@ -517,13 +512,13 @@ void main() {
     });
 
     test('a slider says what the value is of', () {
-      final output = SharedTemplates.appSlider();
+      final output = appSliderTemplate();
 
       expect(output, contains('return Semantics(\n      label: label,'));
     });
 
     test('a progress bar speaks its caption instead of drawing it twice', () {
-      final output = SharedTemplates.appProgressBar();
+      final output = appProgressBarTemplate();
 
       expect(output, contains('semanticsLabel: label,'));
       expect(
@@ -534,7 +529,7 @@ void main() {
     });
 
     test('an avatar is the person, not the initial standing in for them', () {
-      final output = SharedTemplates.appAvatar();
+      final output = appAvatarTemplate();
 
       expect(output, contains('image: true,'));
       // Without this a screen reader reads the fallback letter on its own.
@@ -542,7 +537,7 @@ void main() {
     });
 
     test('an image is either described or skipped, never unnamed', () {
-      final output = SharedTemplates.appImage();
+      final output = appImageTemplate();
 
       expect(output, contains('final String? semanticLabel;'));
       expect(
@@ -556,7 +551,7 @@ void main() {
     test('the play button names the action its glyph is showing', () {
       final output = AudioTemplates.appAudioPlayer();
 
-      expect(output, contains("label: state.playing ? 'Pause' : 'Play',"));
+      expect(output, contains('? AppTexts.of(context).pause'));
     });
   });
 
@@ -564,7 +559,7 @@ void main() {
   /// has to say it is one.
   group('a tappable container announces the tap', () {
     test('a list tile is a button when it has somewhere to go', () {
-      final output = SharedTemplates.appListTile();
+      final output = appListTileTemplate();
 
       expect(
         output,
@@ -578,7 +573,7 @@ void main() {
     });
 
     test('a card is a button only when it takes a tap', () {
-      final output = SharedTemplates.appCard();
+      final output = appCardTemplate();
 
       expect(output, contains('final card = onTap == null\n        ? content'));
       expect(output, contains('button: true,'));
@@ -593,7 +588,7 @@ void main() {
   /// smaller than what a finger has to hit; what it cannot be is the target
   /// itself.
   group('a small icon button is still 48dp to a finger', () {
-    final output = SharedTemplates.appIconButton();
+    final output = appIconButtonTemplate();
 
     test('the painted shape and the target are measured apart', () {
       expect(output, contains('static double dimensionOf('));
@@ -634,7 +629,7 @@ void main() {
 
     test('the app bar reserves what the button occupies', () {
       expect(
-        SharedTemplates.appAppBar(),
+        appAppBarTemplate(),
         contains('AppIconButton.tapTargetOf(backSize)'),
       );
     });
@@ -644,14 +639,11 @@ void main() {
   /// two stops that have to be pieced together.
   group('a label and its control are read as one', () {
     test('the checkbox row merges', () {
-      expect(
-        SharedTemplates.appCheckboxLabel(),
-        contains('child: MergeSemantics('),
-      );
+      expect(appCheckboxLabelTemplate(), contains('child: MergeSemantics('));
     });
 
     test('each radio row merges', () {
-      expect(SharedTemplates.appRadioGroup(), contains('MergeSemantics('));
+      expect(appRadioGroupTemplate(), contains('MergeSemantics('));
     });
   });
 
@@ -660,7 +652,7 @@ void main() {
       // withValues(alpha:) sets the alpha on transparent's RGB, which is
       // black: a disabled ghost button came out as a grey box.
       expect(
-        SharedTemplates.appIconButton(),
+        appIconButtonTemplate(),
         contains('alpha: background.a * AppDesign.disabledOpacity'),
       );
       expect(
@@ -670,27 +662,27 @@ void main() {
     });
 
     test('a loading FAB keeps its color; a disabled one drops its shadow', () {
-      final fab = SharedTemplates.appFab();
+      final fab = appFabTemplate();
       expect(fab, contains('final disabled = onPressed == null;'));
       expect(fab, contains('disabledElevation: elevation,'));
     });
 
     test('a card falls back to the same layer cardTheme uses', () {
       expect(
-        SharedTemplates.appCard(),
+        appCardTemplate(),
         contains('cardTheme.color ?? theme.colorScheme.surfaceContainerLow;'),
       );
     });
 
     test('expanded children start under the title', () {
       expect(
-        SharedTemplates.appExpansionTile(),
+        appExpansionTileTemplate(),
         contains('expandedAlignment: AlignmentDirectional.centerStart,'),
       );
     });
 
     test('the skeleton draws bones, not a primary-colored avatar', () {
-      final skeleton = SharedTemplates.appSkeletonList();
+      final skeleton = appSkeletonListTemplate();
       expect(skeleton, contains('const Bone.circle(size: 48)'));
       expect(skeleton, isNot(contains('CircleAvatar(')));
     });
@@ -699,7 +691,7 @@ void main() {
       final dialog = DialogsTemplates.confirmDialog();
       final cancel = dialog.substring(
         dialog.indexOf('child: AppButton('),
-        dialog.indexOf('label: cancelLabel,'),
+        dialog.indexOf('label: cancelLabel ??'),
       );
       expect(cancel, contains('variant: AppVariant.secondary,'));
     });
@@ -712,7 +704,7 @@ void main() {
 
     test("a step's number fits its circle at any text size", () {
       expect(
-        SharedTemplates.appStepIndicator(),
+        appStepIndicatorTemplate(),
         contains(
           RegExp(
             r"FittedBox\(\s*fit: BoxFit\.scaleDown,\s*child: Text\(\s*'\$\{index \+ 1\}'",
@@ -722,7 +714,7 @@ void main() {
     });
 
     test('a step caption gets an equal share and keeps its words whole', () {
-      final steps = SharedTemplates.appStepIndicator();
+      final steps = appStepIndicatorTemplate();
       expect(steps, isNot(contains('width: 64,')));
       expect(steps, contains('lineAfter: i < stepCount - 1'));
       expect(steps, contains("caption.contains(' ')"));
@@ -746,10 +738,7 @@ void main() {
     });
 
     test('empty and error views scroll instead of overflowing', () {
-      for (final view in [
-        SharedTemplates.emptyView(),
-        SharedTemplates.errorView(),
-      ]) {
+      for (final view in [emptyViewTemplate(), errorViewTemplate()]) {
         expect(view, contains('constraints.hasBoundedHeight'));
         expect(view, contains('SingleChildScrollView(child: content)'));
       }

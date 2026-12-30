@@ -1,9 +1,9 @@
+import 'package:moarch/src/templates/auth/auth_options.dart';
+import 'package:moarch/src/templates/auth/auth_screen_templates.dart';
+import 'package:moarch/src/templates/auth/auth_session_templates.dart';
 // Patterns brought in from a production moarch project (9.0.0): the FCM
 // background isolate, droppable submits, the feature module and the lifecycle
 // service.
-import 'package:moarch/src/templates/bloc/auth_templates.dart' as bloc;
-import 'package:moarch/src/templates/bloc/firebase_auth_templates.dart'
-    as bloc_firebase;
 import 'package:moarch/src/templates/config/injector_templates.dart';
 import 'package:moarch/src/templates/core/services_templates.dart';
 import 'package:moarch/src/templates/misc/agents_templates.dart';
@@ -69,44 +69,48 @@ void main() {
   });
 
   group('droppable submits (bloc)', () {
-    test('the REST auth bloc drops repeated submits', () {
-      final source = bloc.AuthTemplates.bloc(withConcurrency: true);
+    AuthOptions options({required bool withConcurrency}) => AuthOptions(
+      stateManagement: StateManagement.bloc,
+      withConcurrency: withConcurrency,
+    );
+
+    test('the auth screens drop repeated submits', () {
+      final source = AuthScreenTemplates.bloc(
+        AuthScreen.login,
+        options(withConcurrency: true),
+      );
       expect(
         source,
         contains("import 'package:bloc_concurrency/bloc_concurrency.dart';"),
       );
       expect(
         source,
-        contains('on<AuthLoginRequested>(_onLogin, transformer: droppable());'),
+        contains('on<LoginSubmitted>(_onSubmitted, transformer: droppable());'),
       );
-      expect(
-        source,
-        contains(
-          'on<AuthRegisterRequested>(_onRegister, transformer: droppable());',
-        ),
-      );
-      // Session restore has to see every event.
-      expect(source, contains('on<AuthStarted>(_onStarted);'));
     });
 
-    test('the Firebase auth bloc drops repeated submits too', () {
-      final source = bloc_firebase.FirebaseAuthTemplates.bloc(
-        withConcurrency: true,
-      );
+    test('the session sees every change', () {
+      final source = AuthSessionTemplates.bloc(options(withConcurrency: true));
+      expect(source, contains('on<AuthStarted>(_onStarted);'));
+      expect(source, contains('on<AuthSessionChanged>(_onSessionChanged);'));
       expect(
         source,
         contains(
-          'on<AuthGoogleSignInRequested>(_onGoogleSignIn, '
-          'transformer: droppable());',
+          'on<AuthLogoutRequested>(_onLogout, transformer: droppable());',
         ),
       );
-      expect(source, contains('on<AuthUserChanged>(_onUserChanged);'));
     });
 
     test('a project without bloc_concurrency keeps plain handlers', () {
-      final source = bloc.AuthTemplates.bloc();
-      expect(source, isNot(contains('bloc_concurrency')));
-      expect(source, isNot(contains('droppable')));
+      final without = options(withConcurrency: false);
+      for (final source in [
+        AuthSessionTemplates.bloc(without),
+        for (final screen in AuthScreen.values)
+          AuthScreenTemplates.bloc(screen, without),
+      ]) {
+        expect(source, isNot(contains('bloc_concurrency')));
+        expect(source, isNot(contains('droppable')));
+      }
     });
   });
 

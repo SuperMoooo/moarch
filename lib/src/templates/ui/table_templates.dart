@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../app_variants.dart';
 import '../../../core/constants/app_design.dart';
+import '../../../core/constants/app_texts.dart';
 
 /// How tightly rows are packed.
 enum AppTableDensity { compact, standard, comfortable }
@@ -93,7 +94,7 @@ class AppTable extends StatelessWidget {
     this.showRowDividers = true,
     this.showColumnDividers = false,
     this.showBorder = true,
-    this.emptyLabel = 'Nothing to show',
+    this.emptyLabel,
     this.emptyBuilder,
     this.horizontalPadding = AppDesign.space12,
     this.variant,
@@ -121,7 +122,7 @@ class AppTable extends StatelessWidget {
   /// The outline and rounded corners around the whole table.
   final bool showBorder;
 
-  final String emptyLabel;
+  final String? emptyLabel;
 
   /// Replaces the whole empty state.
   final WidgetBuilder? emptyBuilder;
@@ -247,7 +248,7 @@ class AppTable extends StatelessWidget {
         vertical: AppDesign.space24,
       ),
       child: Text(
-        emptyLabel,
+        emptyLabel ?? AppTexts.of(context).nothingToShow,
         textAlign: TextAlign.center,
         style: theme.textTheme.bodyMedium?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,

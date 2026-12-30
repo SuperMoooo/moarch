@@ -100,8 +100,10 @@ app's `field_rename: snake` would rename the rest. The `moarch-api` skill is
 applies them in one pass so a new id containing the old one is never renamed
 twice. It walks the whole project rather than a list of files, because
 flavorizr, fastlane, deep-link files and hand-written code all carry the id;
-`_skippedDirs` keeps it out of build output and `.fvm/` (a link to the SDK,
-whose templates say `com.example`). Firebase configs are reported, never
+`_skippedDirs` and `_isBuildOutput` keep it out of build output and `.fvm/` (a
+link to the SDK, whose templates say `com.example`). An id both platforms share
+becomes the bundle id only where it is one (`_isBundleId`); a channel name keeps
+one spelling everywhere. Firebase configs are reported, never
 rewritten: they describe an app registered in the console. Files the
 manifest vouched for are re-recorded with their new content, so the rename
 does not make them look edited to `update`.
@@ -111,12 +113,25 @@ does not make them look edited to `update`.
 Every state-bearing file exists twice: `lib/src/templates/riverpod/` and
 `lib/src/templates/bloc/`. Generators must go through `StackTemplates`
 (`lib/src/templates/stack_templates.dart`) rather than importing either folder
-— it resolves both the template *and* the differing paths (`presentation/
-notifiers/` + `states/` vs. `presentation/blocs/`, and bloc's extra
-`pages/<x>_page.dart`). Keep the two folders at parity when adding anything;
+— it resolves both the template *and* the differing files (a notifier vs. a
+bloc with its events and page). Keep the two folders at parity when adding anything;
 `hasActionBase` is the pattern for "this stack has no equivalent".
 
 State management is the only axis that forks. DI is get_it in both.
+`create scope` is bloc only: Riverpod disposes a provider with its last
+listener, so the command refuses there and says so.
+
+### Every screen has its folder
+
+`presentation/<screen>/` holds a screen's view, state and view model (the
+notifier or the bloc); `presentation/shared/` holds what the feature's screens
+share. `ScreenNames` (`utils/screen_names.dart`) turns a feature and a screen
+into folders, classes and routes, and `ScreenWriter`
+(`commands/create/screen_writer.dart`) writes the files for `create feature`
+(its first screen, `--screen`, `list` by default) and `create screen`.
+`create bloc --screen` adds a bloc to one of them. The auth feature follows it
+(`templates/auth/`): one state and view model per screen, and the session in
+`presentation/shared/`.
 
 ### Flavors are read from `flavorizr.yaml`
 
@@ -135,13 +150,19 @@ an entry names a task only when `tasks.json` has it. `create firebase-apps`
 runs `flutterfire configure` per flavor, all in one Firebase project, and
 `main.dart` keeps `Firebase.initializeApp()` without options.
 
+### `init` is a plan, then its steps
+
+`commands/init_command.dart` runs the steps and `lib/src/init/` holds them:
+`InitOptions` (the labels, what `--all` selects and the rules between them),
+`InitChecklists` (the questions), `InitPlan` (the packages, catalog specs and
+widgets a selection means) and `NativePatcher` (the Android and iOS files).
+
 ### Presets only tick the checklists
 
-`InitCommand.presets` (`commands/init_command.dart`, the `InitPreset` class
-in `utils/init_presets.dart`) is the "Project type" question: each preset
+`InitCommand.presets` (the `InitPreset` class in `utils/init_presets.dart`) is the "Project type" question: each preset
 pre-ticks checklist labels and locks a few. Nothing records the preset, so
 no later command may depend on it. The dependency rules between options
-live in `InitCommand.reconcileSelection`, and `test/init_presets_test.dart`
+live in `InitOptions.reconcile`, and `test/init_presets_test.dart`
 fails on a preset those rules would change. A new option a preset should
 tick goes in that preset's `selected` set.
 
@@ -214,7 +235,7 @@ YAML, a missing program, a question with no terminal) into one sentence
 through `MoarchRunner.explain`. Names go through `StringUtils` for what Dart,
 Flutter and the platforms take, then through `ProjectDeclarations`
 (`utils/project_declarations.dart`), which reads the classes and enums the
-project declares: `create feature`, `bloc` and `scope` refuse a name that
+project declares: `create feature`, `screen`, `bloc` and `scope` refuse a name that
 would declare one twice, and say which file has it. A generator that declares
 a new class adds its suffix to that check. A command that prompts takes the
 `hasTerminal` gate `UpdateCommand` has.
@@ -304,10 +325,14 @@ CocoaPods, so `podfile_utils` only narrows a Podfile that is already there.
 flutter_local_notifications compile against. Generated files that get
 patched later carry an anchor comment — `injector_utils.dart` inserts get_it
 registrations above `// moarch:registrations`, `router_utils.dart` each
-feature's path and `GoRoute` above `// moarch:routes`, and
+screen's path in `config/router/app_routes.dart` and its `GoRoute` in the
+feature's `presentation/<feature>_routes.dart`, a list `app_router.dart`
+spreads, all above `// moarch:routes`, and
 `api_constants_utils.dart` each feature's endpoint above `// moarch:endpoints`;
 the anchors are load-bearing and say so in the generated source.
-`dart_source.dart` holds the import-and-insert helpers they use.
+`dart_source.dart` holds the import-and-insert helpers they use. With auth,
+who may open what is the pure function in `config/router/auth_redirect.dart`,
+which has its own generated test.
 
 What a service needs declared in `AndroidManifest.xml` / `Info.plist`
 (permissions, receivers, `<queries>`, usage descriptions) is one table,
@@ -361,6 +386,14 @@ it. Anything else is reported. It never touches `lib/shared/widgets/`, which
   shape. `AppInputConfig` is how inputs behave and nothing else reads it. Do
   not add a config class per widget.
 
+What the app says by itself is `AppTexts` (`core/constants/app_texts.dart`,
+`templates/core/app_texts_templates.dart`): the kit, the validators, the errors
+and `runAction`'s fallback, in English, plus Portuguese in a localized project.
+Widgets read `AppTexts.of(context)`; code with no context reads
+`AppTexts.current`, which `main.dart` keeps on the app's language. It is not in
+the `.arb` or JSON files because `update` refreshes the code that reads it and
+never touches those. A new default word is an entry there, never a literal.
+
 The two fonts are files, not templates: `templates/assets/` holds each `.ttf`
 in base64 (a globally activated CLI cannot read its own package's files), and
 `BundledFont` names the family, the asset path and the license. `init` writes
@@ -385,10 +418,14 @@ is the drift counterpart of the JSON cache: `DriftTableBuilder`
 holds. A field no column fits is refused rather than guessed. `AppDatabase`
 is rendered from what is on disk (`ScaffoldContext.featureTables`,
 `databaseSchemaVersion`), which is what lets `update app-database` refresh it
-without dropping a table. The command rewrites a file only while it is still
-what moarch wrote (the JSON datasource template, a manifest hash) and prints
-the edit otherwise; a datasource already on a table gets only its `_row`
-mapping replaced, so the queries a developer added survive a re-run.
+without dropping a table. `FeatureTablePlan`
+(`commands/create/feature_table_plan.dart`) works out every edit before the
+first write, and writes them with rollback. It rewrites a file only while it is
+still what moarch wrote (the JSON datasource template, a manifest hash) and
+prints the edit otherwise; a datasource already on a table gets only its `_row`
+mapping replaced, so the queries a developer added survive a re-run. Where
+records exist only on the device it refuses and prints the migration, unless
+`--manual-migration` says the developer takes care of it.
 
 ### The guides are one table
 
@@ -417,7 +454,8 @@ import). `analyzer` is supported from 10 to 14, so AST access goes through
 parameter classes were folded together in 13, so never match
 `SimpleFormalParameter` / `FieldFormalParameter` or call `argumentExpression`
 directly. Orchestrators return a `TestGenResult` and print nothing; the
-command owns the `Logger`. Tests: `test/testgen/`, where
+command owns the `Logger`. An action that calls a private method is read
+through it (`AstHelpers.privateHelperBody`). Tests: `test/testgen/`, where
 `moarch_conventions_test.dart` covers the moarch-specific shapes.
 
 `ProjectInspector` (`lib/src/utils/project_inspector.dart`) is the checks
@@ -519,7 +557,7 @@ lib/config/di/{injector,external_module,core_module,data_module,feature_module,
 lib/config/{env,theme,router,firebase}
 lib/core/{constants,database,errors,network,security,services,sync,utils}
 lib/features/<feature>/{data/{datasources,models,repositories,tables},
-                        presentation/{notifiers|blocs,states,views,pages}}
+                        presentation/{<screen>/,shared/,<feature>_routes.dart}}
 lib/shared/{widgets,views}/      README.md   docs/*.md   .moarch.yaml   .fvmrc
 assets/{brand/launcher,fonts,icons,images}/
 AGENTS.md   CLAUDE.md   .agents/skills/   .claude/{skills,settings.json}   .gemini/   .mcp.json
@@ -535,6 +573,12 @@ reintroduce a `domain/` folder, repository interfaces, entities or
 
 Generated projects are FVM-pinned, so their commands run as `fvm flutter …` /
 `fvm dart …`, and model/env codegen is `build_runner`.
+
+## The package's docs
+
+`README.md` is what pub.dev shows, kept to what someone decides and starts
+with. The reference is `docs/guides/`, one file per topic; `docs/` is left out
+of the published package, and pub.dev points relative links at GitHub.
 
 ## Skills
 

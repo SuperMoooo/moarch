@@ -236,13 +236,13 @@ class ApiGenerateCommand extends Command<int> {
     final describing = describingSpecs
         .map(ScaffoldCatalog.byName)
         .nonNulls
-        .where((spec) => context.hasFile(spec.pathIn(context)));
+        .where((spec) => context.hasFile(spec.path));
     for (final path in [
       p.join(root, '.fvmrc'),
       p.join(root, ApiClientTemplates.configPath),
       InjectorUtils.fileFor(libPath),
       InjectorUtils.dataFileFor(libPath),
-      for (final spec in describing) context.resolve(spec.pathIn(context)),
+      for (final spec in describing) context.resolve(spec.path),
     ]) {
       if (File(path).existsSync()) unreadable.read(File(path));
     }
@@ -502,7 +502,7 @@ class ApiGenerateCommand extends Command<int> {
       if (spec == null) continue;
       if (refreshUntouched(context, manifest, spec) == RefreshOutcome.edited) {
         todo.add(
-          '${spec.pathIn(context)} was edited: `moarch update ${spec.name} '
+          '${spec.path} was edited: `moarch update ${spec.name} '
           '--diff` shows what the API client adds to it.',
         );
       }
@@ -522,7 +522,7 @@ class ApiGenerateCommand extends Command<int> {
     ProjectManifest manifest,
   ) {
     for (final spec in _apiSkillsToWrite(context, manifest)) {
-      final file = File(context.resolve(spec.pathIn(context)));
+      final file = File(context.resolve(spec.path));
       final content = spec.template(context);
       file.parent.createSync(recursive: true);
       file.writeAsStringSync(content);
@@ -544,7 +544,7 @@ class ApiGenerateCommand extends Command<int> {
           ScaffoldCatalog.byName('claude-skill-${skill.slug}'),
         ],
       ].nonNulls.where((spec) {
-        final relative = spec.pathIn(context);
+        final relative = spec.path;
         return !context.hasFile(relative) && manifest?.files[relative] == null;
       }).toList();
 

@@ -132,6 +132,7 @@ class _EventVisitor extends RecursiveAstVisitor<void> {
           type: type,
           isNamed: param.isNamed,
           isNullable: type.endsWith('?'),
+          isRequired: param.isRequired,
           defaultValue: _defaultValue(source),
         ),
       );

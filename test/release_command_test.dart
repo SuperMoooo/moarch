@@ -81,6 +81,27 @@ void main() {
       },
     );
 
+    test('--changelog keeps the entry under a CRLF title', () async {
+      file(
+        'CHANGELOG.md',
+      ).writeAsStringSync('# Changelog\r\n\r\n## 1.2.0\r\n\r\n- old\r\n');
+      expect(await run(['patch', '--changelog']), 0);
+      expect(
+        file('CHANGELOG.md').readAsStringSync(),
+        '# Changelog\r\n\r\n## 1.2.1\r\n\r\n- TODO: what changed for users.'
+        '\r\n\r\n## 1.2.0\r\n\r\n- old\r\n',
+      );
+    });
+
+    test('a changelog it cannot read leaves the version as it was', () async {
+      file('CHANGELOG.md').writeAsBytesSync([0x23, 0x20, 0xE9, 0x0A]);
+      await expectLater(
+        run(['patch', '--changelog']),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(file('pubspec.yaml').readAsStringSync(), contains('1.2.0+14'));
+    });
+
     test('refuses an unknown part', () async {
       expect(await run(['huge']), 64);
     });

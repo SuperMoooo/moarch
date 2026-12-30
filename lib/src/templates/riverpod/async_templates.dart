@@ -140,7 +140,7 @@ class AppAsyncView<T> extends StatelessWidget {
       final error = state.error;
       if (error != null && !state.isLoading) {
         return ErrorView(
-          title: errorTitle ?? 'Something went wrong',
+          title: errorTitle,
           message: _messageFor(error),
           onRetry: onRetry,
         );
@@ -157,8 +157,8 @@ class AppAsyncView<T> extends StatelessWidget {
 
     if (isEmpty?.call(data) ?? false) {
       return EmptyView(
-        title: emptyTitle ?? 'Nothing here yet',
-        message: emptyMessage ?? 'No items are available right now.',
+        title: emptyTitle,
+        message: emptyMessage,
         icon: emptyIcon ?? Icons.inbox_outlined,
         actionLabel: emptyActionLabel,
         onAction: onEmptyAction,

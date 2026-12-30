@@ -37,20 +37,9 @@ void main() {
       out,
       contains('<uses-permission android:name="android.permission.CAMERA"/>'),
     );
-    expect(
-      out,
-      contains(
-        '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>',
-      ),
-    );
-    // Replaced by READ_MEDIA_IMAGES from API 33 on.
-    expect(
-      out,
-      contains(
-        '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" '
-        'android:maxSdkVersion="32"/>',
-      ),
-    );
+    // The system pickers need neither, and Google Play restricts the first.
+    expect(out, isNot(contains('READ_MEDIA_IMAGES')));
+    expect(out, isNot(contains('READ_EXTERNAL_STORAGE')));
     expect(
       PlatformRequirement.media.patchPlist(_plist),
       contains('<key>NSCameraUsageDescription</key>'),

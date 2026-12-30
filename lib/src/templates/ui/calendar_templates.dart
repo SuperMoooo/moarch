@@ -10,6 +10,7 @@ import 'package:table_calendar/table_calendar.dart';
 
 import '../app_variants.dart';
 import '../../../core/constants/app_design.dart';
+import '../../../core/constants/app_texts.dart';
 
 /// How much of the month [AppCalendar] shows at once.
 enum AppCalendarFormat { month, twoWeeks, week }
@@ -278,10 +279,10 @@ class _AppCalendarState extends State<AppCalendar> {
     );
   }
 
-  static const Map<CalendarFormat, String> _formatLabels = {
-    CalendarFormat.month: 'Month',
-    CalendarFormat.twoWeeks: '2 weeks',
-    CalendarFormat.week: 'Week',
+  Map<CalendarFormat, String> get _formatLabels => {
+    CalendarFormat.month: AppTexts.of(context).month,
+    CalendarFormat.twoWeeks: AppTexts.of(context).twoWeeks,
+    CalendarFormat.week: AppTexts.of(context).week,
   };
 
   // table_calendar's own header buttons need the framework's Material, which a material_ui app does not have.

@@ -20,7 +20,7 @@ class ErrorTemplates {
     final withFirebase = hasFirebase || hasFirebaseAuth;
 
     const catchError =
-        r"    appLogger.e('[AppException] — $message', error: error, stackTrace: stackTrace);";
+        r"    appLogger.e('[AppException] — $error', error: error, stackTrace: stackTrace);";
     final imports = [
       if (hasDio) "import 'package:dio/dio.dart';",
       // firebase_auth re-exports FirebaseException; importing firebase_core
@@ -42,7 +42,7 @@ class ErrorTemplates {
     // Collection is toggled off for debug builds in main.dart, so these are
     // safe to leave unconditional.
     final crashlyticsFromError = hasCrashlytics
-        ? '\n    FirebaseCrashlytics.instance.recordError(error, stackTrace, reason: message);'
+        ? '\n    FirebaseCrashlytics.instance.recordError(error, stackTrace);'
         : '';
     final crashlyticsDio = hasCrashlytics
         ? '\n      FirebaseCrashlytics.instance.recordError(dioError, dioError.stackTrace, reason: message);'
@@ -113,10 +113,10 @@ final class _ServerError {
   factory AppException.fromDioError(DioException dioError) {
     try {
       final error = _ServerError.from(dioError.response?.data);
-      final message = error.message ?? dioError.message ?? 'Unknown error';
+      final message = error.message ?? AppTexts.current.unexpectedError;
       final statusCode = dioError.response?.statusCode;
       final code = error.code;$requestIdRead
-      appLogger.e('[AppException] — \$message (\${code ?? 'no code'}$requestIdLog)', error: dioError, stackTrace: dioError.stackTrace);$crashlyticsDio$sentryDio
+      appLogger.e('[AppException] — \${statusCode ?? dioError.type.name} \$message (\${code ?? 'no code'}$requestIdLog)', error: dioError, stackTrace: dioError.stackTrace);$crashlyticsDio$sentryDio
       return switch (statusCode) {
         404 => NotFoundException(message: message, statusCode: statusCode, code: code$requestIdArgument),
         401 || 403 || 423 => AuthException(message: message, statusCode: statusCode, code: code$requestIdArgument),
@@ -124,7 +124,7 @@ final class _ServerError {
       };
     } catch (error) {
       appLogger.e('[AppException] — \$error', error: error, stackTrace: dioError.stackTrace);$crashlyticsDioCatch$sentryDioCatch
-      return const UnknownException(message: 'Unknown error');
+      return UnknownException(message: AppTexts.current.unexpectedError);
     }
   }
 ''';
@@ -134,7 +134,7 @@ final class _ServerError {
     final firebaseFactory =
         '''
   factory AppException.fromFirebaseError(FirebaseException error) {
-    final message = error.message ?? 'Unknown error';
+    final message = error.message ?? AppTexts.current.unexpectedError;
 
     appLogger.e(
       '[AppException] — \${error.plugin}/\${error.code}',
@@ -144,26 +144,26 @@ final class _ServerError {
 
     switch (error.code) {
       case 'permission-denied':
-        return const AuthException(
-          message: "You don't have access to this data",
+        return AuthException(
+          message: AppTexts.current.accessDenied,
         );
       case 'unauthenticated':
-        return const AuthException(message: 'Please sign in to continue');
+        return AuthException(message: AppTexts.current.signInFirst);
       case 'not-found':
-        return const NotFoundException(message: 'Not found');
+        return NotFoundException(message: AppTexts.current.notFound);
       case 'already-exists':
-        return const ServerException(message: 'That record already exists');
+        return ServerException(message: AppTexts.current.alreadyExists);
       case 'unavailable':
       case 'deadline-exceeded':
-        return const NetworkException(
-          message: 'Could not reach the server. Check your connection',
+        return NetworkException(
+          message: AppTexts.current.serverUnreachable,
         );
       case 'resource-exhausted':
-        return const ServerException(
-          message: 'Quota exceeded. Try again later',
+        return ServerException(
+          message: AppTexts.current.quotaExceeded,
         );
       case 'cancelled':
-        return const CancelledException(message: 'Cancelled');
+        return CancelledException(message: AppTexts.current.cancelled);
       default:
         return ServerException(message: message);
     }
@@ -185,34 +185,34 @@ final class _ServerError {
       case 'invalid-credential':
       case 'user-not-found':
       case 'wrong-password':
-        return const AuthException(message: 'Wrong email or password');
+        return AuthException(message: AppTexts.current.wrongCredentials);
       case 'invalid-email':
-        return const AuthException(message: 'Invalid email address');
+        return AuthException(message: AppTexts.current.invalidEmail);
       case 'user-disabled':
-        return const AuthException(message: 'This account has been disabled');
+        return AuthException(message: AppTexts.current.accountDisabled);
       case 'email-already-in-use':
-        return const AuthException(
-          message: 'That email is already registered',
+        return AuthException(
+          message: AppTexts.current.emailTaken,
         );
       case 'weak-password':
-        return const AuthException(message: 'Password is too weak');
+        return AuthException(message: AppTexts.current.weakPassword);
       case 'operation-not-allowed':
         // Enable the provider in Firebase console → Authentication.
-        return const AuthException(
-          message: 'This sign-in method is not enabled',
+        return AuthException(
+          message: AppTexts.current.signInMethodOff,
         );
       case 'account-exists-with-different-credential':
       case 'credential-already-in-use':
-        return const AuthException(
-          message: 'That account is already linked to another sign-in method',
+        return AuthException(
+          message: AppTexts.current.accountLinkedElsewhere,
         );
       case 'requires-recent-login':
-        return const AuthException(
-          message: 'Please sign in again to finish this action',
+        return AuthException(
+          message: AppTexts.current.signInAgain,
         );
       case 'too-many-requests':
-        return const AuthException(
-          message: 'Too many attempts. Try again later',
+        return AuthException(
+          message: AppTexts.current.tooManyAttempts,
         );
       case 'network-request-failed':
         return AppException.noInternet();
@@ -221,7 +221,7 @@ final class _ServerError {
       case 'cancelled-popup-request':
         return AppException.cancelled();
       default:
-        return AuthException(message: error.message ?? 'Authentication failed');
+        return AuthException(message: error.message ?? AppTexts.current.authenticationFailed);
     }
   }
 ''';
@@ -234,6 +234,7 @@ final class _ServerError {
 
     return DartSource.format('''
 $imports
+import '../../core/constants/app_texts.dart';
 import '../../core/utils/app_logger.dart';$requestIdImport
 
 /// The kind of a failure as a value.
@@ -262,6 +263,13 @@ sealed class AppException implements Exception {
   /// to the backend's log lines for it.
   final String? requestId;
 
+  /// Whether the server understood the request and said no: asking again
+  /// changes nothing. False for a server or a connection that is down.
+  bool get isRefusal => switch (statusCode) {
+    408 || 429 || null => false,
+    final status => status >= 400 && status < 500,
+  };
+
   /// Which kind this is, as a value.
   AppExceptionType get type => switch (this) {
     NetworkException() => AppExceptionType.network,
@@ -277,19 +285,18 @@ sealed class AppException implements Exception {
       '\$runtimeType(message: \$message, statusCode: \$statusCode, code: \$code, requestId: \$requestId)';
 
   factory AppException.noInternet() =>
-      const NetworkException(message: 'No internet connection');
+      NetworkException(message: AppTexts.current.noInternet);
 
   factory AppException.sessionExpired() =>
-      const ServerException(message: 'Session expired', statusCode: 401);
+      ServerException(message: AppTexts.current.sessionExpired, statusCode: 401);
 
   /// The user dismissed the flow.
   factory AppException.cancelled() =>
-      const CancelledException(message: 'Cancelled');
+      CancelledException(message: AppTexts.current.cancelled);
 
   factory AppException.fromError(Object error, StackTrace stackTrace) {
-    final message = error.toString();
 $catchError$crashlyticsFromError$sentryFromError
-    return UnknownException(message: message);
+    return UnknownException(message: AppTexts.current.unexpectedError);
   }
 
 $factories

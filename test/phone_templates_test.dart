@@ -266,7 +266,7 @@ void main() {
   });
 
   group('searchPickerSheet', () {
-    final output = SharedTemplates.searchPickerSheet();
+    final output = searchPickerSheetTemplate();
 
     test('is generic over the row, and hands the row back', () {
       expect(
@@ -338,7 +338,7 @@ void main() {
   });
 
   group('appDropdown searchable', () {
-    final output = SharedTemplates.appDropdown();
+    final output = appDropdownTemplate();
 
     test('keeps one widget and one callback for both forms', () {
       expect(output, contains('final bool? searchable;'));
@@ -361,7 +361,7 @@ void main() {
         ),
       );
       expect(
-        SharedTemplates.appInputConfig(),
+        appInputConfigTemplate(),
         contains('this.searchableThreshold = 30'),
       );
     });

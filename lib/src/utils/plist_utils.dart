@@ -55,8 +55,9 @@ class PlistUtils {
     List<String> values,
   ) {
     final keyTag = '<key>$key</key>';
+    if (!content.contains(keyTag)) return ensureArray(content, key, values);
+    content = _openEmptyArray(content, key);
     final keyAt = content.indexOf(keyTag);
-    if (keyAt == -1) return ensureArray(content, key, values);
 
     final open = RegExp(
       r'\s*<array>',
@@ -108,6 +109,7 @@ class PlistUtils {
         '\t\t\t</array>\n'
         '\t\t</dict>\n';
 
+    content = _openEmptyArray(content, 'CFBundleURLTypes');
     final keyIndex = content.indexOf('<key>CFBundleURLTypes</key>');
     if (keyIndex == -1) {
       final insertAt = content.lastIndexOf('</dict>');
@@ -125,6 +127,14 @@ class PlistUtils {
     final insertAt = arrayStart + '<array>'.length;
     return content.replaceRange(insertAt, insertAt, '\n${entry.trimRight()}');
   }
+
+  /// [content] with [key]'s `<array/>`, which Xcode writes for a list it
+  /// emptied, as an opening and a closing tag to add between.
+  static String _openEmptyArray(String content, String key) =>
+      content.replaceFirstMapped(
+        RegExp('(<key>${RegExp.escape(key)}</key>\\s*)<array\\s*/>'),
+        (match) => '${match[1]}<array>\n\t</array>',
+      );
 
   /// The `<string>` value following `<key>[key]</key>` in [content], or null.
   ///

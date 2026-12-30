@@ -36,7 +36,7 @@ inside it.
    cd demo_riverpod
    fvm use --force            # needs FVM; creates .fvm/flutter_sdk
    fvm flutter pub get
-   fvm dart run build_runner build --delete-conflicting-outputs
+   fvm dart run build_runner build
    fvm flutter analyze
    fvm flutter test
    ```
@@ -47,8 +47,10 @@ inside it.
 
 4. **Exercise the commands** you changed, on the scaffolded project:
    `dart run <repo>/bin/main.dart create feature orders --all -p lib`,
+   `create screen orders create -p lib`,
    `create widget <name>`, `create tests`, `update --list`, `doctor` — then
-   analyze again.
+   analyze again. `tool/check_scaffold.sh <riverpod|bloc> <all|preset>
+   <dir>` does steps 1 to 4 for the options CI checks.
 
 5. **Report** each failure with the generated file and line and the
    template it came from. Fix the template, not the generated file, and

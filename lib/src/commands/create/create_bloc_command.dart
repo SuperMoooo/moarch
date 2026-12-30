@@ -7,16 +7,18 @@ import 'package:path/path.dart' as p;
 import '../../templates/stack_templates.dart';
 import '../../utils/file_utils.dart';
 import '../../utils/injector_utils.dart';
+import '../../utils/manifest_saver.dart';
 import '../../utils/project_declarations.dart';
 import '../../utils/project_paths.dart';
+import '../../utils/screen_names.dart';
 import '../../utils/state_management.dart';
 import '../../utils/string_utils.dart';
+import 'screen_writer.dart';
 
 /// Adds one state + event + bloc trio to a feature that already exists.
 ///
-/// `create feature` scaffolds a whole feature; this is for the second screen
-/// in one — a detail bloc beside the list bloc — where the repository and the
-/// data layer are already there and only the presentation side is missing.
+/// `create screen` writes a bloc with its view; this is for a bloc without
+/// one: shared by several screens, or a second one in a screen's folder.
 class CreateBlocCommand extends Command<int> {
   /// Creates the bloc generator command.
   CreateBlocCommand({required Logger logger}) : _logger = logger {
@@ -25,6 +27,13 @@ class CreateBlocCommand extends Command<int> {
       abbr: 'p',
       defaultsTo: 'lib',
       help: 'Path to the lib/ directory, or the project root holding it.',
+    );
+    argParser.addOption(
+      'screen',
+      defaultsTo: ScreenNames.sharedFolder,
+      help:
+          'The folder under presentation/ it goes in: a screen, or the one '
+          'for what screens share.',
     );
   }
 
@@ -59,10 +68,9 @@ class CreateBlocCommand extends Command<int> {
     if (!stateManagement.isBloc) {
       _logger.err('This project uses Riverpod, not flutter_bloc.');
       _logger.info(
-        '  `moarch create feature <name>` generates a state + '
-        'notifier pair,',
+        '  `moarch create screen <feature> <name>` adds a view with its state '
+        'and notifier.',
       );
-      _logger.info('  and `moarch init` is where the stack is chosen.');
       return 1;
     }
 
@@ -78,7 +86,14 @@ class CreateBlocCommand extends Command<int> {
     final featureName = StringUtils.toSnakeCase(rest[0]);
     final blocName = StringUtils.toSnakeCase(rest[1]);
     final className = StringUtils.toPascalCase(rest[1]);
-    final varName = StringUtils.toCamelCase(rest[1]);
+    final folder = StringUtils.toSnakeCase(
+      argResults?['screen'] as String? ?? ScreenNames.sharedFolder,
+    );
+    final names = ScreenNames.loneBloc(
+      feature: featureName,
+      name: blocName,
+      folder: folder,
+    );
 
     final featurePath = p.join(libPath, 'features', featureName);
     if (!Directory(featurePath).existsSync()) {
@@ -87,12 +102,17 @@ class CreateBlocCommand extends Command<int> {
       return 1;
     }
 
-    final blocFile = p.join(
-      featurePath,
-      'presentation',
-      'blocs',
-      templates.holderFile(blocName),
-    );
+    final folderPath = p.join(featurePath, 'presentation', folder);
+    if (folder != ScreenNames.sharedFolder &&
+        !Directory(folderPath).existsSync()) {
+      _logger.err('$featureName has no $folder screen.');
+      _logger.info(
+        '  Create it first: moarch create screen $featureName $folder',
+      );
+      return 1;
+    }
+
+    final blocFile = p.join(folderPath, templates.holderFile(blocName));
     if (File(blocFile).existsSync()) {
       _logger.err(
         '${className}Bloc already exists at '
@@ -103,7 +123,7 @@ class CreateBlocCommand extends Command<int> {
 
     final clash = ProjectDeclarations.read(libPath).clashProblem(
       [
-        for (final suffix in ['Bloc', 'Event', 'Started', 'State'])
+        for (final suffix in ScreenWriter.holderSuffixes(templates))
           '$className$suffix',
       ],
       name: rest[1],
@@ -137,41 +157,12 @@ class CreateBlocCommand extends Command<int> {
     var patch = InjectorPatchResult.none;
 
     try {
-      // The bloc mixes in ActionBlocMixin from here — write it if the project
-      // lacks it.
-      final actionBase = p.join(
-        libPath,
-        'core',
-        'utils',
-        templates.actionBaseFile,
-      );
-      await FileUtils.writeFile(actionBase, templates.actionBase());
-      await FileUtils.writeDartFile(
-        p.join(
-          featurePath,
-          'presentation',
-          templates.stateDir,
-          '${blocName}_state.dart',
-        ),
-        templates.featureState(blocName, className),
-      );
-      await FileUtils.writeDartFile(
-        p.join(featurePath, 'presentation', 'blocs', '${blocName}_event.dart'),
-        templates.featureEvent(blocName, className),
-      );
-      await FileUtils.writeDartFile(
-        blocFile,
-        templates.featureHolder(
-          blocName,
-          className,
-          varName,
-          hasRepository: hasRepository,
-          // The feature's repository, not one named after this bloc: a
-          // second screen in a feature reads the same data layer.
-          repositoryName: featureName,
-          repositoryClass: featureClass,
-        ),
-      );
+      await ScreenWriter(
+        libPath: libPath,
+        templates: templates,
+        screen: names,
+        manifests: ManifestSaver(logger: _logger),
+      ).writeHolder(hasRepository: hasRepository);
       patch = await InjectorUtils.register(
         libPath,
         className: className,
@@ -189,6 +180,7 @@ class CreateBlocCommand extends Command<int> {
           // Its own file, though: a second bloc in a feature is not named
           // after the feature.
           blocFileName: blocName,
+          screenFolder: folder,
         ),
       );
 
@@ -202,9 +194,9 @@ class CreateBlocCommand extends Command<int> {
 
     _logger.success('');
     _logger.info('  features/$featureName/presentation/');
-    _logger.info('  ├── blocs/${blocName}_state.dart');
-    _logger.info('  ├── blocs/${blocName}_event.dart');
-    _logger.info('  └── blocs/${blocName}_bloc.dart');
+    _logger.info('  ├── $folder/${blocName}_state.dart');
+    _logger.info('  ├── $folder/${blocName}_event.dart');
+    _logger.info('  └── $folder/${blocName}_bloc.dart');
     _logger.info('');
 
     if (patch.complete) {

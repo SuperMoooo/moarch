@@ -128,7 +128,10 @@ void main() {
     });
 
     test('an empty table says so, or says what you tell it', () {
-      expect(output, contains("this.emptyLabel = 'Nothing to show',"));
+      expect(
+        output,
+        contains('emptyLabel ?? AppTexts.of(context).nothingToShow'),
+      );
       expect(output, contains('final builder = emptyBuilder;'));
       expect(output, contains('if (builder != null) return builder(context);'));
     });

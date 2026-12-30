@@ -1,3 +1,4 @@
+import 'support/screens.dart';
 import 'package:moarch/src/templates/riverpod/async_templates.dart';
 import 'package:moarch/src/templates/riverpod/feature_templates.dart';
 import 'package:moarch/src/utils/widget_catalog.dart';
@@ -214,15 +215,13 @@ void main() {
 
   group('the generated view', () {
     final output = FeatureTemplates.view(
-      'orders',
-      'Orders',
-      'orders',
+      listScreen('orders'),
       hasNotifier: true,
     );
 
     test('is built on the two widgets rather than on its own mapping', () {
-      expect(output, contains('AppAsyncView<OrdersState>('));
-      expect(output, contains('ref.listenAction<OrdersState>('));
+      expect(output, contains('AppAsyncView<OrdersListState>('));
+      expect(output, contains('ref.listenAction<OrdersListState>('));
       expect(
         output,
         contains("import '../../../../shared/widgets/app_async_view.dart';"),
@@ -245,20 +244,20 @@ void main() {
     test('draws the feature skeleton while loading', () {
       expect(
         output,
-        contains('skeleton: (context) => const OrdersSkeleton(),'),
+        contains('skeleton: (context) => const OrdersListSkeleton(),'),
       );
-      expect(output, contains("import '../widgets/orders_skeleton.dart';"));
+      expect(output, contains("import 'widgets/orders_list_skeleton.dart';"));
       expect(output, contains('builder: _body,'));
       expect(
         output,
-        contains('Widget _body(BuildContext context, OrdersState state) {'),
+        contains('Widget _body(BuildContext context, OrdersListState state) {'),
       );
     });
 
     test('offers the retry that ErrorView draws a button for', () {
       expect(
         output,
-        contains('onRetry: () => ref.invalidate(ordersNotifierProvider),'),
+        contains('onRetry: () => ref.invalidate(ordersListNotifierProvider),'),
       );
     });
 
@@ -270,14 +269,12 @@ void main() {
 
     test('a view without a notifier stays a plain screen', () {
       final plain = FeatureTemplates.view(
-        'orders',
-        'Orders',
-        'orders',
+        listScreen('orders'),
         hasNotifier: false,
       );
       expect(plain, isNot(contains('AppAsyncView')));
       expect(plain, isNot(contains('listenAction')));
-      expect(plain, contains('class OrdersView extends StatelessWidget {'));
+      expect(plain, contains('class OrdersListView extends StatelessWidget {'));
     });
   });
 

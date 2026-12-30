@@ -113,7 +113,7 @@ void main() {
       expect(
         presentation,
         contains(
-          "import '../../features/orders/presentation/blocs/orders_bloc.dart';",
+          "import '../../features/orders/presentation/list/orders_bloc.dart';",
         ),
       );
       // The bloc's constructor names it, so the repository has to be in

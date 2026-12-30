@@ -1,3 +1,4 @@
+import '../auth/auth_screen_templates.dart';
 import '../../utils/dart_source.dart';
 import '../../utils/injector_utils.dart';
 import '../../utils/service_options.dart';
@@ -467,16 +468,23 @@ ${_body(entries, _dataAnchor)}}
         "import '../../core/services/language_service.dart';",
       if (withAuthFeature) ...[
         "import '../../features/auth/data/repositories/auth_repository.dart';",
-        "import '../../features/auth/presentation/blocs/auth_bloc.dart';",
+        "import '../../features/auth/presentation/shared/auth_bloc.dart';",
+        for (final screen in AuthScreen.values)
+          "import '../../features/auth/presentation/${screen.file}/${screen.file}_bloc.dart';",
       ],
       "import 'injector.dart';",
     ].join('\n');
 
     final entries = <String>[
-      if (withAuthFeature)
+      if (withAuthFeature) ...[
         '''    ..registerLazySingleton<AuthBloc>(
       () => AuthBloc(getIt<AuthRepository>()),
     )''',
+        for (final screen in AuthScreen.values)
+          '''    ..registerFactory<${screen.className}Bloc>(
+      () => ${screen.className}Bloc(getIt<AuthRepository>()),
+    )''',
+      ],
       if (withLocalization)
         '    ..registerLazySingleton<LanguageCubit>(LanguageCubit.new)',
     ];

@@ -284,6 +284,7 @@ class ParamInfo {
     required this.type,
     this.isNamed = false,
     this.isNullable = false,
+    this.isRequired = true,
     this.defaultValue,
   });
 
@@ -298,6 +299,9 @@ class ParamInfo {
 
   /// Whether the parameter is nullable.
   final bool isNullable;
+
+  /// Whether a call must pass the parameter.
+  final bool isRequired;
 
   /// The default value expression when one is provided.
   final String? defaultValue;

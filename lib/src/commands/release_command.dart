@@ -4,6 +4,9 @@ import 'package:args/command_runner.dart';
 import 'package:mason_logger/mason_logger.dart';
 import 'package:path/path.dart' as p;
 
+import '../utils/file_utils.dart';
+import '../utils/project_file.dart';
+
 /// `moarch release` — the steps of shipping a build that are moarch's to do.
 class ReleaseCommand extends Command<int> {
   /// Creates the release command and its subcommands.
@@ -151,10 +154,17 @@ class BumpCommand extends Command<int> {
       return 0;
     }
 
-    pubspec.writeAsStringSync(
-      source.replaceRange(match.start, match.end, 'version: $next'),
-    );
-    if (withChangelog && part != 'build') _addChangelogEntry(root, next);
+    FileUtils.beginSession();
+    FileUtils.keepOriginal([pubspec.path, p.join(root, 'CHANGELOG.md')]);
+    try {
+      if (withChangelog && part != 'build') _addChangelogEntry(root, next);
+      pubspec.writeAsStringSync(
+        source.replaceRange(match.start, match.end, 'version: $next'),
+      );
+    } on FileSystemException {
+      FileUtils.rollback();
+      rethrow;
+    }
 
     _logger.success('  pubspec.yaml is at $next.');
     if (part == 'build') {
@@ -173,16 +183,15 @@ class BumpCommand extends Command<int> {
       _logger.info('  CHANGELOG.md created.');
       return;
     }
-    final source = file.readAsStringSync();
-    // Line endings normalized, or a CRLF changelog would get a second entry.
-    if (source.replaceAll('\r\n', '\n').contains('## ${version.name}\n')) {
-      return;
-    }
+    final onDisk = readProjectFile(file);
+    final source = onDisk.replaceAll('\r\n', '\n');
+    if (source.contains('## ${version.name}\n')) return;
     // Under the title (the first `# ` line) when there is one, else on top.
     final title = RegExp(r'^# .*\n+', multiLine: true).firstMatch(source);
     final at = title != null && title.start == 0 ? title.end : 0;
+    final next = '${source.substring(0, at)}$entry\n${source.substring(at)}';
     file.writeAsStringSync(
-      '${source.substring(0, at)}$entry\n${source.substring(at)}',
+      onDisk.contains('\r\n') ? next.replaceAll('\n', '\r\n') : next,
     );
     _logger.info('  CHANGELOG.md has a ${version.name} entry to fill in.');
   }

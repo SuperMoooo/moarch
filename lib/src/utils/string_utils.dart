@@ -1,3 +1,5 @@
+import 'screen_names.dart';
+
 /// Utility helpers for naming and casing conversions.
 class StringUtils {
   StringUtils._();
@@ -71,19 +73,19 @@ class StringUtils {
   /// body either, which is where datasources read `ApiConstants.<name>`.
   static const Set<String> _asyncKeywords = {'await', 'yield'};
 
-  /// Feature names whose generated classes (`<Name>View`, `<Name>State`,
+  /// Screen names whose generated classes (`<Name>View`, `<Name>State`,
   /// `<Name>Page`, `<Name>Notifier`, the skeleton...) are ones the files that
   /// use them also import from material_ui, cupertino_ui, flutter_riverpod
-  /// or flutter_bloc: `list` gives `ListView`, `connection` gives
-  /// `ConnectionState`, and the project stops compiling (`ambiguous_import`).
+  /// or flutter_bloc: the `scroll` screen of `custom` gives
+  /// `CustomScrollView`, and the project stops compiling (`ambiguous_import`).
   ///
-  /// Measured, not guessed: a feature was created, on both stacks, for every
+  /// Measured, not guessed: a screen was created, on both stacks, for every
   /// public class those packages declare (Flutter 3.50, material_ui 1.12,
   /// flutter_riverpod 3.5, flutter_bloc 9.1) whose name is such a prefix plus
   /// a generated suffix, and `flutter analyze` kept the ones that broke.
   /// Names a declaration shadows (`stream`: `StreamNotifier` is declared
   /// where it is used) compile and are not here.
-  static const Set<String> _featureNamesFlutterTakes = {
+  static const Set<String> _screenNamesFlutterTakes = {
     'android',
     'animated_grid',
     'animated_list',
@@ -150,7 +152,7 @@ class StringUtils {
     'widget',
   };
 
-  /// The [_featureNamesFlutterTakes] whose clash is `<Name>State`, the only
+  /// The names in [_screenNamesFlutterTakes] whose clash is `<Name>State`, the only
   /// class of a lone bloc Flutter has one of: a `list` bloc is fine.
   static const Set<String> _blocNamesFlutterTakes = {
     'animated_grid',
@@ -267,9 +269,7 @@ class StringUtils {
   }
 
   /// [nameProblem] for a feature, plus a name whose constants would clash
-  /// with an `Object` member ([_objectMembers]), or whose generated classes
-  /// would clash with ones Flutter or the state packages export
-  /// ([_featureNamesFlutterTakes]).
+  /// with an `Object` member ([_objectMembers]).
   static String? featureNameProblem(String raw) {
     final problem = nameProblem(raw, what: 'feature');
     if (problem != null) return problem;
@@ -278,9 +278,30 @@ class StringUtils {
       return '"$raw" becomes "$constantName" in AppRoutes and ApiConstants, '
           'a member every Dart object has, so it cannot name a feature.';
     }
+    return null;
+  }
+
+  /// Why [screen] cannot be a screen of [feature], or null when it can.
+  ///
+  /// Its classes start with both names, so a reserved word is fine (`new`
+  /// gives `OrdersNew`) and what Flutter exports is checked against the pair.
+  static String? screenNameProblem(String feature, String screen) {
+    final folder = toSnakeCase(screen);
+    if (!RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(folder)) {
+      return '"$screen" is not a usable screen name: use letters, digits and '
+          'underscores, starting with a letter.';
+    }
+    if (_windowsDeviceName.hasMatch(folder)) {
+      return '"$screen" is a reserved device name on Windows and cannot name '
+          'a screen.';
+    }
+    if (folder == ScreenNames.sharedFolder) {
+      return 'presentation/shared/ holds what the screens of a feature share, '
+          'so "$screen" cannot name a screen.';
+    }
     return _flutterClashProblem(
-      raw,
-      takenNames: _featureNamesFlutterTakes,
+      '${feature}_$screen',
+      takenNames: _screenNamesFlutterTakes,
       suffix: 'View',
     );
   }

@@ -17,7 +17,6 @@ Size limit: each feature has at most 8 acceptance criteria and 6 tasks, in one p
 ## Decisions for the whole initiative
 - **B1 ships as 11.7.0.** 11.7.0 was never published, and pub.dev's latest is 11.6.1. B1 folds the 11.7.1 changelog entry into 11.7.0 and sets `pubspec.yaml` and `lib/src/version.dart` back to 11.7.0. For this release, that overrides the release skill's "bump again" rule. Each later brief bumps the version again. Decided by the user on 2026-12-02 and confirmed on 2026-12-03.
 - **Each brief ships on its own.** The ship station pushes straight to `main` on GitHub with no pull request. It then waits for CI on `main` to pass, and only then runs `dart pub publish` from this machine. No CI job publishes. Decided by the user on 2026-12-02 and 2026-12-03.
-- **Proof tests are parked in `docs/factory/harden-core/proofs/<area>/` until their brief starts.** The brief moves them back into `test/` as the failing tests the build station starts from. B1 excludes `docs/**` from the analyzer, so a brief that changes an API cannot turn CI red through a proof parked for a later brief.
 - **Findings are renumbered per area:** P for package-name and release, D for doctor and update, C for the create commands, and U for core-features. The prefixes keep them apart from core-features' U1-U45.
 - **Keep-records projects get a refusal, not a generated migration.** Where `create table` would hide or break on-device data, it refuses and prints the migration to write. Generating one would be new behaviour. Decided by the user on 2026-12-03.
 - **Project files are read through one helper.** A file that is not UTF-8 is reported, never thrown and never silently skipped. Every brief after B2 uses that helper. Decided by the user on 2026-12-03.
@@ -40,19 +39,19 @@ Size limit: each feature has at most 8 acceptance criteria and 6 tasks, in one p
 |---|---|---|---|---|
 | B1 | core-features | — | done (4 rounds) | shipped 2026-12-03 as 11.7.0 |
 | B2 | project-file-reads | B1 | yes | shipped 2026-12-29 as 12.1.0 |
-| B3 | create-table-safe-edits | B2 | yes | waiting |
-| B4 | keep-records-refusal | B3 | yes | waiting |
+| B3 | create-table-safe-edits | B2 | yes | built 2026-12-30 for 13.0.0, outside the factory |
+| B4 | keep-records-refusal | B3 | yes | built 2026-12-30 for 13.0.0, outside the factory |
 | B5 | create-table-fields | B1 | no | built 2026-12-29 for 12.0.0, outside the factory |
-| B6 | package-name-moves | B2 | yes | waiting |
-| B7 | package-name-ids | B6 | yes | waiting |
-| B8 | ios-patches | B1 | yes | waiting |
-| B9 | pubspec-sections | B1 | no | waiting |
-| B10 | manifest-writes | B1 | no | waiting |
-| B11 | release-changelog | B1 | no | waiting |
+| B6 | package-name-moves | B2 | yes | built 2026-12-30 for 13.0.0, outside the factory |
+| B7 | package-name-ids | B6 | yes | built 2026-12-30 for 13.0.0, outside the factory |
+| B8 | ios-patches | B1 | yes | built 2026-12-30 for 13.0.0, outside the factory |
+| B9 | pubspec-sections | B1 | no | built 2026-12-30 for 13.0.0, outside the factory |
+| B10 | manifest-writes | B1 | no | built 2026-12-30 for 13.0.0, outside the factory |
+| B11 | release-changelog | B1 | no | built 2026-12-30 for 13.0.0, outside the factory |
 | B12 | create-flavors-names | B1 | no | built 2026-12-29 for 12.0.0, outside the factory |
 | B13 | create-widget-theme-guards | B1 | no | built 2026-12-29 for 12.0.0, outside the factory |
 | B14 | generated-name-clashes | B1 | no | built 2026-12-29 for 12.0.0, outside the factory |
-| B15 | core-features-leftovers | B1 | no | waiting |
+| B15 | core-features-leftovers | B1 | no | built 2026-12-30 for 13.0.0, outside the factory |
 
 ### B1 core-features
 
@@ -63,95 +62,40 @@ Shipped 2026-12-03 as 11.7.0. It fixed core-features U1-U16, U19 (part) and U20-
 Shipped 2026-12-29 as 12.1.0. It fixed P9, P12, D8 and C10, except `create table`'s part of C10, which is B3's. Its records were removed once shipped; read them with `git show 54be86d:docs/factory/project-file-reads/spec.md` (also `attack-report.md`, `review.md`, `test-report.md`, `build-notes.md` and `status.md`).
 
 ### B3 create-table-safe-edits
-`create table` edits the developer's files in ways that can break the project:
-- It matches the datasource registration as a substring, so it moves another feature's registration (C1). Fixed for 12.0.1 on 2026-12-29, outside the factory; its proof is now `test/create_table_moves_only_its_own_feature_registration_test.dart`.
-- It has no rollback, so a failed write leaves the project half-moved (C9).
-- It decides the `schemaVersion` bump from whether the table file changed in this run. A re-run after a failed run therefore registers the table without the bump, and the bump must instead be decided from the tables `AppDatabase` already lists (C9's proof).
-- It writes the table before it reads `app_database.dart`, `local_cache.dart`, the datasource and `config/di/`, so one of those not being UTF-8 leaves the project half-moved (C10, from B2).
-- Its scan for names skips a file it cannot decode without naming it (C10, from B2).
-- It patches `_row` with a regex that can run on and delete the method after it, and it adds no to-do when the regex misses (C12).
 
-The fix:
-- Plan every edit before writing.
-- Write through `FileUtils` with rollback.
-- Match identifiers whole.
-- Decide the bump from `AppDatabase`.
-- Find `_row` by parsing it.
-
-A step that cannot be done safely becomes a to-do for the developer.
-Done when:
-- A failed run leaves every file and the manifest as they were, and exits 1 with a clear message.
-- `item` and `order_item` each move only their own registration.
-- A re-run never deletes the developer's code.
-- The two parked proofs pass, and so does the C1 proof already in `test/`.
-Findings: C1, C9, C10 (part), C12. Proofs in `proofs/create-commands/`: `create_table_bumps_schema_when_database_lacks_table_test.dart` and `create_table_updates_row_mapping_in_crlf_checkout_test.dart`.
+Built 2026-12-30 for 13.0.0. It fixed C9, C12 and `create table`'s part of C10 (C1 was fixed in 12.0.1): `FeatureTablePlan` works out every edit before the first write, which happens with rollback. The proofs are in `test/`.
 
 ### B4 keep-records-refusal
-A keep-records project is one where a feature has a local datasource and no remote one. There, `create table` breaks the user's data in two ways:
-- It moves the feature onto a new table, but nothing carries its existing `CacheEntries` rows across. After the upgrade the data is hidden, and the next sign-out deletes it.
-- After a model change, it bumps `schemaVersion` without adding the new column, so every save fails.
 
-Refuse both cases and print the migration the developer must write. Make the generated table's doc comment honest: it must not promise that the API refills the table on a keep-records project.
-Done when:
-- On a keep-records project, `create table` for a feature that already holds rows exits non-zero, writes nothing, and prints the steps.
-- The same holds for a changed model on an existing table.
-- The doc comment no longer promises an API refill there.
-Findings: C2, C3. Proof: `proofs/create-commands/create_table_keeps_records_that_live_only_on_the_device_test.dart`. Its expectations must change to the refusal.
+Built 2026-12-30 for 13.0.0. It fixed C2 and C3: `create table` refuses, writes nothing and prints the migration. `--manual-migration` goes ahead, for a developer who adds that migration or whose app is not installed anywhere yet; it is an addition to the brief, since without it an offline app could never move to a table. Proof: `test/create_table_keeps_records_that_live_only_on_the_device_test.dart`.
 
 ### B5 create-table-fields
 
 Built 2026-12-29 for 12.0.0. It fixed C4 and C15; the proofs are in `test/`.
 
 ### B6 package-name-moves
-`package-name` moves source files under any folder named like build output (`build`, `ephemeral`, `Pods`…) without rewriting their `package` line, so the app crashes at launch. A nested `lib/features/build/` folder is never rewritten. When the Kotlin source folder is a junction or link, the moves follow it and delete and write files outside the project. Skip only real build output at the project's own paths, rewrite every file that is moved, and never follow a link out of the project.
-Done when:
-- The moved-source proof passes.
-- A nested `build/` folder is rewritten.
-- A linked source folder stops the command before anything is written. Proved by a CLI run on Windows, where a junction needs no special rights.
-Findings: P1. Proof: `proofs/package-name/package_name_moved_source_package_test.dart`.
+
+Built 2026-12-30 for 13.0.0. It fixed P1; the proof is in `test/`, and `test/package_name_command_test.dart` covers a nested `build/` folder and a linked source folder.
 
 ### B7 package-name-ids
-`package-name` renames the wrong text:
-- It trusts any text its detection regexes match as an old id. A comment that reads `package for…` or a `$(BUNDLE_ID)` variable becomes a find-and-replace across the whole project (P3).
-- When both platforms share one old id and the new ids differ, it renames each mention by the folder it is in. That splits strings that must match across platforms: MethodChannel names, `DEEP_LINKS.md`, a root `fastlane/Appfile` (P2).
 
-The plan station must settle which id a shared string keeps.
-Done when: the shared-id and detected-ids proofs pass, and a detected id that is not a valid id stops the command before anything is written.
-Findings: P2, P3. Proofs in `proofs/package-name/`: `package_name_shared_id_test.dart` and `package_name_detected_ids_test.dart`.
+Built 2026-12-30 for 13.0.0. It fixed P2 and P3. An id both platforms share becomes the bundle id only where it is one (Xcode settings, a plist value, a line naming a bundle id); any other string, like a channel's name, follows the Android id on every platform. The proofs are in `test/`.
 
 ### B8 ios-patches
-Re-plan before starting: 12.0.0 dropped the fixes for older projects, the UIScene migration of D1 among them, so D1 and its proof have nothing left to test.
 
-`doctor --fix` patches iOS files by their expected shape, and gets it wrong in four ways:
-- It moves an AppDelegate that reads the `FlutterViewController` at launch to UIScene, which crashes the app (D1).
-- It inserts plugin registration into a type declared after AppDelegate (D2).
-- It writes the Google sign-in URL type into the wrong array when `CFBundleURLTypes` is empty (D3).
-- It treats an empty `UIBackgroundModes` array as already filled (D11).
-
-Swift and the plist are checked as text; no Xcode build proves them.
-Done when: the two iOS proof files pass, and an empty `UIBackgroundModes` array gets its modes added.
-Findings: D1, D2, D3, D11. Proofs in `proofs/doctor-update/`: `ui_scene_fix_migrates_only_safe_app_delegates_test.dart` and `google_sign_in_scheme_lands_in_url_types_test.dart`.
+Built 2026-12-30 for 13.0.0. It fixed D3 and D11. D1 and D2 went with the UIScene migration that 12.0.0 dropped.
 
 ### B9 pubspec-sections
-The pubspec is read without regard to which section an entry is in, or whether it is commented out:
-- `ScaffoldContext.hasPackage` (`scaffold_catalog.dart:80`) and `StateManagement._hasPackage` both match any indented `pkg:` line. A `flutter_bloc:` under `dependency_overrides` therefore flips a Riverpod project to the bloc stack, and `update --yes` rewrites 45 files (D4).
-- Doctor finds a commented-out `# cloud_firestore:` by substring, gives Firebase errors, and `--fix` adds `firebase_core` back (D9).
 
-Read entries per section. All 14 `hasPackage` callers must ask for the right section: `bloc_test` and `mocktail` are dev_dependencies.
-Done when: the Riverpod-override proof passes, a commented-out Firebase entry gives no Firebase diagnostic, and every `hasPackage` caller names its section.
-Findings: D4, D9. Proof: `proofs/doctor-update/update_keeps_riverpod_stack_with_flutter_bloc_override_test.dart`.
+Built 2026-12-30 for 13.0.0. It fixed D4 and D9: `PubspecUtils.lists` reads one section, and every caller asks for the one it means.
 
 ### B10 manifest-writes
-`.moarch.yaml` can end up out of step:
-- A manifest value containing `'` makes the manifest unreadable after the next save (P11).
-- `update` ignores a failed manifest save, so with `--force` it does not print `unrecordedWarning` (D14).
-Done when: a value containing `'` survives a save and a reload, and `update` prints the unrecorded warning whenever its save fails.
-Findings: P11, D14. No proof tests: each was proved by a probe or a CLI run.
+
+Built 2026-12-30 for 13.0.0. It fixed P11 and D14.
 
 ### B11 release-changelog
-`release bump --changelog` writes the pubspec before the changelog, so a changelog it cannot read or write still bumps the version, and each retry bumps it again (P6). In a CRLF changelog, the new entry lands above `# Changelog`, with LF line endings mixed in (P7).
-Done when: a failed changelog write leaves the version as it was, and a CRLF changelog gets its entry below the heading with CRLF kept.
-Findings: P6, P7. No proof tests: each was proved by a probe.
+
+Built 2026-12-30 for 13.0.0. It fixed P6 and P7.
 
 ### B12 create-flavors-names
 
@@ -166,14 +110,8 @@ Built 2026-12-29 for 12.0.0. It fixed C6 and C7: `MoarchRunner` refuses a folder
 Built 2026-12-29 for 12.0.0, for `create feature`, `create bloc` and `create scope`. It fixed the rest of U39; the proofs are in `test/`.
 
 ### B15 core-features-leftovers
-Three low findings from core-features. Each is a few lines in a different file, so this brief knowingly spans three parts:
-- **U17:** `process_runner.dart:23-31`. Windows only.
-- **U18:** `kotlin_utils.dart:16`'s `replaceAll`, reached from `init`.
-- **U19:** the rest of `l10n_command.dart:156-160`.
 
-None has a proof test, and the round 1-3 details were overwritten by the round-4 report. The brief writes the proofs first. U17 is proved on Windows only, since CI runs on Linux.
-Done when: each of the three has a test that failed before and passes after; U17's runs on Windows.
-Findings: U17, U18, U19 (rest).
+Built 2026-12-30 for 13.0.0. It fixed U17 (`test/process_runner_test.dart`, Windows only) and U18 (`test/kotlin_utils_test.dart`). What the rest of U19 was is not recorded; `l10n extract` now writes its files with rollback.
 
 ## Later
 - 2026-12-29, from review (project-file-reads): R15. The loop that prints unreadable files is in five commands, and "Nothing was written: moarch cannot read these files." is written twice. One shared function.

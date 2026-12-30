@@ -31,7 +31,7 @@ void main() {
       final stale = <String>[];
       final context = ScaffoldContext.detect(root);
       for (final spec in ScaffoldCatalog.generated(root)) {
-        final path = context.resolve(spec.pathIn(context));
+        final path = context.resolve(spec.path);
         if (TextDiff.differ(
           File(path).readAsStringSync(),
           spec.template(context),

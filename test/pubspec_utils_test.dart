@@ -166,4 +166,44 @@ flutter:
     );
     expect((doc['dev_dependencies'] as YamlMap)['flutter_lints'], '^6.0.0');
   });
+
+  group('lists', () {
+    const pubspec = '''
+name: shop
+dependencies:
+  flutter:
+    sdk: flutter
+  dio: ^5.9.0
+  # cloud_firestore: ^6.0.0
+
+dev_dependencies:
+  mocktail: ^1.0.0
+
+dependency_overrides:
+  flutter_bloc: ^9.1.0
+''';
+
+    test('finds an entry of the section asked for', () {
+      expect(PubspecUtils.lists(pubspec, 'dio'), isTrue);
+      expect(PubspecUtils.lists(pubspec, 'mocktail'), isFalse);
+      expect(
+        PubspecUtils.lists(pubspec, 'mocktail', section: 'dev_dependencies'),
+        isTrue,
+      );
+    });
+
+    test('not a comment, an override, a nested key or part of a name', () {
+      expect(PubspecUtils.lists(pubspec, 'cloud_firestore'), isFalse);
+      expect(PubspecUtils.lists(pubspec, 'flutter_bloc'), isFalse);
+      expect(PubspecUtils.lists(pubspec, 'sdk'), isFalse);
+      expect(PubspecUtils.lists(pubspec, 'di'), isFalse);
+    });
+
+    test('reads a CRLF checkout', () {
+      expect(
+        PubspecUtils.lists(pubspec.replaceAll('\n', '\r\n'), 'dio'),
+        isTrue,
+      );
+    });
+  });
 }

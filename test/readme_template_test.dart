@@ -258,7 +258,7 @@ void main() {
       expect(source, contains('# State management — Riverpod'));
       expect(source, contains('AsyncNotifierProvider'));
       expect(source, contains('runAction'));
-      expect(source, contains('presentation/notifiers/'));
+      expect(source, contains('presentation/list/profile_list_notifier.dart'));
       expect(source, isNot(contains('BlocBuilder')));
       expect(source, isNot(contains('flutter_bloc')));
     });
@@ -272,7 +272,7 @@ void main() {
       expect(source, contains('# State management — Bloc'));
       expect(source, contains('BlocBuilder'));
       expect(source, contains('sealed class ProfileEvent'));
-      expect(source, contains('presentation/blocs/'));
+      expect(source, contains('presentation/list/profile_list_event.dart'));
       expect(source, isNot(contains('AsyncNotifier')));
       expect(source, isNot(contains('ref.watch')));
     });
@@ -400,14 +400,14 @@ void main() {
     test('auth names the stack-specific entry point', () {
       expect(
         guide('AUTH.md', options(withAuthFeature: true)),
-        contains('ref.read(authNotifierProvider.notifier).login('),
+        contains('ref.read(authNotifierProvider.notifier).logout('),
       );
       expect(
         guide(
           'AUTH.md',
           options(stack: StateManagement.bloc, withAuthFeature: true),
         ),
-        contains('context.read<AuthBloc>().add(AuthLoginRequested('),
+        contains('context.read<AuthBloc>().add(const AuthLogoutRequested('),
       );
     });
 

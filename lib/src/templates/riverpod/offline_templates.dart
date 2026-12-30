@@ -70,6 +70,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/di/injector.dart';
+import '../../core/constants/app_texts.dart';
 import '../../core/sync/sync_service.dart';
 import 'feedback/app_banner.dart';
 import 'overlays/app_toast.dart';
@@ -92,7 +93,7 @@ class SyncStatusBanner extends ConsumerWidget {
       message: pending == 1
           ? '1 change waiting to sync'
           : '$pending changes waiting to sync',
-      actionLabel: 'Sync now',
+      actionLabel: AppTexts.of(context).syncNow,
       onAction: () => unawaited(getIt<SyncService>().drain()),
     );
   }

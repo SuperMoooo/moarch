@@ -49,3 +49,51 @@ jobs:
 
       - name: Verify pub score
         run: dart pub publish --dry-run
+
+  # moarch's own tests read the templates as text; this compiles them.
+  scaffold:
+    needs: analyze
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [riverpod, bloc]
+        options:
+          - all
+          - fintech
+          - ecommerce
+          - social
+          - health
+          - field
+          - content
+          - local
+          - ai
+          - mvp
+        # The native side is the same on both stacks, so one of them builds it.
+        include:
+          - { stack: riverpod, options: all, target: apk }
+          - { stack: riverpod, options: fintech, target: apk }
+          - { stack: riverpod, options: social, target: apk }
+          - { stack: riverpod, options: health, target: apk }
+          - { stack: riverpod, options: ai, target: apk }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v5
+        if: matrix.target == 'apk'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: dart pub get
+
+      - name: Scaffold, analyze, test and build
+        run: >-
+          bash tool/check_scaffold.sh ${{ matrix.stack }} ${{ matrix.options }}
+          "$RUNNER_TEMP/scaffold" ${{ matrix.target }}

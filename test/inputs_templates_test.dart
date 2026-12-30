@@ -22,8 +22,8 @@ void main() {
           'return AppInputStyle.config.requiredMessage;',
         ),
       );
-      expect(output, contains("return 'Pick at least \$min';"));
-      expect(output, contains("return 'Pick no more than \$max';"));
+      expect(output, contains('return AppTexts.current.pickAtLeast(min);'));
+      expect(output, contains('return AppTexts.current.pickAtMost(max);'));
     });
 
     test('an untouched optional field is not "fewer than min"', () {
@@ -76,7 +76,7 @@ void main() {
   });
 
   group('searchPickerSheet, multi-select mode', () {
-    final output = SharedTemplates.searchPickerSheet();
+    final output = searchPickerSheetTemplate();
 
     test('opens with checkboxes and a Done button', () {
       expect(output, contains('static Future<List<T>?> showMulti<T>('));
@@ -155,7 +155,7 @@ void main() {
       );
       expect(
         output,
-        contains("return 'Pick a range of \$maxDays days or fewer';"),
+        contains('return AppTexts.current.rangeTooLong(maxDays);'),
       );
     });
 

@@ -1,4 +1,4 @@
-import 'package:moarch/src/commands/init_command.dart';
+import 'package:moarch/src/init/init_options.dart';
 import 'package:moarch/src/templates/config/injector_templates.dart';
 import 'package:moarch/src/templates/core/core_templates.dart';
 import 'package:moarch/src/templates/core/product_templates.dart';
@@ -218,7 +218,7 @@ void main() {
   group('the rules between options', () {
     test('the session lock brings the lifecycle service', () {
       final stack = {ServiceOptions.sessionLock.label};
-      InitCommand.reconcileSelection(stack);
+      InitOptions.reconcile(stack);
       expect(stack, contains('App lifecycle service (revalidate on resume)'));
     });
 
@@ -227,20 +227,20 @@ void main() {
         ServiceOptions.integrity.label,
         'Certificate pinning (Dio)',
       };
-      expect(InitCommand.reconcileSelection(stack), hasLength(2));
+      expect(InitOptions.reconcile(stack), hasLength(2));
       expect(stack, isEmpty);
     });
 
     test('moderation needs Dio, or Firestore with Firebase Auth', () {
       final alone = {ServiceOptions.moderation.label};
-      InitCommand.reconcileSelection(alone);
+      InitOptions.reconcile(alone);
       expect(alone, isEmpty);
       final firebase = {
         ServiceOptions.moderation.label,
         'Firebase Firestore',
         'Firebase Auth',
       };
-      expect(InitCommand.reconcileSelection(firebase), isEmpty);
+      expect(InitOptions.reconcile(firebase), isEmpty);
     });
 
     test('voice and search need on-device AI', () {
@@ -248,7 +248,7 @@ void main() {
         ServiceOptions.voice.label,
         ServiceOptions.knowledge.label,
       };
-      InitCommand.reconcileSelection(stack);
+      InitOptions.reconcile(stack);
       expect(stack, isEmpty);
     });
   });

@@ -211,9 +211,7 @@ void main() {
       // Checked per stack: a widget that only one stack gets can only be
       // previewed on that stack's screen.
       for (final stack in StateManagement.values) {
-        final preview = SharedTemplates.designSystemView(
-          stateManagement: stack,
-        );
+        final preview = designSystemViewTemplate(stateManagement: stack);
         for (final spec in WidgetCatalog.all) {
           if (spec.name == 'design-system') continue;
           if (_notPreviewed.containsKey(spec.name)) continue;
@@ -254,9 +252,7 @@ void main() {
             final target = p.posix.normalize(p.posix.join(dir, import));
             final generated =
                 WidgetCatalog.all.any((s) => 'lib/${s.libFile}' == target) ||
-                ScaffoldCatalog.all.any(
-                  (s) => s.path == target || s.blocPath == target,
-                );
+                ScaffoldCatalog.all.any((s) => s.path == target);
             if (generated) continue;
 
             final key = '${stack.name} ${spec.name} $import';
