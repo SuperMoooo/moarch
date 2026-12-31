@@ -149,6 +149,9 @@ abstract final class ProjectInspector {
             _platforms(root, ScaffoldContext.detect(root, read: read), read),
       ),
       ...checkPubspec((pubspec, read) => _compileSdk(root, pubspec, read)),
+      ...check(
+        (read) => _minSdk(root, ScaffoldContext.detect(root, read: read), read),
+      ),
       ...check((read) => _placeholderAppId(root, read)),
       ...check((read) => _flavorTargets(root, read)),
       if (tooOldVersion == null) ...[
@@ -287,6 +290,45 @@ abstract final class ProjectInspector {
           await gradle.writeAsString(patched);
           return 'floored compileSdk at ${GradleUtils.requiredCompileSdk} in '
               'android/app/build.gradle.kts';
+        },
+      ),
+    ];
+  }
+
+  // ── Android minSdk ──────────────────────────────────────────────────────────
+
+  /// `build.gradle.kts` allowing Android versions a service's plugin does not
+  /// support, which fails the build in the manifest merger.
+  static List<Diagnostic> _minSdk(
+    String root,
+    ScaffoldContext context,
+    ReadProjectFile read,
+  ) {
+    final needsIt = PlatformRequirement.highestMinSdk(
+      PlatformRequirement.forProject(context),
+    );
+    if (needsIt == null) return const [];
+    final gradle = _appGradle(root);
+    if (!gradle.existsSync()) return const [];
+    final minimum = needsIt.minSdk!;
+    String patch(String source) => GradleUtils.ensureMinSdk(
+      source,
+      minimum: minimum,
+      service: needsIt.service,
+    );
+    final source = read(gradle);
+    if (patch(source) == source) return const [];
+
+    return [
+      Diagnostic.warning(
+        'android/app/build.gradle.kts sets minSdk below the $minimum '
+        '${needsIt.service} needs, so the Android build fails',
+        hint:
+            'Set `minSdk = maxOf(flutter.minSdkVersion, $minimum)` — '
+            '`moarch doctor --fix` does.',
+        fix: () async {
+          await gradle.writeAsString(patch(await gradle.readAsString()));
+          return 'floored minSdk at $minimum in android/app/build.gradle.kts';
         },
       ),
     ];

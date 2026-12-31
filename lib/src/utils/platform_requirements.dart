@@ -5,7 +5,7 @@ import 'scaffold_catalog.dart';
 import 'service_options.dart';
 
 /// What one generated service needs declared in `AndroidManifest.xml` and
-/// `Info.plist` before it can work.
+/// `Info.plist`, and the `minSdk` it needs, before it can work.
 ///
 /// Neither platform fails the build over a missing declaration — the call
 /// just fails at runtime: a permission request comes back denied without
@@ -18,6 +18,7 @@ class PlatformRequirement {
     required this.service,
     this.permissions = const [],
     this.maxSdkVersions = const {},
+    this.minSdk,
     this.applicationChild,
     this.applicationMarker,
     this.queryIntents,
@@ -38,6 +39,10 @@ class PlatformRequirement {
 
   /// Permissions from [permissions] declared only up to an API level.
   final Map<String, int> maxSdkVersions;
+
+  /// The lowest Android API level its plugin supports, when that is above
+  /// Flutter's default. The manifest merger fails the build below it.
+  final int? minSdk;
 
   /// XML that goes inside `<application>` (receivers), and the string that
   /// says it is already there.
@@ -209,6 +214,7 @@ class PlatformRequirement {
   /// the 9 minutes Android gives a background one.
   static const localAi = PlatformRequirement(
     service: 'LlmService',
+    minSdk: 30,
     permissions: [
       'android.permission.INTERNET',
       'android.permission.FOREGROUND_SERVICE',
@@ -268,6 +274,7 @@ class PlatformRequirement {
   /// and the HealthKit entitlement are separate.
   static const health = PlatformRequirement(
     service: 'HealthService',
+    minSdk: 26,
     permissions: [
       'android.permission.health.READ_STEPS',
       'android.permission.ACTIVITY_RECOGNITION',
@@ -323,6 +330,21 @@ class PlatformRequirement {
           when context.hasFile(option.path))
         requirement,
   ];
+
+  /// The one of [requirements] with the highest [minSdk], or null when none
+  /// sets one.
+  static PlatformRequirement? highestMinSdk(
+    Iterable<PlatformRequirement> requirements,
+  ) {
+    PlatformRequirement? highest;
+    for (final requirement in requirements) {
+      final minSdk = requirement.minSdk;
+      if (minSdk != null && minSdk > (highest?.minSdk ?? 0)) {
+        highest = requirement;
+      }
+    }
+    return highest;
+  }
 
   /// [manifest] with everything this declares on Android.
   String patchManifest(String manifest) {

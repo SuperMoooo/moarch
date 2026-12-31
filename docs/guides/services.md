@@ -21,7 +21,7 @@ Two checklists follow *What to generate*. Each service is one file under
 | App info from the backend | `services/app_info_service.dart` | Reads overrides for `AppInfo` at launch; the built-in values stay the fallback. Needs Dio or Firestore. |
 | Location | `services/location_service.dart` | `current()`, `watch()`, permission on demand. |
 | Scanner | `services/scanner_service.dart` | `await scan(context)` returns the first barcode or QR code. |
-| Health data | `services/health_service.dart` | Apple Health and Health Connect, steps to start. Adds the HealthKit entitlement and Health Connect's manifest entries. |
+| Health data | `services/health_service.dart` | Apple Health and Health Connect, steps to start. Adds the HealthKit entitlement and Health Connect's manifest entries, and raises Android `minSdk` to 26. |
 | Purchases | `services/purchase_service.dart` | in_app_purchase. A purchase is delivered only after your backend verifies the receipt (a TODO without Dio). |
 | Realtime | `services/realtime_service.dart` | One WebSocket at `BASE_URL` + `/ws`, reconnecting with backoff. |
 | On-device voice | `services/voice_service.dart` | Whisper speech-to-text and a Matcha voice. Needs on-device AI. |

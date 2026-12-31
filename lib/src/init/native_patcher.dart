@@ -294,17 +294,20 @@ class NativePatcher {
   }
 
   /// permission_handler compiles against API 37, above the template's
-  /// default, so `compileSdk` gets a floor; and flutter_local_notifications
+  /// default, so `compileSdk` gets a floor; `minSdk` gets the highest one a
+  /// selected service needs; and flutter_local_notifications
   /// needs Java 8+ core library desugaring enabled on Android, or
   /// `flutter build apk`/`appbundle` fails the first time it runs with the
   /// notifications service enabled.
   Future<void> _patchBuildGradle(File buildGradleFile) async {
     final wantsDesugaring = _plan.has(InitOptions.notificationsService);
-    final wantsLocalAi = _plan.has(InitOptions.localAi);
+    final minSdkService = PlatformRequirement.highestMinSdk(
+      _androidRequirements,
+    );
     final wantsCredentials = _plan.hasZeroTapSignIn;
     final addition = [
       'compileSdk ${GradleUtils.requiredCompileSdk}',
-      if (wantsLocalAi) 'minSdk ${GradleUtils.localAiMinSdk}',
+      if (minSdkService != null) 'minSdk ${minSdkService.minSdk}',
       if (wantsDesugaring)
         'core library desugaring (isCoreLibraryDesugaringEnabled + '
             'desugar_jdk_libs)',
@@ -326,7 +329,13 @@ class NativePatcher {
 
     final content = await buildGradleFile.readAsString();
     var patched = GradleUtils.ensureCompileSdk(content);
-    if (wantsLocalAi) patched = GradleUtils.ensureMinSdk(patched);
+    if (minSdkService != null) {
+      patched = GradleUtils.ensureMinSdk(
+        patched,
+        minimum: minSdkService.minSdk!,
+        service: minSdkService.service,
+      );
+    }
     if (wantsDesugaring) {
       patched = GradleUtils.ensureCoreLibraryDesugaring(patched);
     }
@@ -336,26 +345,28 @@ class NativePatcher {
     _logger.info('  Updated android/app/build.gradle.kts with $addition.');
   }
 
+  /// What the selected services need from Android.
+  List<PlatformRequirement> get _androidRequirements => [
+    if (_plan.has(InitOptions.dio)) PlatformRequirement.internet,
+    if (_plan.has(InitOptions.mediaService)) PlatformRequirement.media,
+    if (_plan.has(InitOptions.notificationsService))
+      PlatformRequirement.localNotifications,
+    if (_plan.has(InitOptions.firebaseNotifications))
+      PlatformRequirement.pushNotifications,
+    if (_plan.has(InitOptions.analytics)) PlatformRequirement.analyticsConsent,
+    if (_plan.has(InitOptions.launchUrlService))
+      PlatformRequirement.urlLauncher,
+    if (_plan.has(InitOptions.biometricAuth)) PlatformRequirement.biometric,
+    if (_plan.has(InitOptions.sync)) PlatformRequirement.backgroundSync,
+    if (_plan.has(InitOptions.localAi)) PlatformRequirement.localAi,
+    for (final option in _plan.services) ?option.requirement,
+  ];
+
   /// What the selected services need declared on Android — without it their
   /// calls fail at runtime, not at build time (see [PlatformRequirement]) —
   /// and the App Links intent filter.
   Future<void> _patchAndroidManifest(File manifestFile) async {
-    final requirements = [
-      if (_plan.has(InitOptions.dio)) PlatformRequirement.internet,
-      if (_plan.has(InitOptions.mediaService)) PlatformRequirement.media,
-      if (_plan.has(InitOptions.notificationsService))
-        PlatformRequirement.localNotifications,
-      if (_plan.has(InitOptions.firebaseNotifications))
-        PlatformRequirement.pushNotifications,
-      if (_plan.has(InitOptions.analytics))
-        PlatformRequirement.analyticsConsent,
-      if (_plan.has(InitOptions.launchUrlService))
-        PlatformRequirement.urlLauncher,
-      if (_plan.has(InitOptions.biometricAuth)) PlatformRequirement.biometric,
-      if (_plan.has(InitOptions.sync)) PlatformRequirement.backgroundSync,
-      if (_plan.has(InitOptions.localAi)) PlatformRequirement.localAi,
-      for (final option in _plan.services) ?option.requirement,
-    ];
+    final requirements = _androidRequirements;
     final deepLinks = _plan.has(InitOptions.deepLinks);
     if (requirements.isEmpty && !deepLinks) return;
 

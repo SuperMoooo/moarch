@@ -11,6 +11,15 @@ android {
 }
 ''';
 
+const _gradleWithMinSdk = '''
+android {
+    compileSdk = flutter.compileSdkVersion
+    defaultConfig {
+        minSdk = flutter.minSdkVersion
+    }
+}
+''';
+
 void main() {
   group('doctor platform checks', () {
     late Directory tempDir;
@@ -55,6 +64,46 @@ void main() {
       );
       expect(await findings('compiles against the Flutter default'), isEmpty);
     });
+
+    test('floors minSdk at what the health plugin needs', () async {
+      const message = 'sets minSdk below the 26 HealthService needs';
+      await write('android/app/build.gradle.kts', _gradleWithMinSdk);
+      await write('pubspec.yaml', 'name: demo\n');
+      expect(await findings(message), isEmpty);
+
+      await write('lib/core/services/health_service.dart', '');
+      final found = await findings(message);
+      expect(found, hasLength(1));
+      await found.single.fix!();
+      expect(
+        read('android/app/build.gradle.kts'),
+        contains('minSdk = maxOf(flutter.minSdkVersion, 26)'),
+      );
+      expect(await findings(message), isEmpty);
+    });
+
+    test(
+      'keeps both floors when compileSdk is fixed in the same run',
+      () async {
+        await write('android/app/build.gradle.kts', _gradleWithMinSdk);
+        await write(
+          'pubspec.yaml',
+          'name: demo\ndependencies:\n  permission_handler: ^13.0.2\n',
+        );
+        await write('lib/core/services/health_service.dart', '');
+        final found = [
+          ...await findings('compiles against the Flutter default'),
+          ...await findings('sets minSdk below'),
+        ];
+        expect(found, hasLength(2));
+        for (final finding in found) {
+          await finding.fix!();
+        }
+        final gradle = read('android/app/build.gradle.kts');
+        expect(gradle, contains('maxOf(flutter.compileSdkVersion, 37)'));
+        expect(gradle, contains('maxOf(flutter.minSdkVersion, 26)'));
+      },
+    );
 
     test('copies .env.example when .env is missing', () async {
       await write('.env.example', 'BASE_URL=\n');

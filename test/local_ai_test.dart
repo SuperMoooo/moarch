@@ -83,29 +83,29 @@ android {
 ''';
 
     test('floors the template default at 30', () {
-      final out = GradleUtils.ensureMinSdk(template);
+      final out = _floorAt30(template);
       expect(out, contains('minSdk = maxOf(flutter.minSdkVersion, 30)'));
       expect(out, contains('// At least 30'));
       expect(out, contains('targetSdk = flutter.targetSdkVersion'));
     });
 
     test('is idempotent', () {
-      final once = GradleUtils.ensureMinSdk(template);
-      expect(GradleUtils.ensureMinSdk(once), once);
+      final once = _floorAt30(template);
+      expect(_floorAt30(once), once);
     });
 
     test('raises a low literal and keeps a high one', () {
       expect(
-        GradleUtils.ensureMinSdk('        minSdk = 24\n'),
+        _floorAt30('        minSdk = 24\n'),
         contains('minSdk = maxOf(flutter.minSdkVersion, 30)'),
       );
       const high = '        minSdk = 33\n';
-      expect(GradleUtils.ensureMinSdk(high), high);
+      expect(_floorAt30(high), high);
     });
 
     test('does not touch targetSdk or compileSdk', () {
       const other = 'compileSdk = 24\ntargetSdk = 24\n';
-      expect(GradleUtils.ensureMinSdk(other), other);
+      expect(_floorAt30(other), other);
     });
   });
 
@@ -181,3 +181,6 @@ android {
     );
   });
 }
+
+String _floorAt30(String gradle) =>
+    GradleUtils.ensureMinSdk(gradle, minimum: 30, service: 'LlmService');

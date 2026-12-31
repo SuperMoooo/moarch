@@ -1,10 +1,10 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
 import 'package:moarch/src/commands/init_command.dart';
 import 'package:test/test.dart';
 
+import 'support/typed_lines.dart';
 import 'support/unreadable_files.dart';
 
 const _xcodeProject = 'ios/Runner.xcodeproj/project.pbxproj';
@@ -40,25 +40,6 @@ const _flutterCreated = {
   'ios/Podfile': "platform :ios, '15.0'\n",
   _xcodeProject: 'PRODUCT_BUNDLE_IDENTIFIER = com.example.shop;\n',
 };
-
-/// A developer who types [_lines] and then only presses Enter.
-class _TypedLines implements Stdin {
-  _TypedLines(List<String> lines) : _lines = [...lines];
-
-  final List<String> _lines;
-
-  @override
-  bool get hasTerminal => false;
-
-  @override
-  String? readLineSync({
-    Encoding encoding = systemEncoding,
-    bool retainNewlines = false,
-  }) => _lines.isEmpty ? '' : _lines.removeAt(0);
-
-  @override
-  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
 
 void main() {
   late Directory tempDir;
@@ -126,7 +107,7 @@ void main() {
         ..writeAsStringSync('<plist>\n</plist>\n')
         ..saveUnreadable(utf16Le);
       final before = snapshotOf(root);
-      final developer = _TypedLines(typed);
+      final developer = TypedLines(typed);
 
       final code = await IOOverrides.runZoned(
         () => init(['--state', 'riverpod', ...preset]),
@@ -145,7 +126,7 @@ void main() {
     fileIn(root, 'ios/Runner/GoogleService-Info.plist')
       ..writeAsStringSync('<plist>\n</plist>\n')
       ..saveUnreadable(utf16Le);
-    final developer = _TypedLines([]);
+    final developer = TypedLines([]);
 
     final code = await IOOverrides.runZoned(
       () => init(['--state', 'riverpod', '--preset', 'social']),

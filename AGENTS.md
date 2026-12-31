@@ -335,7 +335,8 @@ who may open what is the pure function in `config/router/auth_redirect.dart`,
 which has its own generated test.
 
 What a service needs declared in `AndroidManifest.xml` / `Info.plist`
-(permissions, receivers, `<queries>`, usage descriptions) is one table,
+(permissions, receivers, `<queries>`, usage descriptions), and the `minSdk`
+its plugin needs above Flutter's default, is one table,
 `utils/platform_requirements.dart`: `init` applies it per checklist option and
 `doctor --fix` per service found on disk. A new service that needs a
 declaration gets a `PlatformRequirement` there, not a patch in `init`.

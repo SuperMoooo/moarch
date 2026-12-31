@@ -2,6 +2,16 @@
 
 All notable changes to this package are documented in this file, newest first.
 
+## 13.0.1
+
+### Fixed
+
+- **Android builds with the health service.** The `health` plugin needs
+  `minSdk` 26, above Flutter's default of 24, and `init` did not raise it, so
+  the build failed in the manifest merger. `init` now sets the floor. In a
+  project that already has the service, run `moarch doctor --fix`, which also
+  checks the 30 the on-device LLM needs.
+
 ## 13.0.0
 
 A folder per screen, auth that is finished rather than stubbed, and every word

@@ -316,7 +316,7 @@ abstract final class ServiceOptions {
     label: 'Health data (HealthKit / Health Connect)',
     description:
         'Reads steps from Apple Health and Health Connect; add types as you '
-        'need them.',
+        'need them. Raises Android minSdk to 26.',
     path: 'lib/core/services/health_service.dart',
     template: _health,
     packages: ['health'],

@@ -53,16 +53,17 @@ class GradleUtils {
     return comment == null ? '' : ' $comment';
   }
 
-  /// The `minSdk` LiteRT-LM runs on: flutter_edge_ai_litertlm's native
-  /// library needs API 30.
-  static const int localAiMinSdk = 30;
-
-  /// Ensures `minSdk` in [content] is at least [minimum].
+  /// Ensures `minSdk` in [content] is at least [minimum], which [service]
+  /// needs.
   ///
   /// Works like [ensureCompileSdk]: `minSdk = flutter.minSdkVersion` becomes
-  /// `maxOf(flutter.minSdkVersion, 30)`, a literal below the minimum is
+  /// `maxOf(flutter.minSdkVersion, <minimum>)`, a literal below the minimum is
   /// raised, and anything at or above it is left alone.
-  static String ensureMinSdk(String content, {int minimum = localAiMinSdk}) {
+  static String ensureMinSdk(
+    String content, {
+    required int minimum,
+    required String service,
+  }) {
     final line = RegExp(
       r'^(\s*)minSdk\s*=\s*(.+?)\s*(//.*?)?\s*$',
       multiLine: true,
@@ -79,7 +80,7 @@ class GradleUtils {
     return content.replaceRange(
       match.start,
       match.end,
-      '${match.group(1)}// At least $minimum: what LiteRT-LM (on-device AI) runs on.\n'
+      '${match.group(1)}// At least $minimum: $service needs it.\n'
       '${match.group(1)}minSdk = maxOf($base, $minimum)'
       '${_trailingComment(match)}',
     );

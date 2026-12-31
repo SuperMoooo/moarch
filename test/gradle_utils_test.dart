@@ -151,6 +151,8 @@ void _compileSdkTests() {
   test('minSdk keeps a trailing comment outside the maxOf call', () {
     final out = GradleUtils.ensureMinSdk(
       '    minSdk = flutter.minSdkVersion // see ADR 4\n',
+      minimum: 30,
+      service: 'LlmService',
     );
 
     expect(
