@@ -3,6 +3,24 @@ import 'project_docs_templates.dart';
 /// `docs/CODE_PUSH.md` — Dart fixes sent to installed apps through Shorebird.
 /// Its workflow is `WorkflowTemplates.shorebird`.
 abstract final class CodePushTemplates {
+  static const _inShort = '''
+Normally a fix has to go through the stores: you upload, wait for the review, and
+wait for people to update. Code push skips that for small fixes.
+
+**An example: a typo in the price screen.**
+
+1. You fix the line of Dart.
+2. You send a **patch** to the version people already have.
+3. Their phones download it quietly while they use the app.
+4. The next time they open the app, the typo is gone.
+
+It only works for Dart code: a bug, a text, a layout. A new icon, a new
+permission or a new plugin still goes through the store.
+
+And it only works for a version that was *built* with Shorebird, so set it up
+before the release you may want to fix.
+''';
+
   /// The guide.
   static String doc(DocsOptions o) {
     final flag = o.flavors.isEmpty ? '' : ' --flavor ${o.flavors.last}';
@@ -12,7 +30,7 @@ abstract final class CodePushTemplates {
     ];
     final arguments = '$flag${defines.map((define) => ' $define').join()}';
     return '''
-${ProjectDocsTemplates.header('Code push (Shorebird)', 'Dart fixes, without a store review.')}
+${ProjectDocsTemplates.header('Code push (Shorebird)', 'Dart fixes, without a store review.', _inShort)}
 [Shorebird](https://docs.shorebird.dev) sends a Dart fix to phones that
 already have the app, without a store review. It is a paid service with a free
 tier, and only a build **made by Shorebird** can be patched.

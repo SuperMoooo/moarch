@@ -1,13 +1,31 @@
 # moarch
 
-A Dart CLI that scaffolds Flutter apps for Android and iOS: Riverpod or
-flutter_bloc, REST or Firebase, a UI kit, CI and the docs to go with them.
+Starts a Flutter app for Android and iOS with the hard parts already in place.
 
 [![pub version](https://img.shields.io/pub/v/moarch.svg)](https://pub.dev/packages/moarch)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-It encodes the conventions my projects and my coworkers' share. If they match
-yours, use it as it is; if they almost do, [make them yours](#make-it-your-own).
+## In short
+
+Every new app needs the same things before its first real screen: folders, a
+login, buttons and inputs, a way to talk to a server, tests. moarch writes them
+for you, as normal code in your project that you can read and change.
+
+Think of a new house. You still choose the furniture, but the walls, the
+plumbing and the wiring are there on day one.
+
+**An example: an app for a pizza shop.**
+
+1. `moarch init` asks what you are building. You pick *E-commerce*, and it
+   ticks what a shop usually needs. You change what you like.
+2. It writes the project: theme, buttons, error screens, login if you want it.
+3. `moarch create feature orders` adds an Orders screen, with the code that
+   loads the orders already connected to it.
+4. You write what makes your pizza shop different.
+5. Months later, `moarch update` brings in newer versions of the files you
+   never edited, and leaves the ones you did edit alone.
+
+The rest of this page is the technical part.
 
 ## Install
 
@@ -32,9 +50,8 @@ moarch create feature orders             # data layer, first screen, route, loca
 moarch create screen orders create       # another screen in the feature
 ```
 
-`init` pins an exact Flutter release in `.fvmrc`, and `fvm use` creates the
-`.fvm/flutter_sdk` link the editor settings point at. Skip it and the editor
-quietly uses another SDK; `moarch doctor` tells you.
+`init` pins a Flutter release in `.fvmrc`. Skip `fvm use` and your editor quietly
+uses another one; `moarch doctor` tells you.
 
 ## What you get
 
@@ -51,26 +68,22 @@ lib/
 docs/          one guide per topic the project has
 ```
 
-- **Two layers per feature.** `data/` and `presentation/`, one freezed model
+- **Your stack**: Riverpod or flutter_bloc, and REST (Dio) or Firebase.
+- **Two layers per feature**: `data/` and `presentation/`, with one freezed model
   per type and one concrete repository. No entities, mapping or interfaces.
-- **One folder per screen**, holding its view, its state and its notifier or
-  bloc.
-- **A UI kit** of inputs, buttons, sheets, tables and state screens, drawn from
-  the tokens in `AppDesign` and worded by `AppTexts`.
-- **Optional parts**: auth (REST or Firebase), offline cache and sync, push,
-  update and maintenance gates, feature flags, analytics, deep links,
-  localization, on-device AI and [more](docs/guides/services.md).
-- **What each part needs** in `AndroidManifest.xml`, `Info.plist` and Gradle,
-  declared for you.
-- **Documentation and agent rules**: a README, guides under `docs/`, and
-  `AGENTS.md` with step-by-step skills for coding agents.
-- **CI workflows** for tests, security checks and store builds.
+- **One folder per screen**: its view, its state and its notifier or bloc.
+- **A UI kit** drawn from the tokens in `AppDesign` and worded by `AppTexts`.
+- **Optional parts**: auth, offline cache and sync, push, update and maintenance
+  gates, feature flags, analytics, deep links, localization, on-device AI and
+  [more](docs/guides/services.md), each with its `AndroidManifest.xml`,
+  `Info.plist` and Gradle entries.
+- **Guides, agent rules and CI**: `docs/`, `AGENTS.md` with skills for coding
+  agents, and workflows for tests, security checks and store builds.
 
 ## Start from a kind of app
 
-`moarch init` first asks what you are building, or takes `--preset <slug>`. A
-preset ticks the options that kind of app usually wants and locks the few it
-cannot do without. Everything else stays yours to change.
+`moarch init` asks what you are building, or takes `--preset <slug>`. A preset
+ticks the usual options and locks the few that kind of app cannot do without.
 
 | `--preset` | For | Cannot do without |
 | --- | --- | --- |
@@ -138,8 +151,8 @@ keep the version that wrote it (`dart pub global activate moarch 12.3.0`) or
 
 ## Make it your own
 
-When your conventions differ, clone it and edit the templates instead of asking
-for a flag:
+moarch holds the conventions my projects and my coworkers' share. When yours
+differ, clone it and edit the templates instead of asking for a flag:
 
 ```bash
 git clone https://github.com/SuperMoooo/moarch.git

@@ -441,6 +441,12 @@ flavors, build & release, code standards) still live in `readme_templates.dart`
 and are rendered through `_asDoc`; refer to another guide by its `docs/` path,
 never by a README section number — a test fails on `section N`.
 
+The README and every guide open with `## In short`: at most 200 words for someone
+new to the topic, in everyday words, with one worked example and no class names
+they would not know. The technical part follows a `---` rule, in tables and steps.
+`ProjectDocsTemplates.header` requires the text; `test/in_short_test.dart` checks
+the rest.
+
 ### The test generator reads the project, it does not template it
 
 `moarch create tests` (`commands/create/create_tests_command.dart`) is the one

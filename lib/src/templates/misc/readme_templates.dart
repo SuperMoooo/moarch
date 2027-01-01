@@ -15,9 +15,12 @@ import 'project_docs_templates.dart';
 ///
 /// Every section is built from what the project actually has — the stack, the
 /// packages, the flavors — so nothing here describes a file that was never
-/// generated. The two placeholder sections (the owner line and
-/// **Contacts & access**) are the exception: they are `[bracketed]` prompts
-/// for the team to fill in, since no amount of detection can know them.
+/// generated. The owner block, the sentence on what the app does and
+/// **Contacts & access** are the exception: they are `[bracketed]` prompts for
+/// the team to fill in, since no amount of detection can know them.
+///
+/// The README and every guide open with an **In short**: plain words and an
+/// everyday example for someone new, before the technical part.
 class ReadmeTemplates {
   ReadmeTemplates._();
 
@@ -29,7 +32,9 @@ class ReadmeTemplates {
     final bloc = o.bloc;
     return <String>[
       _header(o.projectName, bloc: bloc),
-      _overview(bloc: bloc, withRouter: o.withRouter, withDio: o.withDio),
+      _inShort(bloc: bloc, withDio: o.withDio),
+      _contents,
+      _overview(bloc: bloc, withDio: o.withDio),
       _gettingStarted(
         flavors: o.flavors,
         withDio: o.withDio,
@@ -88,6 +93,7 @@ class ReadmeTemplates {
   static String architectureDoc(DocsOptions o) => _asDoc(
     title: 'Architecture',
     purpose: 'How a feature is put together, and how to add one.',
+    inShort: _architectureInShort(bloc: o.bloc, withDio: o.withDio),
     sections: [
       _architecture(bloc: o.bloc, withDio: o.withDio),
       _addingAFeature(
@@ -102,6 +108,7 @@ class ReadmeTemplates {
   static String stateManagementDoc(DocsOptions o) => _asDoc(
     title: 'State management — ${o.bloc ? 'Bloc' : 'Riverpod'}',
     purpose: 'How a screen holds its state.',
+    inShort: o.bloc ? _blocInShort : _riverpodInShort,
     sections: [o.bloc ? _blocGuide() : _riverpodGuide()],
   );
 
@@ -109,6 +116,7 @@ class ReadmeTemplates {
   static String flavorsDoc(DocsOptions o) => _asDoc(
     title: 'Flavors & environments',
     purpose: 'Several builds of the same app, side by side.',
+    inShort: _flavorsInShort,
     sections: [
       _flavorsSection(
         flavors: o.flavors,
@@ -122,6 +130,7 @@ class ReadmeTemplates {
   static String buildAndReleaseDoc(DocsOptions o) => _asDoc(
     title: 'Build & release',
     purpose: 'Building each platform, and what CI does with it.',
+    inShort: _buildInShort(o),
     sections: [
       _building(flavors: o.flavors),
       _cicd(o),
@@ -132,15 +141,18 @@ class ReadmeTemplates {
   static String codeStandardsDoc(DocsOptions o) => _asDoc(
     title: 'Code standards',
     purpose: 'The conventions every change follows.',
+    inShort: _standardsInShort,
     sections: [_standards(bloc: o.bloc, withDarkTheme: o.withDarkTheme)],
   );
 
   /// A README-style section turned into a guide of its own: the numbered
   /// `## N. Title` line goes, every `###` becomes a `##`, the closing rule
-  /// goes, and the guide gets its title and the link back to the README.
+  /// goes, and the guide gets its title, the link back to the README and its
+  /// **In short**.
   static String _asDoc({
     required String title,
     required String purpose,
+    required String inShort,
     required List<String> sections,
   }) {
     final body = [
@@ -151,8 +163,147 @@ class ReadmeTemplates {
             .replaceFirst(RegExp(r'\n---\n$'), '\n')
             .trim(),
     ].join('\n\n');
-    return '${ProjectDocsTemplates.header(title, purpose)}\n$body\n';
+    return '${ProjectDocsTemplates.header(title, purpose, inShort)}\n$body\n';
   }
+
+  static String _architectureInShort({
+    required bool bloc,
+    required bool withDio,
+  }) {
+    final holder = bloc ? 'bloc' : 'notifier';
+    return '''
+Every feature of the app has the same shape, so once you know one, you know them
+all. Each file has one job, and only talks to the next one in the line:
+
+```text
+screen → $holder → repository → datasource → ${withDio ? 'server' : 'where the data is kept'}
+```
+
+**An example: a list of profiles appears on the screen.**
+
+1. The **screen** draws things. It asks the $holder for the profiles.
+2. The **$holder** remembers what the screen shows: loading, the list, or an
+   error.
+3. The **repository** knows what the app can do with profiles: get them all,
+   rename one.
+4. The **datasource** knows where they are, and fetches them.
+
+Then the answer travels back up the same line.
+
+Why so many steps? When the server changes, you edit the datasource and the
+screens stay as they are. When the design changes, you edit the screen and the
+data stays as it is.
+
+You will not write these files by hand: `moarch create feature profile` makes
+them, and you fill them in.
+''';
+  }
+
+  static const _riverpodInShort = '''
+"State" is what a screen knows right now: still loading, showing three profiles,
+or something went wrong.
+
+Each screen has a helper that holds its state, called a **notifier**. Think of a
+scoreboard: the screen looks at it, and redraws whenever the numbers change.
+
+**An example: renaming a profile.**
+
+1. The user taps "Save". The screen tells the notifier: `rename(...)`.
+2. The notifier marks itself busy, and the screen shows that.
+3. It asks the repository to save the new name.
+4. It worked: the state now says "Saved", and the screen shows a small message.
+   It failed: same path, with the reason as the message.
+
+Two words to remember:
+
+- **watch**: "tell me whenever it changes". Used while drawing.
+- **read**: "just this once". Used when a button is tapped.
+''';
+
+  static const _blocInShort = '''
+"State" is what a screen knows right now: still loading, showing three profiles,
+or something went wrong.
+
+Each screen has a helper that holds its state, called a **bloc**. Think of a
+letterbox. The screen posts a note, an **event**: "the user wants to rename this
+profile". The bloc does the work and puts up a new **state**. The screen redraws
+from it.
+
+**An example: renaming a profile.**
+
+1. The user taps "Save". The screen adds the event `ProfileRenamed`.
+2. The bloc asks the repository to save the new name.
+3. It worked: the new state says "Saved", and the screen shows a small message.
+   It failed: the new state carries the reason, and the screen shows that.
+
+The screen never changes the state itself. It only posts events, so everything
+that can happen on a screen is listed in one file: its events.
+''';
+
+  static const _flavorsInShort = '''
+A flavor is a second copy of the app that lives beside the first one on the same
+phone, with its own name and icon.
+
+**An example: testing without breaking anything.**
+
+You want to try deleting every order. In the real app, that would be a disaster.
+So you have two apps on your phone:
+
+- **Dev**, which talks to a practice server. Delete what you like.
+- **Prod**, the real one your customers have.
+
+Both are built from the same code. Two things differ:
+
+| | Chosen with |
+|---|---|
+| Which app is built: name, icon, id | `--flavor dev` |
+| Which values it uses: the server's address, the keys | `moarch env dev` |
+
+Change both together. Otherwise you can end up with the real app talking to the
+practice server.
+
+A small project can start without flavors and add them later.
+''';
+
+  static String _buildInShort(DocsOptions o) =>
+      '''
+While you work, the app runs from your computer. To give it to somebody else, you
+build a file they can install.
+
+| You want to | Make | For |
+|---|---|---|
+| Try it on a few Android phones | an APK | you can send the file |
+| Publish on Google Play | an AAB | only Google Play |
+| Anything on iPhone | an IPA | TestFlight or the App Store |
+
+**An example: releasing version 1.4.3.**
+
+1. `moarch release bump patch` raises the version. The stores refuse a number
+   they have already seen.
+2. Build the file, here or ${o.withWorkflows ? 'on GitHub with one click' : 'on a build server'}.
+3. It is **signed**: your private key proves that the update comes from you. Lose
+   that key and you may not be able to update your app again.
+4. Upload it to the store.
+
+The signing key and passwords are secrets. They never go in the repository.
+''';
+
+  static const _standardsInShort = '''
+When everybody writes code the same way, anybody can open any file and find their
+way. These are the few rules a tool cannot check for you.
+
+**An example: you are adding a profile screen.**
+
+1. The file is `profile_view.dart` and the class is `ProfileView`. Everybody
+   knows where to look.
+2. The header gets a file of its own, `profile_header.dart`, so no file grows
+   into a wall of code.
+3. The button is `AppButton` from the kit, and not a new one that looks almost
+   the same.
+4. Saving can fail, so the user sees a clear message. The error is never silently
+   ignored.
+5. Before you commit, you run the three commands at the end of this page.
+''';
 
   /// Section 5 — every guide the project has, one line each.
   static String _guides(DocsOptions o) {
@@ -163,8 +314,8 @@ class ReadmeTemplates {
     return '''
 ## 5. Guides
 
-Everything past the first run is in `docs/`, one guide per topic. Start with
-**Architecture** and **State management**: the rest make sense after them.
+One guide per topic, each with a short, plain start and the technical part below
+it. Begin with **Architecture** and **State management**.
 
 | Guide | What it answers |
 |---|---|
@@ -183,17 +334,38 @@ ${rows.join('\n')}
 > **Owner:** `[name]`
 > **Primary platform:** Flutter (iOS & Android)
 > **Architecture:** Clean Architecture (data + presentation) + ${bloc ? 'flutter_bloc' : 'Riverpod'} + get_it
+''';
 
-This is the front page of the project: what it is, how to get it running and
-where everything is. Each topic — the architecture, state, networking, the
-release process — has a guide of its own in `docs/`, listed in section 5. It
-assumes no prior experience with this codebase or with Clean Architecture.
+  /// The plain-words opening: what the app is and how a tap travels through it.
+  static String _inShort({required bool bloc, required bool withDio}) =>
+      '''
+## In short
 
-The scaffolding was generated by [moarch](https://pub.dev/packages/moarch);
-everything below describes **this** project, not the generator.
+**What it does:** `[one sentence: who uses this app, and what for]`
+
+It is one app for Android and iPhone, written once in Dart with Flutter.
+
+The code is sorted by **feature**: profile, orders, login. Each feature works
+like a restaurant. The dining room (`presentation/`) is what people see and
+touch. The kitchen (`data/`) gets the food. The dining room never cooks; it asks
+the kitchen.
+
+**An example: someone opens their profile.**
+
+1. The screen asks its ${bloc ? 'bloc' : 'notifier'}, the waiter, for the profile.
+2. The ${bloc ? 'bloc' : 'notifier'} asks the repository, the door of the kitchen.
+3. The repository gets it${withDio ? ' from the server' : ' from wherever it is kept'} and hands it back.
+4. The screen draws it, or a clear message if something failed.
+
+**New here?** Do [section 2](#2-getting-started) once, in order. Then read
+[Architecture](docs/ARCHITECTURE.md).
+
+Everything below is the technical part.
 
 ---
+''';
 
+  static const _contents = '''
 ## Table of Contents
 
 1. [What this project is](#1-what-this-project-is)
@@ -209,57 +381,37 @@ everything below describes **this** project, not the generator.
 
   /// Section 1 — the one-screen explanation of what the app is and why the
   /// folders look the way they do.
-  static String _overview({
-    required bool bloc,
-    required bool withRouter,
-    required bool withDio,
-  }) =>
+  static String _overview({required bool bloc, required bool withDio}) =>
       '''
 ## 1. What this project is
 
-A **Flutter** application targeting **iOS** and **Android** from a single Dart
-codebase. Everything — screens, business rules, API calls — lives in `lib/`.
-The `android/` and `ios/` folders are the native shells Flutter builds into;
-you will only open them for signing, permissions and platform configuration.
+A **Flutter** app for **iOS** and **Android**. All the code is in `lib/`; you
+open `android/` and `ios/` only for signing, permissions and platform settings.
 
-The code follows a lean **Clean Architecture**, without the domain layer. That
-is one idea, applied per feature:
-
-> The screen must not depend on where the data comes from —
-> the HTTP client, the database.
-
-So each feature is split into two layers, and the dependency only ever
-points one way — the UI knows the data layer, never the reverse:
-
-| Layer | What lives there | May import |
-|---|---|---|
-| `data` | Models (the one data type a feature has), datasources${withDio ? ' (Dio, secure storage)' : ''} and the **repository** — what the feature can do | `core/`, never Flutter |
-| `presentation` | Screens and the ${bloc ? 'blocs' : 'notifiers'} that hold their state | `data` — the models and the repository, never a datasource |
+It follows a lean **Clean Architecture**, without the domain layer. Each feature
+has two layers, and the screen side may know the data side, never the reverse:
 
 ```
 presentation ─────► data ─────► the world
      (UI)        (repository)   (API, storage)
 ```
 
-A ${bloc ? 'bloc' : 'notifier'} asks the **repository** for what it needs and never sees a
-datasource, so the screen does not know where the bytes come from${withDio ? ' — swapping REST for\nsomething else touches `data/` only' : ''}. The repository is one concrete class: there
-is no `domain/` layer, no interface in front of it and no `_impl` behind it.
-A test mocks the class itself, which mocktail does as readily as an
-interface.
+| Layer | What lives there | May import |
+|---|---|---|
+| `data` | Models, datasources${withDio ? ' (Dio, secure storage)' : ''} and the **repository**: what the feature can do | `core/`, never Flutter |
+| `presentation` | Screens and the ${bloc ? 'blocs' : 'notifiers'} that hold their state | `data`: the models and the repository, never a datasource |
 
-There is no separate entity either: the **model** is the feature's one data
-type, so every field is written once, and the repository hands the screens the
-same class the API parsed.
+- **The repository is one concrete class**, with no interface in front of it.
+  mocktail mocks it as it is.
+- **The model is the feature's one data type**: every field is written once, from
+  the API to the screen.
+- **Why the two folders?** A screen that calls the server itself cannot be tested
+  without a network, and breaks when the endpoint changes.
 
-**Why it is worth the extra folders:** a screen that talks to Dio directly
-cannot be tested without a network, cannot be reused when the endpoint changes,
-and spreads error handling across the UI. A repository between them avoids all
-three. `docs/ARCHITECTURE.md` follows one piece of data through every layer.
+### The files moarch wrote
 
-### Generated, and still refreshable
-
-The scaffold recorded a hash of every file it wrote in `.moarch.yaml`. That
-lets the generator tell an untouched file from one you edited:
+[moarch](https://pub.dev/packages/moarch) generated the scaffold. It is your
+code now: edit it freely. `.moarch.yaml` remembers which files you changed.
 
 ```bash
 moarch update --list   # what is out of date, and what you have edited
@@ -267,8 +419,7 @@ moarch update <name>   # refresh a file you never touched
 moarch doctor          # check the project for known problems
 ```
 
-Files you have edited are **never** overwritten without `--force`. Editing
-generated code is expected — it is your code from the moment it lands.
+A file you edited is **never** overwritten without `--force`.
 
 ---
 ''';
@@ -285,8 +436,7 @@ generated code is expected — it is your code from the moment it lands.
     return '''
 ## 2. Getting started
 
-Do this once, in order. Steps 1 and 4 are the two people skip, and then spend
-an afternoon on.
+Do this once, in order. Steps 1 and 4 are the two people skip and regret.
 
 ### Prerequisites
 
@@ -299,9 +449,8 @@ an afternoon on.
 
 ### 1. Install FVM, then the pinned Flutter
 
-This project does not run on "whatever Flutter you happen to have". The exact
-version is pinned in `.fvmrc`, and **FVM** (Flutter Version Manager) installs
-and selects it.
+The Flutter version is pinned in `.fvmrc`, and **FVM** (Flutter Version Manager)
+installs it.
 
 ```bash
 # macOS / Linux
@@ -318,19 +467,10 @@ fvm install   # downloads the exact version .fvmrc names
 fvm use       # links it into .fvm/flutter_sdk
 ```
 
-From here on **every** Flutter and Dart command is prefixed with `fvm`:
-
-```bash
-fvm flutter --version   # this project's Flutter
-flutter --version       # whatever is on your PATH — not necessarily the same
-```
-
-That prefix is the whole point. A build that works on your machine and fails in
-CI is, more often than anything else, two different Flutter versions.
-`.vscode/settings.json` already points the Dart extension at
-`.fvm/flutter_sdk`, so once `fvm use` has run, F5, hot reload and the analyzer
-use the pinned SDK too. `.fvm/` is gitignored, so a fresh clone has to run
-`fvm use` once before that path exists.
+From here on, put `fvm` before **every** Flutter and Dart command. A build that
+works for you and fails in CI is most often two different Flutter versions.
+VS Code uses the pinned one too, once `fvm use` has run. Each fresh clone needs
+it once.
 
 ### 2. Install the dependencies
 
@@ -340,35 +480,28 @@ fvm flutter pub get
 
 ### 3. Create your `.env`
 
-Environment values are not committed. `.env.example` is — copy it and fill it
-in:
+`.env` holds the values that change per environment. It is never committed; copy
+the example and fill it in:
 
 ```bash
 cp .env.example .env      # Windows: copy .env.example .env
 ```
 
 ${withDio ? '`BASE_URL` is the API this app talks to. Ask the team for the value of the\nenvironment you are working against.\n' : 'Fill in the keys it lists.\n'}
-`.env` is gitignored; `.env.example` is not. Never put a real value in the
-example file — add a blank key there whenever you add one to `.env`, so the
-next person knows it exists at all.
+When you add a key to `.env`, add it blank to `.env.example`, so the next person
+knows it exists. Never put a real value there.
 
 ### 4. Run code generation
 
-Three things in this project are generated rather than written:
-`lib/config/env/app_env.dart` compiles `.env` in through **envied**, and every
-model gets its `.freezed.dart` and `.g.dart` from **freezed** and
-**json_serializable**.
+Some files are written by a tool: `app_env.g.dart` from `.env`, and the
+`.freezed.dart` and `.g.dart` beside every model.
 
 ```bash
 fvm dart run build_runner build
 ```
 
-Run it again whenever `.env` changes, or whenever you add a field to a model. Until it has run once none of the generated halves exist and the
-project will not analyze — which is why `.github/workflows` runs it before
-`analyze` and before `test`.
-
-The generated files are gitignored: they are one command away and a
-regenerated file is a guaranteed merge conflict.
+Run it again after changing `.env` or a model. Until the first run the project
+does not compile. These files are gitignored, and CI makes its own.
 
 ### 5. Run the app
 
@@ -377,8 +510,7 @@ fvm flutter devices        # what you can run on
 fvm flutter run$runFlavor
 ```
 
-In VS Code use **Run & Debug** instead — `.vscode/launch.json` already has the
-configurations (${flavors.isEmpty ? '`debug`, `profile`, `release`' : 'one per flavor, in debug'}).
+In VS Code use **Run & Debug** instead: the configurations are there (${flavors.isEmpty ? '`debug`, `profile`, `release`' : 'one per flavor, in debug'}).
 
 ### When something goes wrong
 
@@ -388,8 +520,8 @@ configurations (${flavors.isEmpty ? '`debug`, `profile`, `release`' : 'one per f
 | A model's `toJson()` holds an object instead of a map | `build.yaml` is missing or lost its `explicit_to_json` |
 | iOS build fails resolving a plugin | plugins come through Swift Package Manager; `fvm flutter clean`, then build again (`cd ios && pod install` only if the project still has a `Podfile`) |
 | The analyzer flags things `fvm flutter analyze` does not | run `fvm use`, then reload the window |
-| Anything stale or inexplicable | `fvm flutter clean && fvm flutter pub get` |${withFirebase ? '\n| Firebase errors on startup | the console side is not done — see `docs/FIREBASE_SETUP.md` |' : ''}${withLocalization ? '\n| `AppLocalizations` not found | `fvm flutter gen-l10n` |' : ''}
-| moarch says a file "is not UTF-8 text" | save it as UTF-8 in your editor and run the command again; moarch never converts it for you |
+| Anything stale or inexplicable | `fvm flutter clean && fvm flutter pub get` |${withFirebase ? '\n| Firebase errors on startup | the console side is not done: `docs/FIREBASE_SETUP.md` |' : ''}${withLocalization ? '\n| `AppLocalizations` not found | `fvm flutter gen-l10n` |' : ''}
+| moarch says a file "is not UTF-8 text" | save it as UTF-8 in your editor and run the command again |
 | A generated file looks wrong | `moarch update --list`, then `moarch update <name>` |
 
 ---
@@ -426,21 +558,17 @@ configurations (${flavors.isEmpty ? '`debug`, `profile`, `release`' : 'one per f
     );
 
     if (bloc) {
-      row('flutter_bloc', 'State management — see `docs/STATE_MANAGEMENT.md`.');
-      row('bloc', 'The pure-Dart half, so blocs import no Flutter.');
+      row('flutter_bloc', 'State management: `docs/STATE_MANAGEMENT.md`.');
       row(
         'equatable',
         'Value equality on states and events. Without it every emit repaints.',
       );
     } else {
-      row(
-        'flutter_riverpod',
-        'State management — see `docs/STATE_MANAGEMENT.md`.',
-      );
+      row('flutter_riverpod', 'State management: `docs/STATE_MANAGEMENT.md`.');
     }
     row(
       'get_it',
-      'The service locator. Repositories and services are registered in `lib/config/di/`, one file per layer, and read back with `getIt<T>()`.',
+      'Hands out repositories and services. Registered in `lib/config/di/`, read with `getIt<T>()`.',
     );
     row(
       'envied',
@@ -448,7 +576,7 @@ configurations (${flavors.isEmpty ? '`debug`, `profile`, `release`' : 'one per f
     );
     row(
       'freezed_annotation',
-      'Marks the models. `freezed` (dev) writes the constructor, `copyWith` and an equality covering every field.',
+      'Marks the models. `freezed` (dev) writes `copyWith` and equality.',
     );
     row(
       'json_annotation',
@@ -459,55 +587,42 @@ configurations (${flavors.isEmpty ? '`debug`, `profile`, `release`' : 'one per f
         'dio',
         'The HTTP client. Configured in `lib/core/network/dio_client.dart`.',
       );
-      row('dio_smart_retry', 'Retries failed requests on transient errors.');
     }
     if (withLocalCache) {
       row(
         'drift',
-        "The offline-first cache — `lib/core/database/`. A feature's repository saves what it fetches there, the screen follows it, and offline it answers from it. `drift_dev` (dev) generates the database.",
+        "The offline-first cache, in `lib/core/database/`: `docs/OFFLINE_FIRST.md`.",
       );
     }
     if (withSync) {
       row(
         'workmanager',
-        'Sends the queue of offline writes (`lib/core/sync/`) every ~15 minutes while the app is closed — see `docs/SYNC_SETUP.md`.',
+        'Sends queued offline writes while the app is closed: `docs/SYNC_SETUP.md`.',
       );
     }
     row(
       'flutter_secure_storage',
-      'Keychain / Keystore-backed storage — where tokens go, never `SharedPreferences`.',
+      'Keychain / Keystore storage. Tokens go here, never in `SharedPreferences`.',
     );
     if (withRouter) {
       row(
         'go_router',
-        'Declarative routing with an auth-aware redirect — `lib/config/router/`.',
+        'Routing and the auth redirect, in `lib/config/router/`.',
       );
     }
-    row('connectivity_plus', 'Detects the device being offline.');
-    row(
-      'logger',
-      'Structured logging — wrapped by `lib/core/utils/app_logger.dart`.',
-    );
+    row('logger', 'Logging, wrapped by `lib/core/utils/app_logger.dart`.');
     row(
       'skeletonizer',
       'Turns a laid-out screen into its own loading skeleton.',
     );
-    row('intl', 'Date, number and currency formatting.');
-    row('permission_handler', 'Runtime permission requests.');
-    row('flutter_native_splash', 'Generates the native splash screen.');
-    row(
-      'flutter_launcher_icons',
-      'Dev dependency. Makes the app icon in every size from one image.',
-    );
     if (withFirebase) {
       row(
         'firebase_core',
-        'Firebase initialisation — see `docs/FIREBASE_SETUP.md`.',
+        'Firebase initialisation: `docs/FIREBASE_SETUP.md`.',
       );
     }
     if (withFirebaseAuthFeature) {
       row('firebase_auth', 'Email/password and Google sign-in.');
-      row('google_sign_in', 'The Google half of the sign-in flow.');
     }
     if (withFirestore) row('cloud_firestore', 'The document database.');
     if (withCrashlytics) {
@@ -521,9 +636,6 @@ configurations (${flavors.isEmpty ? '`debug`, `profile`, `release`' : 'one per f
         'sentry_flutter',
         'Error reporting, tagged with the request ID — `SENTRY_DSN` at build time.',
       );
-      if (withDio) {
-        row('sentry_dio', 'Each Dio call as a Sentry span.');
-      }
     }
     if (withMixpanel) {
       row(
@@ -560,10 +672,9 @@ configurations (${flavors.isEmpty ? '`debug`, `profile`, `release`' : 'one per f
     if (withFlavors) {
       row(
         'flutter_flavorizr',
-        'Dev dependency. Generates the native flavor configuration — see `docs/FLAVORS.md`.',
+        'Dev dependency. The native flavor configuration: `docs/FLAVORS.md`.',
       );
     }
-    row('build_runner', 'Dev dependency. Runs the code generators.');
     row(
       'mocktail',
       'Dev dependency. The mocks in the tests `moarch create tests` writes.',
@@ -574,10 +685,6 @@ configurations (${flavors.isEmpty ? '`debug`, `profile`, `release`' : 'one per f
         "Dev dependency. `blocTest` for a bloc's generated tests.",
       );
     }
-    row(
-      'flutter_lints',
-      'Dev dependency. The lint set `analysis_options.yaml` builds on.',
-    );
     if (bloc) {
       row(
         'bloc_lint',
@@ -593,21 +700,12 @@ configurations (${flavors.isEmpty ? '`debug`, `profile`, `release`' : 'one per f
 | Flutter | The UI framework — one codebase, both platforms | [flutter.dev](https://flutter.dev) |
 | Dart | The language | [dart.dev](https://dart.dev) |
 | FVM | Pins the Flutter version this project builds with | [fvm.app](https://fvm.app) |
-| VS Code / Android Studio | Editor and debugger | — |
-| Xcode | iOS builds, signing and simulators (macOS only) | Mac App Store |
-| Android Studio | Android SDK, emulator, build tools | — |
-| Git | Version control | — |
 | GitHub Actions | CI and release builds — `.github/workflows/` | [docs](https://docs.github.com/actions) |${withFirebase ? '\n| Firebase | Backend services — see `docs/FIREBASE_SETUP.md` | [console](https://console.firebase.google.com) |' : ''}
 | Figma | `[link to the design file]` | — |
 
 ### Packages
 
-Everything comes from [pub.dev](https://pub.dev) and is declared in
-`pubspec.yaml` with a version constraint — never an unbounded one, so a
-`pub get` cannot walk the project onto a major release nobody asked for.
-
-These are the ones that shape how the code is written; `pubspec.yaml` is the
-complete list.
+The ones that shape how the code is written; `pubspec.yaml` has them all.
 
 | Package | What it does here |
 |---|---|
@@ -691,17 +789,14 @@ At the root:
 | `android/` `ios/` | The native shells: signing, permissions, platform config |
 | `test/` | `unit/` and `integration/` |
 
-Two rules keep those folders meaningful:
+Where does a new file go?
 
-- **`core/` holds no feature logic, `shared/widgets/` holds no business logic.**
-  If two features need it and it draws pixels, it is a shared widget; if it does
-  not, it is in `core/`.
-- **A widget composes into a screen; a view *is* one.** `shared/widgets/` holds
-  the pieces, `shared/views/` the whole routes that answer to no feature — the
-  same line a feature draws between a screen's folder and its `widgets/`.
-- **A feature never imports another feature's `data/` layer.** If two features
-  need the same data, the repository belongs to whichever owns it, and the other
-  depends on that repository.
+- **Two features need it?** `shared/widgets/` if it draws something, `core/` if
+  it does not. Neither holds feature logic.
+- **A piece or a whole screen?** Pieces go in `widgets/`, whole screens that
+  belong to no feature in `shared/views/`.
+- **Another feature's data?** Use that feature's repository, never its
+  datasources.
 
 ---
 ''';
@@ -713,13 +808,9 @@ Two rules keep those folders meaningful:
       '''
 ## 5. How the architecture works
 
-Follow one piece of data from the server to the screen. This is a `profile`
-feature; every feature in `lib/features/` has the same shape.
-
 ### `data/` — the model, the datasource and the repository
 
-A **model** is the feature's one data type — what the screens draw, and the
-payload as it comes over the wire:
+A **model** is the feature's one data type, from the API to the screen:
 
 ```dart
 // lib/features/profile/data/models/profile_model.dart
@@ -737,20 +828,11 @@ abstract class ProfileModel with _\$ProfileModel {
 }
 ```
 
-Freezed writes the constructor, `copyWith`, `==` and `hashCode` from that field
-list, so equality covers **every** field — which is what the state layer runs
-on. json_serializable writes `fromJson` / `toJson` from the same list, and
-`build.yaml` renames every field to snake_case: `createdAt` reads and writes
-`created_at` with no annotation. Only a key that is not snake_case needs saying
-once, with `@JsonKey(name: 'createdAt')`.
-
-There is no second class to keep in step. A field you add here is in the parsed
-payload and on the screen, with no mapping in between. The other half of the
-class is code-generated: after editing a model run
-
-```bash
-fvm dart run build_runner build
-```
+- **You write the field list; the rest is generated.** Freezed writes `copyWith`
+  and an equality over every field, json_serializable writes `fromJson` /
+  `toJson`. After editing a model, run `fvm dart run build_runner build`.
+- **Names are converted**: `createdAt` reads and writes `created_at`. Only a key
+  that is not snake_case needs `@JsonKey(name: 'createdAt')`.
 
 A **datasource** is where the bytes come from${withDio ? ' — an HTTP call through the shared\nDio client' : ''}. The **repository** is what the
 feature can do: the one class the ${bloc ? 'bloc' : 'notifier'} calls, deciding which datasource
@@ -781,41 +863,31 @@ getIt.registerLazySingleton<ProfileRepository>(
 );
 ```
 
-Anywhere else in the app, `getIt<ProfileRepository>()` hands back that
-instance — and the caller never builds a datasource itself.
+Anywhere else, `getIt<ProfileRepository>()` hands back that instance.
+`registerLazySingleton` builds it once, on first use, and is the default;
+`registerFactory` builds a new one every time.
 
-- `registerLazySingleton` — built on first use, one instance for the app's life.
-  The default for repositories and services.
-- `registerFactory` — a new instance every call.
-
-The registrations are one file per layer, so none of them grows with the app:
-
-| file | holds |
+| File | Holds |
 | --- | --- |
-| `injector.dart` | `getIt`, and `setupInjector()` calling the registrars below. Nothing else. |
-| `external_module.dart` | The instances that are not ours: the HTTP client, the Firebase handles, the platform keystore. |
-| `core_module.dart` | The services under `lib/core` — permissions, media, notifications. |
-| `data_module.dart` | Datasources and repositories, one block per feature. |${bloc ? '\n| `presentation_module.dart` | The blocs. |' : ''}
+| `injector.dart` | `getIt`, and `setupInjector()`, which calls the ones below |
+| `external_module.dart` | What is not ours: the HTTP client, Firebase, the platform keystore |
+| `core_module.dart` | The services under `lib/core/` |
+| `data_module.dart` | Datasources and repositories, a block per feature |${bloc ? '\n| `presentation_module.dart` | The blocs |' : ''}
 
-`setupInjector()` calls them in that order, but the order is a readability
-choice: every registration is lazy, so a layer may depend on one registered
-after it.${bloc ? '' : '''
+Every registration is lazy, so their order does not matter.${bloc ? '' : '''
 
-There is no presentation module: a notifier needs the `Ref` Riverpod owns, so
-it lives behind its provider and reads what it depends on out of the locator.
-Riverpod holds the state; get_it holds everything the state is built from.'''}
+A notifier is not here: it lives behind its provider and reads the locator from
+there. Riverpod holds the state; get_it holds everything the state is built from.'''}
 
 > ⚠️ `data_module.dart`${bloc ? ' and `presentation_module.dart` each contain a' : ' contains a'}
-> `// moarch:registrations` comment. `moarch create feature` inserts new
-> registrations directly above ${bloc ? 'them' : 'it'}. Keep the line${bloc ? 's' : ''} where ${bloc ? 'they are' : 'it is'} or the
-> tooling has nothing to anchor to.
+> `// moarch:registrations` comment. Keep ${bloc ? 'them' : 'it'}: `moarch create feature` writes
+> right above.
 
 ### Errors: exactly one type reaches the UI
 
-Everything that can fail is funnelled into `AppException`
-(`lib/core/errors/app_exception.dart`)${withDio ? ', by the `safeApiCall` wrapper in\n`lib/core/network/`' : ''}. A widget never sees a
-`DioException`, a `FirebaseException` or a `SocketException` — it sees an
-`AppException` with a `message` written for a person.
+Everything that can fail becomes an `AppException`
+(`lib/core/errors/app_exception.dart`)${withDio ? ', by the `safeApiCall` wrapper in\n`lib/core/network/`' : ''}. A widget
+only ever sees that one type, with a `message` written for a person.
 
 ```dart
 // ✅ the data layer translates, the UI displays
@@ -833,11 +905,10 @@ try {
 catch (e) { showDialog(text: '\$e'); }  // stack traces are not user-facing
 ```
 
-`AppException` is sealed, so the kinds below it — `NetworkException`,
-`ServerException`, `NotFoundException`, `AuthException`, `CancelledException`,
-`UnknownException` — are the whole list, and a `switch` over one is checked for
-completeness. Catch the base class wherever all you do is show `message`, which
-is most places. Catch a subclass where one failure needs a path of its own:
+Catch `AppException` wherever you only show its `message`, which is most places.
+Catch one kind where it needs a path of its own. They are `NetworkException`,
+`ServerException`, `NotFoundException`, `AuthException`, `CancelledException` and
+`UnknownException`, and no others:
 
 ```dart
 try {
@@ -849,11 +920,7 @@ try {
 }
 ```
 
-Two rules follow from that, and `docs/CODE_STANDARDS.md` repeats them
-because they are the ones most often broken:
-
-1. **Never leave a `catch` empty.** Log it or handle it.
-2. **Never show a raw error.** Show `AppException.message`.
+**Never leave a `catch` empty, and never show a raw error.**
 
 ---
 ''';
@@ -861,9 +928,6 @@ because they are the ones most often broken:
   /// Section 6, Riverpod variant.
   static String _riverpodGuide() => r'''
 ## 6. State management — Riverpod
-
-Screens do not hold their own state. Each screen has a **notifier** that owns
-one immutable **state** object, and the screen watches it.
 
 ### The state
 
@@ -895,9 +959,8 @@ class ProfileState implements ActionState<ProfileState> {
 }
 ```
 
-Immutable means you never change it in place — you build the next one with
-`copyWith`. Riverpod compares the old state with the new one to decide what
-rebuilds; mutating in place leaves it nothing to compare.
+Never change it in place: build the next one with `copyWith`. Riverpod compares
+the two to decide what to redraw.
 
 ### The notifier
 
@@ -926,19 +989,12 @@ class ProfileNotifier extends AsyncNotifier<ProfileState>
 }
 ```
 
-Three things worth noticing:
-
-- **`build()` is the initial load, and it is the loading state.** While its
-  future runs the provider is `AsyncLoading`; if it throws, `AsyncError`. There
-  is no `isLoading` boolean to set or forget.
-- **`runAction` is every action after that.** It comes from
-  `ActionNotifierMixin` (`lib/core/utils/action_notifier.dart`) and handles the
-  loading flag, `AppException` and unknown errors for you. `onDone` gets the
-  state once the call is done, with whatever changed on it meanwhile, and what
-  the call returned; it returns the state that should follow.
-- **The repository comes out of `getIt`, not out of another provider.**
-  `injector.dart` owns the data layer; the notifier is the seam between it and
-  Riverpod.
+- **`build()` is the first load.** While it runs the provider is loading; if it
+  throws, it holds the error. There is no `isLoading` to set or forget.
+- **`runAction` is every action after that.** It handles the busy flag and the
+  errors. `onDone` gets the state as it is when the call finishes, and what the
+  call returned, and gives back the next state.
+- **The repository comes out of `getIt`**, not out of another provider.
 
 ### Reading it in a widget
 
@@ -968,13 +1024,8 @@ class ProfileView extends ConsumerWidget {
 | react without rebuilding (snackbar, navigation) | `ref.listen(provider, ...)` |
 | force a reload | `ref.invalidate(provider)` |
 
-> ⚠️ `ref.watch` belongs in `build`, `ref.read` in callbacks — never the other
-> way round. Watching inside a callback reads a value that will not update;
-> reading inside `build` gives you a screen that never rebuilds.
-
-`ProviderScope` wraps the whole app in `main.dart`. That is what makes every
-provider reachable — if a provider throws "no ProviderScope found", something
-was mounted above it.
+> ⚠️ `ref.watch` belongs in `build`, `ref.read` in callbacks, never the other
+> way round: a `read` in `build` gives you a screen that never redraws.
 
 ---
 ''';
@@ -982,10 +1033,6 @@ was mounted above it.
   /// Section 6, bloc variant.
   static String _blocGuide() => r'''
 ## 6. State management — Bloc
-
-Screens do not hold their own state. Each screen has a **bloc**: it receives
-**events** and emits **states**. The screen sends events and rebuilds on states.
-Nothing else moves between them.
 
 ### The events
 
@@ -1005,15 +1052,12 @@ final class ProfileStarted extends ProfileEvent {
 }
 ```
 
-One event is what `moarch create feature` generates. A refresh and a retry are
-the same load, so they dispatch `ProfileStarted` again rather than each getting
-an event of their own. Add one per *action* the screen takes — a delete, a
-submit — not one per way of asking for the same thing.
+`moarch create feature` writes this one. A refresh and a retry add
+`ProfileStarted` again; add a new event per *action*: a delete, a submit.
 
 ### The state
 
-**One class per screen**, with the phase as a field. What it carries beyond
-the status is your screen's business:
+**One class per screen**, with the phase as a field:
 
 ```dart
 // core/utils/app_status.dart — shared by every screen
@@ -1043,29 +1087,14 @@ class ProfileState extends Equatable implements StatusState<ProfileState> {
 }
 ```
 
-One class rather than a sealed state per phase, because the data outlives the
-phase. A screen that keeps its list on screen while a save runs leaves the
-status on `success` and emits the new data when it lands — with a state class
-per phase, that list has to be declared on every phase that can show it, and
-the view ends up with a `_body` per shape. Here every status hands the view the
-same `ProfileState`.
-
-The status itself is shared (`core/utils/app_status.dart`) rather than declared
-per feature, because `AppStatusView` below switches over it — a widget cannot
-switch over a type it does not know. A phase that belongs to one screen alone
-is a field on that screen's state, not a value on the enum.
-
-`errorMessage` and `successMessage` are **one-shot**: `copyWith` drops them
-unless they are passed again, so the state that sets one is the only state that
-carries it and a toast fires once instead of on every rebuild. An action that
-fails without blanking the screen is
-`copyWith(errorMessage: e.message)` with the status left on `success`.
-
-**Equatable is not decoration here.** Bloc drops an `emit` whose state equals
-the current one, and `BlocBuilder` rebuilds on the same test. A field left out
-of `props` makes two different states compare equal, and the second emit is
-dropped — so a new field has to reach three places: the constructor,
-`copyWith` and `props`.
+- **One class, not one per phase**, because the data outlives the phase: the list
+  stays on screen while a save runs. Something only one screen needs is a field
+  here, not a new `AppStatus`.
+- **`errorMessage` and `successMessage` last for one state.** `copyWith` drops
+  them unless you pass them again, so a message shows once.
+- **A new field goes in three places**: the constructor, `copyWith` and `props`.
+  Left out of `props`, two different states look equal and the screen does not
+  redraw.
 
 ### The bloc
 
@@ -1101,22 +1130,15 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState>
 }
 ```
 
-- **`runAction` is every handler.** It comes from `ActionBlocMixin`
-  (`lib/core/utils/app_status.dart`) and handles loading, `AppException` and
-  unknown errors for you. `onDone` gets the state once the call is done,
-  already on `success`, and what the call returned; it returns the state that
-  should follow. Where the screen already is decides
-  what a failure looks like: with nothing on screen yet it emits `loading`
-  first and lands on `failure` (the error screen); over data already on screen
-  it emits no `loading` and keeps `success`, setting only `errorMessage` — a
-  toast, not a blank screen.
-- The repository is a constructor parameter, so a test hands it a fake. The
-  locator is what fills it in, in `presentation_module.dart`:
+- **`runAction` is every handler.** It handles loading and errors. `onDone` gets
+  the state as it is when the call finishes, already on `success`, and what the
+  call returned. A failure on an empty screen shows the error screen; over data
+  already there, only a toast.
+- **The repository is a constructor parameter**, so a test can pass a fake.
+  `presentation_module.dart` fills it in:
   `getIt.registerFactory<ProfileBloc>(() => ProfileBloc(getIt<ProfileRepository>()))`.
-- `emit` is only valid inside a handler, and only while it is still running.
-  Emitting after an `await` that outlived the handler throws.
-- Blocs import `package:bloc/bloc.dart`, not `flutter_bloc` — they stay pure
-  Dart, which is what the `avoid_flutter_imports` rule keeps true.
+- **`emit` only works while its handler is running.**
+- **Import `package:bloc/bloc.dart`** in a bloc, not `flutter_bloc`.
 
 ### Using it in a widget
 
@@ -1146,39 +1168,20 @@ BlocBuilder<ProfileBloc, ProfileState>(
   ),
 )
 
-// Handed the whole state, whatever the status — so a phase that draws over
-// data already loaded needs nothing extra here.
 Widget _body(BuildContext context, ProfileState state) => ListView(
       children: [for (final item in state.items) Text(item.name)],
     );
 ```
 
-`AppStatusView` (`shared/widgets/app_status_view.dart`) owns the three shells
-every screen has — the skeleton, the failure screen and the empty state — so
-the view names only its body. Written out by hand that is the same `switch`
-in every feature you will ever scaffold:
+`AppStatusView` (`shared/widgets/app_status_view.dart`) draws the skeleton, the
+failure screen and the empty state, so the view only names its body. The skeleton
+is in the screen's `widgets/` folder: the real widgets over fake data from
+`BoneMock`, which Skeletonizer shimmers.
 
-```dart
-// what AppStatusView does for you
-switch (state.status) {
-  AppStatus.initial || AppStatus.loading =>
-    Skeletonizer(child: const ProfileSkeleton()),
-  AppStatus.failure => ErrorView(message: state.errorMessage, onRetry: ...),
-  AppStatus.success when state.items.isEmpty => const EmptyView(),
-  AppStatus.success => _body(context, state),
-}
-```
+> ⚠️ A **refresh** should not set `AppStatus.loading`: the screen would flicker.
+> Leave it on `success` and emit the new data when it arrives.
 
-The skeleton is in the screen's `widgets/` folder, written with the screen: real widgets over fake data, since Skeletonizer
-shimmers whatever it is handed. `BoneMock` (`BoneMock.name`,
-`BoneMock.words(3)`, `BoneMock.date`…) gives fake strings whose length sets
-each bone's width.
-
-> ⚠️ A **refresh** should not set `AppStatus.loading` — that trades the body
-> for a skeleton and the screen flickers. Leave it on `success` and emit the
-> new data when it arrives; the old data is still on the state to draw.
-
-The one-shot messages go through the listener half:
+The messages go through the listener half:
 
 ```dart
 BlocConsumer<ProfileBloc, ProfileState>(
@@ -1204,18 +1207,15 @@ BlocConsumer<ProfileBloc, ProfileState>(
 | send an event | `context.read<ProfileBloc>().add(const ProfileStarted())` |
 | read the current state without rebuilding | `context.read<ProfileBloc>().state` |
 
-> ⚠️ `context.watch` belongs in `build`, `context.read` in callbacks — never
-> the other way round.
+> ⚠️ `context.watch` belongs in `build`, `context.read` in callbacks, never the
+> other way round.
 
-On top of the analyzer, the bloc team's own rules run separately:
+The bloc team's own rules run separately from the analyzer:
 
 ```bash
 dart pub global activate bloc_tools
 bloc lint .
 ```
-
-They cover file naming, Flutter imports inside a bloc, and public fields on a
-state. The ruleset is in `analysis_options.yaml`.
 
 ---
 ''';
@@ -1230,35 +1230,29 @@ state. The ruleset is in `analysis_options.yaml`.
         ? '''3. **Hold the screen's state.** Add the fields to `profile_list_state.dart`
    (and to `copyWith` and `props`), add an event to
    `profile_list_event.dart`, register it with `on<ProfileSomething>(...)` in the
-   bloc's constructor, and wrap the handler's body in `runAction` so loading
-   and errors are handled for you.'''
+   bloc's constructor, and wrap the handler's body in `runAction`.'''
         : '''3. **Hold the screen's state.** Add the fields to `profile_list_state.dart`
-   (and to `copyWith`), then add methods to the notifier — wrap each one in
-   `runAction` so loading and errors are handled for you.''';
+   (and to `copyWith`), then add methods to the notifier, each wrapped in
+   `runAction`.''';
 
     return '''
 ## 7. Adding a feature
 
-The layers are regular enough to generate. From the project root:
+### Adding a feature
 
 ```bash
 moarch create feature profile
 ```
 
-That scaffolds `lib/features/profile/` with the layers you tick, registers the
-repository in `data_module.dart` above the `// moarch:registrations` anchor${bloc ? '\n(and the bloc in `presentation_module.dart`, above its own)' : ''}, and
-generates the presentation layer in this project's stack:
-${bloc ? 'the bloc, its sealed event and state families, and the page that provides\nit to the widget tree.' : 'the notifier and the immutable state class it owns.'}
-
-Then the part that is yours:
+That writes `lib/features/profile/` with the layers you tick, and registers the
+repository${bloc ? ' and the bloc' : ''} in `lib/config/di/`. The rest is yours:
 
 1. **Describe the data.** Fields on `profile_model.dart`; `fromJson` / `toJson`
    come with them from json_serializable.
 2. **Say what the feature can do.** Methods on `profile_repository.dart`,
    with the actual call in the datasource.
 $stateStep
-4. **Draw it.** Build the view out of `lib/shared/widgets/` rather than raw
-   Material widgets — the kit is catalogued in `docs/UI_KIT.md`.
+4. **Draw it** with the widgets of the kit (`docs/UI_KIT.md`).
 5. **Add the other screens.** `moarch create screen profile edit` writes
    `presentation/edit/` with its own ${bloc ? 'bloc' : 'notifier'} and state${withRouter ? ', and routes it' : ''}. What
    several screens use goes in `presentation/shared/`.
@@ -1279,11 +1273,6 @@ ${withRouter ? '6. **Route with parameters.** Each screen already has its `AppRo
 | `moarch package-name <id>` | Sets the app id on every platform in place of `com.example.*`, and moves `MainActivity` to it |${withLocalCache ? '\n| `moarch create table <feature>` | Gives a feature its own drift table, read from its model (`docs/OFFLINE_FIRST.md`) |' : ''}
 | `moarch update --list` | Which generated files are out of date, and which you have edited |
 | `moarch doctor` | Checks the project for known problems (`--fix` applies what it can) |
-
-### Tests
-
-Once the feature has real methods, `moarch create tests profile` writes its
-tests from the code. `docs/TESTING.md` covers what to test and how.
 
 ---
 ''';
@@ -1307,7 +1296,7 @@ tests from the code. `docs/TESTING.md` covers what to test and how.
 fvm flutter run --flavor $first
 ```
 
-Building a particular flavor is in `docs/BUILD_AND_RELEASE.md`.
+`docs/BUILD_AND_RELEASE.md` builds them for release.
 '''
         : '''This project does **not** have flavors yet. Add them the day it needs more
 than one environment installed at a time:
@@ -1325,29 +1314,16 @@ single app, with the values in `.env`.
     return '''
 ## 8. Flavors & environments
 
-A **flavor** is the same codebase built as a different app: its own display
-name, its own application id / bundle id, its own backend. That is what lets a
-`dev` and a `prod` build of $projectName sit on one device at the same time
-instead of overwriting each other.
-
 $intro
 ### How it is put together
 
-[**flutter_flavorizr**](https://pub.dev/packages/flutter_flavorizr) owns the
-native side. `flavorizr.yaml` declares the flavors; `dart run flutter_flavorizr`
-writes them into:
+`flavorizr.yaml` declares the flavors, and
+[flutter_flavorizr](https://pub.dev/packages/flutter_flavorizr) writes them into
+Gradle, the Android manifest and the Xcode project.
 
-- `android/app/build.gradle(.kts)` — the `productFlavors` block
-- `android/app/src/main/AndroidManifest.xml`
-- the iOS xcconfigs, `Info.plist`, and the Xcode build configurations and
-  schemes
-
-**There is only one `main.dart`.** No `main_dev.dart` / `main_prod.dart`: the
-`instructions` list in `flavorizr.yaml` runs the native processors only and
-never touches the entry point. Read the current flavor with
-`AppFlavor.current` (`lib/config/env/app_flavor.dart`), an enum, wherever
-behaviour has to differ. A build made without `--flavor` counts as
-${has ? '`${FlavorTemplates.defaultOf(flavors)}`' : 'production'}.
+**There is only one `main.dart`.** Where behaviour has to differ, read
+`AppFlavor.current` (`lib/config/env/app_flavor.dart`). A build made without
+`--flavor` counts as ${has ? '`${FlavorTemplates.defaultOf(flavors)}`' : 'production'}.
 
 To add or rename a flavor, edit `flavorizr.yaml`, then:
 
@@ -1366,45 +1342,33 @@ moarch env                 # which one is active
 moarch env $first             # .env.$first → .env, then regenerates AppEnv${has ? '\nfvm flutter run --flavor $first' : ''}
 ```
 
-`--flavor` does not switch the values: running `--flavor prod` right after
-`moarch env dev` builds the production app against the dev backend. None of
-these files is committed, only `.env.example`.
+> ⚠️ `--flavor` does not switch the values. `--flavor prod` right after
+> `moarch env dev` builds the production app against the dev backend.
 
-**Debugging from the editor.** In VS Code the `$first` entry does both: it
-runs the `moarch: env $first` task of `.vscode/tasks.json`, then starts the app
-with `--flavor $first`. The task takes a moment only when a value changed. It
-needs `moarch` on your PATH. Change a value in `.env.$first`, not in `.env`, and
-start the session again: a hot reload does not pick it up. In Android Studio, set
-**Build flavor** in the run configuration and run `moarch env $first` before you
-switch flavor.
+- **Edit `.env.$first`, not `.env`**, then start the app again: a hot reload does
+  not pick it up. Only `.env.example` is committed.
+- **VS Code**: the `$first` entry of Run & Debug switches both. It needs `moarch`
+  on your PATH.
+- **Android Studio**: set **Build flavor** in the run configuration, and run
+  `moarch env $first` yourself.
 
 ### An icon per flavor
 
-`moarch create flavors` writes a `flutter_launcher_icons-<flavor>.yaml` for
-each flavor. Put a 1024x1024 PNG at `assets/brand/launcher/<flavor>.png` for each, then:
+Put a 1024x1024 PNG at `assets/brand/launcher/<flavor>.png` for each, then:
 
 ```bash
 fvm dart run flutter_launcher_icons
 ```
 
-Android picks each icon up from the flavor's own source set, and iOS from its
-`AppIcon-<flavor>` set, which `flavorizr.yaml` points each scheme at.
-
 ### What catches people out
 
-- **Suffixed ids.** Every non-production flavor gets its id suffixed
-  (`com.example.app.dev`). That suffix is exactly what makes side-by-side
-  installs possible — do not "tidy" it away.${withFirebase ? '\n- **Firebase is keyed by application id.** One Firebase project, one app per\n  flavor in it: `moarch create firebase-apps <firebase-project-id>` registers\n  them and puts each config file where its flavor reads it. Run it on a Mac for\n  iOS. Keep `Firebase.initializeApp()` without options: the native file decides\n  which app it is.' : ''}
-- **`.vscode/launch.json`** gets its flavored entries from `moarch create
-  flavors`. They fail with "Could not find product flavor" / "does not define
-  custom schemes" until flavorizr has actually run. After it has, a run without
-  a flavor is the one that fails, so the plain entries are gone.
+- **Keep the suffix on the ids** (`com.example.app.dev`). It is what lets the apps
+  sit side by side.${withFirebase ? '\n- **Firebase is keyed by application id.** One Firebase project, one app per\n  flavor in it: `moarch create firebase-apps <firebase-project-id>` registers\n  them and puts each config file where its flavor reads it. Run it on a Mac for\n  iOS. Keep `Firebase.initializeApp()` without options: the native file decides\n  which app it is.' : ''}
+- **"Could not find product flavor"** means flavorizr has not run yet.
 - **CI builds a flavor too.** `moarch update workflows` after adding or
   renaming one: the build workflows then ask which flavor to build. A secret
   named for a flavor (`BASE_URL_${first.toUpperCase()}`, `IOS_PROVISIONING_PROFILE_BASE64_${first.toUpperCase()}`) is used for it,
   and the plain one for the rest.
-- **Flavors are not `.env`.** Flavors change *which app* is built; `.env`
-  changes *the values it is built with*. That is why there is one per flavor.
 
 ---
 ''';
@@ -1422,7 +1386,7 @@ Android picks each icon up from the flavor's own source set, and iOS from its
 
 | Mode | Command | When |
 |---|---|---|
-| debug | `fvm flutter run$debugFlag` | day to day — this is the one with hot reload |
+| debug | `fvm flutter run$debugFlag` | day to day, with hot reload |
 | profile | `fvm flutter run$flag --profile` | measuring jank; never measure it in debug |
 | release | `fvm flutter run$flag --release` | checking real performance and size |
 
@@ -1436,24 +1400,20 @@ fvm flutter build appbundle$flag --release
 # → build/app/outputs/bundle/${has ? '${flavor}Release/app-$flavor' : 'release/app'}-release.aab
 ```
 
-The **APK** is for sideloading and QA; the **AAB** is what Google Play accepts.
-${has ? 'With flavors the artefact name carries the flavor, which is how you tell two\nbuilds apart on a shared drive.\n' : ''}
-A release build has to be **signed** or it installs nowhere. Generating the
-keystore and wiring it into Gradle is `docs/GENERATE_JKS_FILE.md`.
+A release build has to be **signed** or it installs nowhere:
+`docs/GENERATE_JKS_FILE.md` makes the keystore and adds it to Gradle.
 
 ### iOS
 
-Needs a Mac with Xcode — or the GitHub Actions workflow below, which is there
-precisely so that a Mac is not required.
+Needs a Mac with Xcode, or a GitHub Actions workflow, which needs none.
 
 ```bash
 fvm flutter build ipa$flag --release
 # → build/ios/ipa/*.ipa
 ```
 
-Distribute it with Transporter or Xcode's Organizer. Producing the signing
-certificate and the provisioning profile — including without a Mac — is
-`docs/STEPS_FOR_WORKFLOW.md`.
+Upload it with Transporter or Xcode's Organizer. `docs/STEPS_FOR_WORKFLOW.md`
+makes the certificate and the provisioning profile, without a Mac too.
 
 ### Version and build number
 
@@ -1470,12 +1430,9 @@ moarch release bump build               # 1.4.2+37 → 1.4.2+38, a rebuild
 
 ### Before shipping
 
-The first release has an order that works: `docs/STORE_RELEASE.md`. Then two
-checklists, both written to be worked through rather than read:
-
-- `docs/CHECKLIST_BEFORE_DEPLOYMENT.md` — everything a release needs.
-- `docs/SECURITY_BEFORE_DEPLOYMENT.md` — the security review, mapped to the
-  OWASP Mobile Top 10.
+- `docs/STORE_RELEASE.md`: the first release, in the order that works.
+- `docs/CHECKLIST_BEFORE_DEPLOYMENT.md`: everything a release needs.
+- `docs/SECURITY_BEFORE_DEPLOYMENT.md`: the security review.
 
 ---
 ''';
@@ -1489,6 +1446,8 @@ checklists, both written to be worked through rather than read:
       return '''
 ## 10. CI/CD & GitHub secrets
 
+### CI/CD
+
 This project has no GitHub Actions workflows. If you add them, the secrets and
 the signing material they need are documented in
 `docs/STEPS_FOR_WORKFLOW.md` (iOS certificate, provisioning profile, base64
@@ -1500,6 +1459,8 @@ encoding) and `docs/GENERATE_JKS_FILE.md` (the Android keystore).
     return '''
 ## 10. CI/CD & GitHub secrets
 
+### CI/CD
+
 These workflows live in `.github/workflows/`:
 
 | Workflow | File | Runs on | What it does |
@@ -1508,13 +1469,10 @@ These workflows live in `.github/workflows/`:
 | CSA | `csa.yml` | release tags (`v*`) and manual | SBOM and licence report — never on a schedule |
 | Build IOS IPA | `build_ipa.yml` | manual | signs and builds the IPA (development, ad hoc or App Store), keeps it and its debug symbols as artifacts, and with an App Store Connect key uploads it to TestFlight |${o.withAndroidWorkflow ? '\n| Build Android App Bundle | `build_aab.yml` | manual | signs and builds the AAB, keeps it and its debug symbols as artifacts, and with a Play service account uploads it to the internal track |' : ''}${o.withCodePush ? '\n| Shorebird (Android) | `shorebird.yml` | manual | a release that can be patched, or a patch for one (`docs/CODE_PUSH.md`) |' : ''}${o.withLandingSite ? '\n| Publish site | `site.yml` | manual | puts `site/` on GitHub Pages (`docs/STORE_RELEASE.md`) |' : ''}
 
-Each action is pinned to a commit; `.github/dependabot.yml` proposes the next
-versions once a month.
-
-"Manual" means **Actions → the workflow → Run workflow**. The build workflows
-check for their secrets first, on a cheap Linux runner, and **skip cleanly**
-when they are missing — so a fresh clone or a fork stays green until signing
-is set up. A newer push cancels the CI run still going for the same branch.
+- **Manual** means **Actions → the workflow → Run workflow**.
+- **Missing secrets** make a build workflow skip, not fail.
+- **Action versions** are pinned; `.github/dependabot.yml` proposes new ones once
+  a month.
 
 ${o.withAndroidWorkflow ? '''
 The Android build needs the signing config in `android/app/build.gradle.kts`
@@ -1540,21 +1498,14 @@ Repository → **Settings → Secrets and variables → Actions**.
 | `APP_STORE_CONNECT_ISSUER_ID` | `build_ipa`, TestFlight only | its issuer id |
 | `APP_STORE_CONNECT_KEY_BASE64` | `build_ipa`, TestFlight only | base64 of its `AuthKey_<id>.p8` |${_buildSecrets(o)}
 
-**Why base64?** A GitHub secret holds text, and a `.p12`, a `.mobileprovision`
-and a `.jks` are binary files. Base64 is how a binary becomes a secret: the
-workflow decodes it back into a file on the runner, imports it into a temporary
-keychain, and that keychain dies with the job.
+**Why base64?** A GitHub secret holds text, and a `.p12` or a `.jks` is a binary
+file. Base64 writes the file as text; the workflow turns it back.
 
-### Where the step-by-step lives
+Every one of them, step by step:
 
-- **`docs/STEPS_FOR_WORKFLOW.md`** — every secret in the table, produced from
-  scratch. The iOS half walks through generating the private key, the signing
-  request, converting Apple's `.cer`, bundling the `.p12` and creating the
-  provisioning profile **with OpenSSL, so no Mac is needed**, and ends with the
-  exact PowerShell one-liners that base64 the `.p12` and the
-  `.mobileprovision`.
-- **`docs/GENERATE_JKS_FILE.md`** — the Android release keystore and its
-  base64.${o.withFirebase ? '\n- Push notifications add one ordering trap: the Push Notifications capability\n  has to be enabled on the App ID **before** the provisioning profile is\n  generated, or codesigning fails on a missing `aps-environment` entitlement.\n  `docs/STEPS_FOR_WORKFLOW.md` covers it.' : ''}
+- **`docs/STEPS_FOR_WORKFLOW.md`**: the iOS certificate, profile and keys, without
+  a Mac.
+- **`docs/GENERATE_JKS_FILE.md`**: the Android keystore and its base64.${o.withFirebase ? '\n- **Push notifications**: enable the capability on the App ID **before** you make\n  the provisioning profile, or signing fails.' : ''}
 
 > 🔐 The `.p12`, the `.mobileprovision` and the `.jks` are **never** committed.
 > They belong in the password manager and in GitHub secrets, nowhere else.
@@ -1601,40 +1552,30 @@ keychain, and that keychain dies with the job.
 
 ### Widgets
 
-- **Split a screen by section, not by widget.** When a `build` method grows a
-  section — a header, a summary card, a list item, a form, a footer — extract
-  it as a widget class, not as a `Widget _buildHeader()` method. A class gets
-  its own `const` constructor and its own rebuild boundary; a method is
+- **Split a screen by section, not by widget.** A header, a summary card, a form:
+  each becomes a widget class, not a `Widget _buildHeader()` method. A method is
   rebuilt with its parent every time.
-- **One section per file.** The class is public and lives in the screen's
-  `widgets/` folder (`profile_header.dart` → `ProfileHeader`), never as a
-  private `_ProfileHeader` at the bottom of the view. A widget a second screen
-  needs moves to `presentation/shared/widgets/`, one a second feature needs to
-  `lib/shared/widgets/`.
-- **A single kit widget is not a section.** One `AppInput`, one `AppButton`
-  or a styled `Text` stays inline where it is used: a feature widget that
-  only wraps it moves a line to another file and gains nothing. Extract a
-  part when it has a name, its own data, or repeats (a list item).
-- **`const` wherever it compiles.** A `const` widget is skipped entirely on
-  rebuild.
+- **One section per file**, public, in the screen's `widgets/` folder. Used by a
+  second screen, it moves to `presentation/shared/widgets/`; by a second feature,
+  to `lib/shared/widgets/`.
+- **One `AppButton` or styled `Text` is not a section.** Leave it inline. Extract
+  what has a name, its own data, or repeats.
+- **`const` wherever it compiles.** A `const` widget is skipped on rebuild.
 
 ```dart
 const AppButton(label: 'Save');   // ✅
 AppButton(label: 'Save');         // ❌ when it could have been const
 ```
 
-- **Reach for `lib/shared/widgets/` before Material.** The kit is catalogued in
-  `docs/UI_KIT.md`, and `moarch create widget <name>` adds one on demand.${withDarkTheme ? '\n- **Never hard-code a `Color`.** The palette has a dark half; a literal colour\n  does not follow it. Take colours from the theme or from `AppDesign`.' : ''}
+- **Use the kit before Material.** `docs/UI_KIT.md` lists it, and
+  `moarch create widget <name>` adds one.${withDarkTheme ? '\n- **Never hard-code a `Color`.** The palette has a dark half; a literal colour\n  does not follow it. Take colours from the theme or from `AppDesign`.' : ''}
 
 ### Errors
 
-- Never leave a `catch` empty — log it or handle it. A swallowed exception is a
-  bug nobody can find.
-- Never show a raw error or a stack trace in the UI. Catch `AppException` and
-  show its `message`.
-- Translate at the boundary: the datasource turns transport errors into
-  `AppException`, so the UI has one type to handle. `docs/ARCHITECTURE.md`
-  has the pattern.
+- Never leave a `catch` empty: log it or handle it.
+- Never show a raw error or a stack trace. Show `AppException.message`.
+- The datasource turns transport errors into `AppException`, so the UI has one
+  type to handle (`docs/ARCHITECTURE.md`).
 
 ### Before every commit
 
@@ -1644,9 +1585,7 @@ fvm flutter analyze
 fvm flutter test
 ```
 
-The CI workflow checks formatting, runs the analyzer and runs the tests, and
-fails the build on any of them — so running all three locally only ever saves a
-round trip. The rules themselves are in `analysis_options.yaml`.${bloc ? "\n\n`bloc lint .` is separate: the bloc team's ruleset is not part of CI, and\n`docs/STATE_MANAGEMENT.md` has the one-time setup it needs." : ''}
+The rules are in `analysis_options.yaml`.${bloc ? "\n\n`bloc lint .` is separate: the bloc team's ruleset is not part of CI, and\n`docs/STATE_MANAGEMENT.md` has the one-time setup it needs." : ''}
 
 ---
 ''';
@@ -1715,28 +1654,22 @@ round trip. The rules themselves are in `analysis_options.yaml`.${bloc ? "\n\n`b
 
 ### If Flutter is new to you
 
-Read these in order — a day, and the rest of this file will read easily:
+In this order, about a day:
 
 1. [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-   — a couple of hours, hands on.
-2. [Introduction to widgets](https://docs.flutter.dev/ui/widgets-intro) — why
-   everything is a widget, and what stateless vs. stateful means.
-3. [Effective Dart](https://dart.dev/effective-dart) — the style the analyzer
-   enforces here.
-4. ${bloc ? '[Bloc: core concepts](https://bloclibrary.dev/bloc-concepts/)' : '[Riverpod: getting started](https://riverpod.dev/docs/introduction/getting_started)'}
-   — then re-read `docs/STATE_MANAGEMENT.md`.
-5. [Flutter Cookbook](https://docs.flutter.dev/cookbook) — the recipe you need,
-   when you need it.
+   (a couple of hours, hands on)
+2. [Introduction to widgets](https://docs.flutter.dev/ui/widgets-intro)
+3. [Effective Dart](https://dart.dev/effective-dart), the style enforced here
+4. ${bloc ? '[Bloc: core concepts](https://bloclibrary.dev/bloc-concepts/)' : '[Riverpod: getting started](https://riverpod.dev/docs/introduction/getting_started)'},
+   then `docs/STATE_MANAGEMENT.md`
+5. [Flutter Cookbook](https://docs.flutter.dev/cookbook), when you need a recipe
 
 ### Reference
 
 - [Flutter documentation](https://docs.flutter.dev) · [API reference](https://api.flutter.dev)
 - [Dart documentation](https://dart.dev/guides) · [pub.dev](https://pub.dev)
 $stateDocs
-- [get_it](https://pub.dev/packages/get_it) — the service locator behind `config/di/`${withDio ? '\n- [Dio](https://pub.dev/packages/dio) — the HTTP client' : ''}${withRouter ? '\n- [go_router](https://pub.dev/packages/go_router) — routing and redirects' : ''}${withFirebase ? '\n- [Firebase for Flutter](https://firebase.google.com/docs/flutter/setup)' : ''}${withLocalization || withEasyLocalization ? '\n- [Internationalizing Flutter apps](https://docs.flutter.dev/ui/accessibility-and-internationalization/internationalization)' : ''}${withBiometric ? '\n- [local_auth](https://pub.dev/packages/local_auth) — biometric authentication' : ''}
-- [FVM](https://fvm.app) — the Flutter version manager
-- [flutter_flavorizr](https://pub.dev/packages/flutter_flavorizr) — flavors
-- [moarch](https://pub.dev/packages/moarch) — the generator this scaffold came from
+${withFirebase ? '- [Firebase for Flutter](https://firebase.google.com/docs/flutter/setup)\n' : ''}${withLocalization || withEasyLocalization ? '- [Internationalizing Flutter apps](https://docs.flutter.dev/ui/accessibility-and-internationalization/internationalization)\n' : ''}- [FVM](https://fvm.app)
 
 ---
 ''';
@@ -1745,15 +1678,9 @@ $stateDocs
   /// The closing note. Aimed at whoever inherits the file, since a README that
   /// nobody is told to maintain is a README that stops being true.
   static const _footer = r'''
-> 📝 **Keeping this file true**
->
-> Update it whenever the stack, the structure or the release process changes —
-> reviewing it at each major release, or once a quarter, is enough to keep it
-> from quietly going stale. The `[bracketed]` placeholders above are the parts
-> only your team can fill in.
->
-> The generated sections can be refreshed with `moarch update readme --diff` to
-> see what changed first. Once you have edited this file it is yours: the
-> generator will not overwrite it without `--force`.
+> 📝 **Keeping this file true.** Fill in the `[bracketed]` parts, and review the
+> rest at each major release. `moarch update readme --diff` shows what a refresh
+> would change; once you edit this file, it is never overwritten without
+> `--force`.
 ''';
 }

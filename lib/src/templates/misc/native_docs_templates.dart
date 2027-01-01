@@ -5,10 +5,28 @@ import 'project_docs_templates.dart';
 /// The generated bindings avoid `*.g.dart`: projects git-ignore that name and
 /// CI only runs build_runner, so bindings named so would be missing there.
 abstract final class NativeDocsTemplates {
+  static const _inShort = '''
+This app is written in Dart, but the phone itself speaks other languages: Kotlin
+on Android, Swift on iPhone. Most days you never notice, because packages
+translate for you.
+
+**An example: you want to know how full the battery is.**
+
+1. Look on [pub.dev](https://pub.dev) first. Somebody has probably made a package
+   for it. Use it, and you are done.
+2. Nobody has? Write down the question in Dart: "what is the battery level?".
+3. A tool called **Pigeon** writes the translation for both phones.
+4. You write the short answer in Kotlin and in Swift.
+5. The rest of the app calls a normal Dart service, and never knows.
+
+So this page is for step 2 onwards: the rare day when no package does what you
+need.
+''';
+
   /// The guide.
   static String guide(DocsOptions o) =>
       '''
-${ProjectDocsTemplates.header('Native code', 'How to reach what only Android or iOS has.')}
+${ProjectDocsTemplates.header('Native code', 'How to reach what only Android or iOS has.', _inShort)}
 ## Which tool
 
 Take the first that fits:

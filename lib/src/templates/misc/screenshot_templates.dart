@@ -125,10 +125,25 @@ platform :android do
 end
 ''';
 
+  static const _inShort = '''
+Both stores ask for pictures of your app, in several sizes and languages. Taking
+them by hand again for every release is slow. Here, a script does it.
+
+**An example: new pictures for version 2.**
+
+1. You write down the tour once: open the app, go to *Orders*, take a picture, go
+   to *Profile*, take a picture.
+2. You start a phone on your computer and run one command.
+3. The script taps through the app and saves the pictures in a folder.
+4. You look at them. Then a second command uploads them to the store.
+
+Use made-up names and orders in the pictures, never a real customer's.
+''';
+
   /// `docs/SCREENSHOTS.md`.
   static String doc(DocsOptions o) =>
       '''
-${ProjectDocsTemplates.header('Store screenshots', 'Taking the pictures both stores ask for, and uploading them.')}
+${ProjectDocsTemplates.header('Store screenshots', 'Taking the pictures both stores ask for, and uploading them.', _inShort)}
 A [Maestro](https://docs.maestro.dev) flow walks through the app and takes the
 screenshots, and [Fastlane](https://docs.fastlane.tools) sends them to both
 stores. It runs on your machine: an emulator on a CI runner is slow, and

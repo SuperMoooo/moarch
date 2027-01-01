@@ -62,9 +62,8 @@ and nothing above it knows.
   static const _featureTables = r'''
 ## A feature's own table: `moarch create table`
 
-JSON in `CacheEntries` is enough to show a list offline. It is not enough to
-**query** it: offline, the screen can read the whole list back and nothing
-else. Once a feature's model has its fields, give it a real table:
+To filter, sort or search offline, give the feature a real table once its model
+has its fields:
 
 ```bash
 moarch create table orders
@@ -89,21 +88,13 @@ class OrderRows extends Table {
 }
 ```
 
-- **The rows are the model.** `@UseRowClass` makes drift build an
-  `OrderModel` from each row, so there is no second class and no mapping to
-  keep in step — the same rule as everywhere else in the project.
-- **One column per field**: `int`, `double`, `String`, `bool` and `DateTime`
-  get their own column type, an enum is stored by name, and a nested model
-  or a `List` / `Map` is stored as JSON in a text column. A field no column
-  fits is reported, and nothing is written.
-- It also registers the table in `AppDatabase`, bumps `schemaVersion`, moves
-  the feature's local datasource onto the table and its registration in
-  `lib/config/di/` onto `AppDatabase`. A file you edited is left alone and
-  the change is printed for you to make instead.
+- **The rows are the model**: drift builds an `OrderModel` from each one.
+- **One column per field.** An enum is stored by name; a nested model, `List` or
+  `Map` as JSON. A field no column fits is reported, and nothing is written.
+- **The rest is done for you**: the registration, `schemaVersion` and the local
+  datasource. A file you edited is left alone and the change is printed.
 
-The repository does not change: the local datasource keeps the same
-`readAll` / `watchAll` / `saveAll` / `save` / `remove`. What changes is that
-the datasource can now answer **queries**, in SQL, offline:
+The repository does not change. The datasource can now answer **queries**:
 
 ```dart
 // orders_local_datasource.dart
@@ -115,9 +106,8 @@ Stream<List<OrderModel>> watchOpen() {
 }
 ```
 
-**Changing the model later:** run `moarch create table orders` again. It
-rewrites the table and the datasource's row mapping (your queries stay), and
-bumps `schemaVersion` again.
+**Changing the model later:** run `moarch create table orders` again. Your queries
+stay.
 
 **Records that exist only on the device:** an upgrade cannot refill the new
 table from an API, so the command stops and prints the migration that carries
@@ -128,26 +118,24 @@ the end of `onUpgrade`. Skip it only while no installed app holds records.
   static const _migrations = r'''
 ## Schema versions and migrations
 
-`schemaVersion` in `app_database.dart` goes up whenever a table changes. On
-the next launch, `onUpgrade` runs. The tables that are a **copy of the API**
-— `CacheEntries` and every feature table — are simply dropped and created
-again: the next `fetchAll()` fills them. Nothing is lost that the server does
-not have.
+`schemaVersion` in `app_database.dart` goes up whenever a table changes, and
+`onUpgrade` runs on the next launch:
 
-A table that holds something the server does **not** have — the sync queue,
-or a table you add for drafts or settings — must never be dropped. Skip it in
-the `onUpgrade` loop and migrate it step by step. drift writes the tooling
-for that, configured in `build.yaml`:
+| The table holds | On an upgrade |
+|---|---|
+| a copy of the API (`CacheEntries`, feature tables) | dropped and made again; the next `fetchAll()` fills it |
+| what the server does **not** have (the sync queue, drafts, settings) | never dropped: skip it in the `onUpgrade` loop and migrate it |
+
+For the second kind:
 
 ```bash
 fvm dart run drift_dev make-migrations
 ```
 
-Run it after every `schemaVersion` bump. It saves the schema of each version
-under `drift_schemas/`, generates a step-by-step migration helper, and writes
-a test under `test/drift/` that upgrades a database from every old version.
-Commit `drift_schemas/`: it is the history the next migration is checked
-against.
+Run it after every `schemaVersion` bump. It saves each version's schema, writes a
+step-by-step migration helper, and a test under `test/drift/` that upgrades from
+every old version. Commit `drift_schemas/`: the next migration is checked against
+it.
 
 When some records live **only** on the device (an app with no API, or a
 feature with a local datasource and no remote one, see "Features with no
@@ -161,10 +149,34 @@ migrated step by step, the same way. `moarch create feature` switches
       '''
 # Offline-first${withSync ? ' and sync' : ''}, explained
 
-How this project keeps working without a connection: what each file does,
-what happens at runtime, and why it is built this way. The example feature
-throughout is `orders`; every feature `moarch create feature` writes with a
-local datasource works the same way.
+## In short
+
+The app keeps a copy of its data on the phone, like a notebook beside a shared
+whiteboard. You always read from your notebook. When you can see the whiteboard,
+you copy what is new.
+
+**An example: the orders list on a train.**
+
+1. At the station, online, the app gets the orders and writes them in its
+   notebook, the **local database**.
+2. In a tunnel, you open the list again. It comes from the notebook, so you see
+   your orders and not an error.
+${withSync ? '''
+3. Still in the tunnel, you cancel an order. It changes in the notebook at once,
+   and a note goes in a queue: "tell the server".
+4. Out of the tunnel, the app sends the note, then copies the list again.
+
+If the server says no to the change, the list goes back to what the server has,
+and the user gets a message.
+''' : '''
+3. Still in the tunnel, you try to cancel an order. That needs the server, so the
+   app says there is no connection.
+4. Out of the tunnel, you open the list again and the notebook is up to date.
+'''}
+---
+
+Everything below is the technical part. The example feature is `orders`; every
+feature with a local datasource works the same way.
 ${withSync ? '''
 
 - **Reads** work offline: the API's data is kept in a local database.
@@ -187,8 +199,8 @@ ${withSync ? '''
  Screen ◄── watchAll() ── LOCAL DATABASE (drift / SQLite) ◄── fetchAll() ◄── API
 ```
 
-The API's data is copied into the database, and the screen reads from the
-database, so it has something to show when the API cannot be reached.
+The API's data is copied into the database, so there is something to show when
+the API cannot be reached.
 ''';
 
   static const _bigPictureSync = r'''
@@ -207,13 +219,8 @@ database, so it has something to show when the API cannot be reached.
                                                                      (writes, later)
 ```
 
-- **Reads**: the API's data is copied into the database, and the screen
-  follows the database.
-- **Writes**: the change goes into the database immediately, so the screen
-  updates, and a note saying "send this to the API" goes into a queue. The
-  queue is sent whenever possible.
-
-Everything below is details of those two arrows.
+- **Reads**: the API's data is copied into the database, and the screen follows it.
+- **Writes**: the change goes into the database now, and into a queue for the API.
 ''';
 
   static const _filesCache = r'''
@@ -282,17 +289,11 @@ their datasources and `SyncService`.
 | `orders` | `1` | 1 | `{"id":1,"total":12}` | 10:02 |
 | `products` | `9` | 0 | `{"id":9,"name":"Pen"}` | 09:40 |
 
-- One table for **every** feature: `collection` says which feature a row
-  belongs to.
-- The record is stored as the **freezed model's own JSON** (`toJson`) and
-  read back with `fromJson`. Adding a feature or a field needs **no new table
-  and no migration**.
-- `position` keeps the list in the order the API returned it.
-- It is disposable: it can always be fetched again. That's why a schema
-  upgrade simply wipes and rebuilds this table.
-- It cannot be queried: offline, a feature reads its whole list back. A
-  feature that needs to filter or sort offline gets a table of its own
-  (below).
+- **One table for every feature**, holding each model's own JSON. A new feature or
+  field needs no table and no migration.
+- **Disposable**: it can be fetched again, so a schema upgrade wipes it.
+- **Not searchable**: a feature reads its whole list back. To filter or sort
+  offline, it gets a table of its own (below).
 ''';
 
   static const _tablesCache = '''
@@ -316,10 +317,9 @@ $_queueTable''';
 | 2 | `orders` | `PUT` | `/orders/3` | `{"id":3,"total":45}` | 2 | 10:07 |
 | 3 | `orders` | `DELETE` | `/orders/1` | – | 0 | – |
 
-- Each row is **a full HTTP request, stored as data**: method, path, body.
-- `id` is auto-increment, so it is also the **send order**: oldest first.
-- It is **not** disposable: these are changes the server hasn't seen. A
-  schema upgrade never drops it; changing this table needs a real migration.
+- Each row is **a full HTTP request**, sent oldest first.
+- **Not disposable**: the server has not seen these changes, so an upgrade never
+  drops them. Changing this table needs a real migration.
 ''';
 
   static String _localOnly({required bool bloc}) =>
@@ -341,7 +341,7 @@ Future<void> delete(int id) => _local.remove(id);
 ${bloc ? 'The screen is the cached feature\'s: the bloc loads `fetchAll()`; after a write, load again (or listen to `watchAll()` in the bloc).' : 'The screen is the cached feature\'s: it loads `fetchAll()` and follows\n`watchAll()`, so a save anywhere redraws it.'} In a project with no Dio and
 no Firestore this is what `create feature` asks for by default.
 
-The database is the only copy, so three things behave differently:
+The database is the only copy, so:
 
 - **Upgrades drop nothing** (see "Schema versions and migrations").
 - **Signing out empties the cache** (`LocalCache.clearAll()`), and these
@@ -371,15 +371,12 @@ Future<List<OrdersModel>> fetchAll() async {
 }
 ```
 
-Only `NetworkException` (the request never reached the server) falls back to
-the cache. A 500 or a 404 is a real answer and still reaches the screen: the
-cache is for "can't reach the server", not for "the server said no".
+Only `NetworkException` falls back to the cache. A 500 or a 404 is a real answer
+and reaches the screen.
 
-With offline sync, there is one more rule: while the collection has writes
-the server has not seen (`_sync.hasPending('orders')`), `fetchAll` answers
-from the cache and leaves it as it is. Those writes exist only there, and the
-server's list would hide them until the sync sent them. The refetch after the
-sync brings the server's list instead.
+With offline sync, while the collection has unsent writes
+(`_sync.hasPending('orders')`), `fetchAll` answers from the cache: the server's
+list would hide them.
 
 ### `watchAll()`: the screen follows the database
 
@@ -387,10 +384,8 @@ sync brings the server's list instead.
 Stream<List<OrdersModel>> watchAll() => _local.watchAll();
 ```
 
-drift can **watch** a query: it runs it again and emits a new list whenever a
-row it reads changes. Whatever saves orders to the cache (this screen,
-another one, a sync) redraws every screen watching `orders`. Nobody has to
-call `invalidate` or refresh by hand.
+drift emits a new list whenever a row changes. Whatever saves orders (this screen,
+another one, a sync) redraws every screen watching them.
 ''';
 
   static const _screenRiverpod = r'''
@@ -442,11 +437,9 @@ SyncRequest update(OrdersModel item) =>
     SyncRequest.put('${ApiConstants.orders}/${item.id}', item.toJson());
 ```
 
-`SyncRequest` is plain data: method, path, body. Why not just call Dio? The
-write may be sent minutes or hours later, possibly from a **different isolate**
-(the background task) where no repository or datasource exists. A description
-can be stored in a table and replayed by anything holding a Dio client, while
-the path still lives in the datasource next to the GET.
+`SyncRequest` is plain data: method, path, body. The write may be sent hours later,
+from the background task, where no repository or datasource exists. A description
+can be stored in a table and replayed by anything that has a Dio client.
 
 ### Step 2: the repository applies it locally, then queues it
 
@@ -459,9 +452,8 @@ Future<void> update(OrdersModel item) async {
 }
 ```
 
-This is an **optimistic update**: the change is shown before the server has
-accepted it. If the server refuses it, the refetch after the sync puts the
-screen back to what the server has (see "the server wins" below).
+This is an **optimistic update**: shown before the server accepts it, and undone by
+the refetch if the server refuses.
 
 ### Creating while offline: temporary ids
 
@@ -474,29 +466,22 @@ Future<void> create(OrdersModel item) async {
 }
 ```
 
-The server assigns ids, but the record has to appear now, and the cache needs
-a key. It gets a **negative** id, which can never clash with a real one. After
-the sync, the refetch replaces the list with the server's, and the record
-comes back with its real id.
+The server assigns ids, but the record has to appear now. It gets a **negative**
+id, which can never clash with a real one, until the sync brings its real one.
 
-The record can be edited and deleted before then. Those writes are queued
-under the temporary id (`PUT /orders/-1712…`), and when the POST is answered,
-`SyncService` reads the new id from the response (`SyncService.createdIdOf`:
-the body's `id` by default) and rewrites them, in their path and their body's
-`id`, before they are sent. If your API answers a create with a wrapped record
-(`{"data": {...}}`) or no body at all, change `createdIdOf`. Without an id,
-the edits after it get a 404 and are dropped. If the server refuses the
-POST, the writes queued for that record are dropped with it: there is nothing
-for them to change.
+It can be edited and deleted before then. Those writes wait under the temporary id
+(`PUT /orders/-1712…`). When the POST is answered, `SyncService.createdIdOf` reads
+the new id from the response (the body's `id`) and they are rewritten with it. If
+the POST is refused, they are dropped too.
+
+> ⚠️ If your API answers a create with a wrapped record (`{"data": {...}}`) or no
+> body, change `createdIdOf`. Without an id, those edits get a 404 and are dropped.
 
 ### The same write, sent twice
 
-A POST whose answer was lost (a timeout after the server saved it) is retried,
-and could create the record twice. Every queued write has an
-`Idempotency-Key` header, a UUID made when it was queued and kept across its
-retries. An API that stores the keys it has seen can answer a repeat with the
-first result instead of applying it again. An API that ignores the header
-behaves as before.
+A POST whose answer got lost is retried, and could create the record twice. Every
+queued write keeps one `Idempotency-Key` header across its retries, so an API that
+stores the keys it has seen can answer a repeat without applying it again.
 ''';
 
   static const _drain = r'''
@@ -524,14 +509,11 @@ drain()
      refetch every noted collection (the repository's fetchAll)
 ```
 
-| Rule | Why |
-|---|---|
-| **Strict order; a problem stops everything behind it** | `POST /orders` then `PUT /orders/5`: sending the second first could hit a record that does not exist yet. |
-| **Offline → stop and keep** | Nothing is wrong with the write. It goes when the connection is back. |
-| **401 → stop and keep** | The Dio client already tried to refresh the token. The user has to sign in again; the write is still valid. |
-| **Another 4xx → drop and report** | The server looked at it and said no (validation, conflict, gone). Retrying it forever would **block the whole queue**. |
-| **5xx → retry after 10s, 20s, 40s, 80s, then drop** | The server has a problem. Wait and try again, but never stay stuck forever. |
-| **One run at a time** | `drain()` calls that overlap share one run, so a write is never sent twice. |
+- **Strict order**: an edit must not arrive before the create it changes.
+- **Offline or 401: wait.** Nothing is wrong with the write.
+- **Another 4xx: drop and report.** The server said no, and retrying forever would
+  block everything behind it.
+- **5xx: retry after 10s, 20s, 40s, 80s, then drop.**
 
 ### When `drain()` runs
 
@@ -555,20 +537,12 @@ again. Each repository registers how, in its constructor:
 _sync.refreshOnSync('orders', fetchAll);
 ```
 
-After the drain, `fetchAll()` runs: `GET /orders` → `saveAll` replaces the
-cached list → `watchAll` emits → the screen shows **exactly what the server
-has**. That one refetch settles every loose end:
+So the screen shows **exactly what the server has**: temporary ids become real,
+other people's changes appear, and a refused change disappears, with a toast that
+says so (`SyncStatusListener`, from `SyncService.rejected`).
 
-- A record created offline: its temporary id becomes the real one.
-- A refused write: the optimistic change disappears, because the server never
-  applied it. That's why refusals are reported on `SyncService.rejected`:
-  the app shows a toast for each (`SyncStatusListener`, in the app shell), so
-  the user knows why their change is gone.
-- A change someone else made meanwhile: it appears.
-
-Conflicts are **not merged** on the device. If two devices edit the same
-order, the last write the server accepts wins. An API that wants more (a
-version number, a 409 on stale data) is handled in `SyncService`.
+Conflicts are **not merged**: the last write the server accepts wins. If your API
+wants more (a version number, a 409 on stale data), handle it in `SyncService`.
 ''';
 
   static const _background = r'''
@@ -587,13 +561,8 @@ OS (Android WorkManager / iOS BGTaskScheduler)
            5. close the database
 ```
 
-**Why build them by hand rather than call `setupInjector()`?** The background
-isolate starts empty, and `setupInjector()` also registers services that only
-make sense with a UI. It only needs a database, the tokens and Dio.
-
-**Why no refetch there?** No repository exists in the background, so nothing
-registered one. The queue is sent, and the cache catches up the next time a
-screen opens, since its `fetchAll` runs anyway.
+It does not call `setupInjector()`, which also registers services that need a UI.
+Nothing is refetched there: the cache catches up when a screen next opens.
 
 | | Android | iOS |
 |---|---|---|
@@ -601,8 +570,7 @@ screen opens, since its `fetchAll` runs anyway.
 | Timing | close to every 15 minutes, with a network | **iOS decides**, from how often the app is used, the battery and the network: hours, or never |
 | After the user swipes the app away | still runs | never runs |
 
-Background sync is a **bonus**. What the feature relies on are the foreground
-triggers: start-up, after each write, reconnect, resume.
+It is a **bonus**. The feature relies on the foreground triggers above.
 ''';
 
   static String _signOut({
@@ -699,10 +667,6 @@ any response — even a 404 — counts. Wifi behind a captive portal, a router
 with no uplink, or the API itself being down all read as offline.
 ''',
     if (withSync) ...[
-      r'''**Why store requests (method, path, body) rather than call the datasource
-later?** "Later" may be a different isolate with no datasources, or a newer
-version of the app. A stored request replays with nothing but Dio.
-''',
       r'''**What if the same record is edited twice offline?** Both writes are queued
 and sent in order; the last one wins on the server, as it would online. They
 are not merged into one request.

@@ -2,6 +2,32 @@
 
 All notable changes to this package are documented in this file, newest first.
 
+## 13.2.1
+
+Documentation only: the generated code does not change.
+
+### Changed
+
+- **The README and every guide start with an "In short"**: what the topic is
+  for, in plain words, with one everyday example. The technical part follows.
+  This covers a generated project's README and `docs/`, and moarch's own.
+- The wordy ones are shorter: the README, the architecture, offline and bloc
+  guides, and moarch's `docs/guides/`.
+
+### Fixed
+
+- The security checklist said that no screen deletes an account, that nothing
+  encrypts the local database and that `init` does not write `.env.example`. It
+  now names the account screen and the options that do the rest.
+- `SYNC_SETUP.md` said that a record created offline cannot be edited before it
+  syncs. It can.
+- `FIREBASE_SETUP.md` had a section for web and desktop, which moarch does not
+  target, and `DEEP_LINKS.md` an empty heading. In `ARCHITECTURE.md` and
+  `BUILD_AND_RELEASE.md`, adding a feature and CI had no heading at all.
+
+An existing project: `moarch update docs` refreshes the guides you have not
+edited, and `moarch update readme` the README.
+
 ## 13.2.0
 
 Security fixes in the generated code. Update existing projects.

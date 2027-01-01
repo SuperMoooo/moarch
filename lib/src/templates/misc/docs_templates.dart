@@ -8,12 +8,23 @@ class DocsTemplates {
   static String prodChecklist() => r'''
 # Production Checklist
 
-What still needs doing before a release.
+## In short
 
-Anything already ticked is what `moarch init` put in place — it is listed
-rather than dropped so you can see it was considered, not so you can do it
-again. Everything unticked is yours. Items that depend on an option you may not
-have selected say so.
+This is the list to go through before you give the app to other people, like the
+one a pilot reads before take-off. You have done most of it before. The list is
+there for the one thing you forget.
+
+**How to use it**
+
+- **Already ticked**: `moarch init` did it. Nothing for you to do.
+- **Not ticked**: yours. Do it, then tick it.
+- **About something this app does not have**? Skip it.
+
+**An example of why it matters.** You lose the Android signing key. The app keeps
+working, but you can never update it on Google Play again. One line below is about
+keeping that key safe. It takes a minute today, and cannot be fixed afterwards.
+
+Start a few days before the release, since some items wait on other people.
 
 ---
 
@@ -147,12 +158,29 @@ an `.env.<flavor>` each, and `AppFlavor` to read in code. `docs/FLAVORS.md`.
 # Flutter App Store Security Checklist
 > Based on [OWASP Mobile Top 10 (2024)](https://owasp.org/www-project-mobile-top-10/)
 
-Use this checklist before publishing a Flutter app to the Google Play Store or Apple App Store. Each section maps to an OWASP Mobile risk.
+## In short
 
-Anything already ticked is what `moarch init` generated. Those lines are kept
-rather than dropped so the mapping to OWASP stays complete and you can tell
-"handled" from "never considered" — everything unticked is yours. Items that
-depend on an option you may not have selected say so.
+These are the ten most common ways a phone app gets broken into, and what to check
+for each one. OWASP, a group of security experts, keeps the list.
+
+**One idea explains most of it: the phone is not yours.** Anybody can take the app
+apart, read what is inside and change it.
+
+**An example: a discount code.**
+
+- The app checks the code and tells the server "give 50% off". Someone changes
+  the app, and every order is half price.
+- The app sends the code, and the *server* checks it. Changing the app gets them
+  nothing.
+
+So keep secrets out of the app, and let the server decide whatever matters.
+
+**How to use the list**
+
+- **Already ticked**: the generated code does it, if this project has that option.
+- **Not ticked**: yours to do or to check.
+
+Go through it before the first release, and again after a big change.
 
 ---
 
@@ -167,9 +195,8 @@ Secrets and credentials must never be hardcoded or bundled in the binary.
       `.env` from `secrets.BASE_URL` and runs `build_runner` before it builds
 - [x] Leaked secrets are scanned for on every push — the `secrets` job in
       `unified_workflow.yml`, which reads the whole git history
-- [ ] `.env.example` committed with dummy values, so a fresh clone can see
-      which keys it needs. `init` writes `.env`, not the example — copy it and
-      blank the values
+- [ ] `.env.example` committed and up to date, with blank values, so a fresh
+      clone can see which keys it needs
 - [ ] `google-services.json` / `GoogleService-Info.plist` handled on purpose.
       They are deliberately *not* in the generated `.gitignore`: they hold
       client identifiers rather than server secrets, and most projects commit
@@ -312,8 +339,8 @@ All network traffic must be encrypted and verified.
       `if (kDebugMode)`, so a release build keeps full chain verification
 - [ ] `BASE_URL` is `https://` in the production `.env` — nothing in the
       scaffold enforces the scheme for you
-- [ ] Certificate pinning for sensitive endpoints — `_configureHttpClient` in
-      `dio_client.dart` is the hook; see below
+- [ ] Certificate pinning for sensitive endpoints — the `init` option
+      **Certificate pinning** does it; see below to add it by hand
 - [ ] Cleartext traffic disabled on Android (not generated — two steps below)
 - [ ] iOS `NSAppTransportSecurity` does not allow arbitrary loads. `init` does
       not add the key, and ATS is on by default — only check this if you or a
@@ -391,8 +418,8 @@ Apps must handle personal data with care and comply with GDPR / App Store privac
       records what you pass it
 - [ ] Privacy policy linked both in the store listing and inside the app
 - [ ] Account deletion reachable from the UI (required by both stores). The
-      generated auth feature has the call — REST `delete`, or Firebase account
-      deletion — but no screen points at it
+      generated auth feature has it on its account screen
+      (`AppRoutes.account`): link to that screen from your settings
 - [ ] Data Safety (Play) and the privacy nutrition label (App Store) filled in
       to match what the app really collects
 
@@ -625,10 +652,11 @@ Sensitive data at rest must be protected appropriately.
       `TokenStorage`, used by both the Dio client and the auth repository
 - [ ] Nothing sensitive written to plain files, logs or the app cache by code
       you added
-- [ ] Database contents encrypted if they hold personal or financial data —
-      nothing in the scaffold encrypts a local DB
+- [ ] Database contents encrypted if they hold personal or financial data — the
+      `init` option **Encrypted local database** encrypts the offline cache
 - [ ] Clipboard cleared after copying sensitive data, or copying disabled
-- [ ] Screenshots disabled on sensitive screens (not generated — snippet below)
+- [ ] Screenshots disabled on sensitive screens — the `init` option
+      **Screenshot block**, or the snippet below
 
 **Example — the generated session store:**
 ```dart
@@ -640,7 +668,7 @@ final token = await storage.accessToken;
 await storage.clearSession(); // on logout
 ```
 
-**Example — disable screenshots on Android.** `init` does not add this; it
+**Example — disable screenshots on Android, by hand.** It
 blocks the whole activity, including screens where a screenshot is legitimate,
 so scope it to the routes that need it rather than setting it once at startup:
 
@@ -656,7 +684,7 @@ window.setFlags(
 > iOS has no equivalent flag. The usual approach is covering the window in
 > `applicationWillResignActive` so the app-switcher snapshot shows a blank view.
 
-**Packages:** [`flutter_secure_storage`](https://pub.dev/packages/flutter_secure_storage). For an encrypted database, the `init` option **Encrypted local database** encrypts the drift cache with [SQLite3MultipleCiphers](https://pub.dev/packages/sqlite3) (see `docs/OFFLINE_FIRST.md`).
+**Packages:** [`flutter_secure_storage`](https://pub.dev/packages/flutter_secure_storage). The encrypted database uses [SQLite3MultipleCiphers](https://pub.dev/packages/sqlite3).
 
 ---
 
@@ -724,16 +752,38 @@ final decrypted = encrypter.decrypt(encrypted, iv: iv);
   static String generateJKS() => r'''
 # Android Release Signing (JKS)
 
+## In short
+
+Android asks every app for a signature, like a wax seal on a letter. It proves
+that an update comes from the same person as the first version.
+
+The seal is a file you make once, the **keystore** (`.jks`), with a password.
+
+**An example.** You publish version 1, sealed with your key. Somebody makes a fake
+version 2. Phones refuse it, because the seal is not yours.
+
+It works the other way too. If *you* lose the key, your own version 2 is refused.
+
+So, before anything else:
+
+1. Make the file (step 1).
+2. Put a copy of it, and its passwords, in a password manager.
+3. Never commit it, and never send it in a chat.
+
+Steps 2 and 3 tell your project where the file is. Step 4 reads its
+**fingerprint**, a short code that services such as Google sign-in ask for.
+
+---
+
 ## 1. Generate the keystore
 
 ```bash
 keytool -genkeypair -v -keystore my-release-key.jks -alias my-key-alias -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-> ⚠️ Never commit the `.jks` file — the moarch-generated `.gitignore` rules
-> already cover `*.jks` and `android/key.properties`. Store the keystore and
-> its passwords in a password manager; losing it means you can never update
-> the app on Google Play again.
+> ⚠️ Never commit the `.jks` file (`.gitignore` covers `*.jks` and
+> `android/key.properties`). Losing it means you can never update the app on
+> Google Play again.
 
 Place the keystore in `android/app/` so `storeFile` can be a plain filename.
 
@@ -830,6 +880,7 @@ keytool -keystore my-release-key.jks -list -v
       )
       ..writeln('code runs. Services in use: $services.')
       ..writeln()
+      ..write(_firebaseInShort)
       ..writeln('---')
       ..writeln()
       ..writeln('## 1. Connect the project')
@@ -895,28 +946,25 @@ keytool -keystore my-release-key.jks -list -v
       if (withGoogleSignIn) {
         buffer
           ..writeln(
-            '- **Google** — enable it, and note the *Web SDK '
-            'configuration* client id shown',
+            '- **Google** — enable it. If sign-in says "Google returned no '
+            'ID token", set',
           )
           ..writeln(
-            '  there. That is the `serverClientId` the Android and '
-            'web flows exchange for an',
+            '  `kGoogleServerClientId` in `auth_remote_datasource.dart` to '
+            'the *Web SDK',
           )
-          ..writeln('  ID token.')
-          ..writeln()
-          ..writeln(
-            'Anything Firebase rejects arrives as an `AppException` '
-            'with the message already',
-          )
-          ..writeln(
-            'written for the user — see '
-            '`AppException.fromFirebaseAuthError`.',
-          )
+          ..writeln('  configuration* client id shown there.')
           ..writeln(
             '- **Apple** — enable it. Required by App Store review in an '
             'app that offers Google;',
           )
-          ..writeln('  the next section has the Apple side.');
+          ..writeln('  section 5 has the Apple side.')
+          ..writeln()
+          ..writeln(
+            'Anything Firebase rejects arrives as an `AppException` '
+            'with a message written for',
+          )
+          ..writeln('the user (`AppException.fromFirebaseAuthError`).');
       }
       buffer.writeln();
     }
@@ -1013,32 +1061,6 @@ keytool -keystore my-release-key.jks -list -v
           'and never returns.',
         )
         ..writeln()
-        ..writeln('---')
-        ..writeln()
-        ..writeln('## 5. Google sign-in — web and desktop')
-        ..writeln()
-        ..writeln(
-          'There is no native config to read from, so set '
-          '`kGoogleServerClientId` in',
-        )
-        ..writeln(
-          '`lib/features/auth/data/datasources/auth_remote_datasource.dart` '
-          'to the web client',
-        )
-        ..writeln(
-          'id from step 2. On the web there is also no interactive '
-          '`authenticate()` — render',
-        )
-        ..writeln(
-          "the package's own button and pass the credential you get "
-          'back to',
-        )
-        ..writeln(
-          '`FirebaseAuth.signInWithCredential`. The generated code '
-          'raises a clear error',
-        )
-        ..writeln('rather than failing silently there.')
-        ..writeln()
         ..write(_appleSignInSetup);
     }
 
@@ -1110,10 +1132,32 @@ keytool -keystore my-release-key.jks -list -v
     return buffer.toString();
   }
 
+  static const String _firebaseInShort = '''
+## In short
+
+The app's code for Firebase is ready. But Firebase does not know your app yet, and
+your app does not know which Firebase project is yours. This page introduces them
+to each other.
+
+**An example.** You start the app and tap "Sign in with Google". The list of
+accounts opens, you pick one, and nothing happens. The code is fine. Firebase did
+not recognise the app, because one registration step was missed.
+
+That is why this page is worth doing in order, once:
+
+1. Make a project in the [Firebase console](https://console.firebase.google.com).
+2. Run `flutterfire configure`. It connects the two and writes the config files.
+3. Turn on the services you use in the console.
+4. Run `moarch doctor`. It tells you what is still missing.
+
+Each section below is for one service.
+
+''';
+
   static const String _appleSignInSetup = '''
 ---
 
-## 6. Sign in with Apple
+## 5. Sign in with Apple
 
 The datasource uses FirebaseAuth's `AppleAuthProvider`: the native sheet on
 iOS and macOS, Apple's web flow on Android.
@@ -1187,6 +1231,26 @@ fvm flutter build appbundle --release --dart-define=SENTRY_DSN=<dsn> \
 
 Steps to produce every GitHub secret the generated workflows need
 (Settings → Secrets and variables → Actions).
+
+## In short
+
+GitHub can build your app for you, on its own computers. To do that it needs your
+keys and passwords. You do not put those in the code, where everybody could read
+them. You put them in GitHub's **secrets**: a safe that only the build can open.
+
+**An example: the Android build needs your signing key.**
+
+1. The key is a file, and a secret can only hold text.
+2. You turn the file into a long line of text (this is called **base64**).
+3. You paste that text into a secret called `ANDROID_KEYSTORE_BASE64`.
+4. When a build runs, it turns the text back into the file, signs the app and
+   throws the file away.
+
+You do not need all the secrets at once. Testing needs only `BASE_URL`. Add the
+Android ones when you build for Android, and the iOS ones when you build for
+iPhone. Until they are there, that build is skipped.
+
+---
 
 ## Secrets overview
 

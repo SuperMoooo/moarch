@@ -609,9 +609,30 @@ $client
     return '''
 # Offline sync
 
-Writes reach the screen at once and the server when they can. This page is
-the rules, the one thing to check on iOS, and how to see it work;
-`docs/OFFLINE_FIRST.md` explains the flow behind them, step by step.
+## In short
+
+You can change things in this app without a connection. The change shows at once,
+and travels to the server later, like a letter: you drop it in the postbox now,
+and it is collected when the van comes.
+
+**An example: three changes in the underground.**
+
+1. You add an order, edit another and delete a third. The screen shows all three
+   at once.
+2. Each change waits in a queue on the phone.
+3. Your train comes out, and the signal is back. The app sends them, in order.
+4. Then it fetches the list again, so the screen shows what the server really has.
+
+If the server refuses one, that change disappears from the screen and the user
+gets a message.
+
+Nothing to set up on Android. On iPhone, check the two lines under "Background
+sync". To try it yourself, go to "Seeing it work".
+
+---
+
+The rules and the setup are here; `docs/OFFLINE_FIRST.md` explains the flow
+behind them, step by step.
 
 ## How it works
 
@@ -641,8 +662,9 @@ without a session. So does signing in, since a queue left by an expired session
 cannot be told apart from another account's — the log says how many were
 dropped.
 
-A record created offline can be edited or deleted once it has synced. Until
-then it only has a temporary id, which the API does not know.
+A record created offline can be edited and deleted before it syncs: when its
+POST is answered, the server's id replaces the temporary one in every write still
+queued for it.
 
 ## Background sync
 

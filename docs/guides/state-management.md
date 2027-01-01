@@ -1,11 +1,33 @@
 # State management
 
-What each stack generates, and why its state has the shape it has.
+## In short
 
-The first question `moarch init` asks is Riverpod or flutter_bloc. It decides
-the shape of every state-bearing file and nothing else: the layers, the
-folders and the `AppException` that reaches the screen are the same. Every
-later command reads the choice back off `pubspec.yaml`.
+"State" is what a screen knows right now: still loading, showing three orders,
+or telling you something went wrong. Somebody has to hold that, and redraw the
+screen when it changes.
+
+Flutter has two popular tools for the job, and `moarch init` asks which you
+want: **Riverpod** or **bloc**. The rest of the project is the same either way.
+
+**An example: deleting an order.**
+
+1. You tap the bin icon. The screen tells its *state holder* "delete order 7".
+2. The state holder says "busy", and the screen shows it.
+3. It asks the *repository* to delete the order on the server.
+4. It worked: the state holder says "Deleted", and the screen shows a small
+   message. It failed: same path, with the reason as the message.
+
+The screen never talks to the server, and the state holder never draws. That
+is why each one stays small and easy to test.
+
+Not sure which to pick? Take the one your team already knows. Starting alone,
+Riverpod needs fewer files.
+
+The rest of this page is the technical part.
+
+## The two stacks
+
+Later commands read your choice back off `pubspec.yaml`.
 
 | | Riverpod | flutter_bloc |
 | --- | --- | --- |
@@ -18,9 +40,6 @@ later command reads the choice back off `pubspec.yaml`.
 
 ## One folder per screen
 
-A screen's view, state and view model sit together. What several screens of a
-feature share goes in `shared/`:
-
 ```text
 features/orders/presentation/
   orders_routes.dart
@@ -31,29 +50,24 @@ features/orders/presentation/
     widgets/orders_list_skeleton.dart
   create/
     orders_create_view.dart  ...
-  shared/
+  shared/                          # what several screens of the feature use
 ```
 
 `moarch create feature orders` writes the first screen (`list`, or what
-`--screen` names) and `moarch create screen orders create` adds another, with
-its path in `AppRoutes` and its route in `orders_routes.dart`.
+`--screen` names). `moarch create screen orders create` adds another, with its
+path in `AppRoutes` and its route in `orders_routes.dart`.
 
 ## The state a screen is in
 
-**Riverpod** has `AsyncValue`, which is the loading, failed and loaded states,
-so the generated state is only the data plus the one-shot action fields:
-
 ```dart
+// Riverpod: AsyncValue already says loading, failed or loaded
 class OrdersListState implements ActionState<OrdersListState> {
   final bool isLoadingAction;
   final String? error;      // cleared by every copyWith, so it toasts once
   final String? success;
 }
-```
 
-**Bloc** gets the same one class, with the phase as a field:
-
-```dart
+// bloc: the phase is a field
 class OrdersListState extends Equatable implements StatusState<OrdersListState> {
   final AppStatus status;        // initial, loading, success, failure
   final String? errorMessage;    // cleared by every copyWith, so it toasts once
@@ -61,22 +75,18 @@ class OrdersListState extends Equatable implements StatusState<OrdersListState> 
 }
 ```
 
-It is one class rather than a sealed state per phase because the data outlives
-the phase: a screen that keeps its list up while a save runs would otherwise
-declare that list on every phase. `Equatable` matters too. Bloc drops an emit
-equal to the current state, so a Firestore snapshot that changed nothing
-repaints nothing.
-
-`AuthState` is sealed on bloc (`AuthInitial`, `AuthAuthenticated`,
-`AuthUnauthenticated`): signed in or out is an either/or the router switches
-on, and the two carry different things.
+- **One class, not one per phase**, because the data outlives the phase: a list
+  stays on screen while a save runs.
+- **`Equatable`** lets bloc drop an emit equal to the current state, so a
+  Firestore snapshot that changed nothing repaints nothing.
+- **`AuthState` is sealed on bloc**: signed in or out is an either/or the router
+  switches on.
 
 ## Actions go through `runAction`
 
-Both stacks wrap an action in `runAction`, which sets the busy flag or status,
-turns an `AppException` into the message the screen toasts, and logs anything
-else. `onDone` gets the state as it is when the action finishes, so a change
-made meanwhile is kept:
+It sets the busy flag, turns an `AppException` into the message the screen
+toasts, and logs anything else. `onDone` gets the state as it is when the action
+finishes, so a change made meanwhile is kept:
 
 ```dart
 // Riverpod
@@ -94,39 +104,34 @@ Future<void> _onDeleted(OrdersListDeleted event, Emitter<OrdersListState> emit) 
     );
 ```
 
-A cancelled action is not a failure, and a failure on a screen that is already
-loaded is a toast, not the full error screen.
+A cancelled action is not a failure. On a screen that is already loaded, a
+failure is a toast and not the full error screen.
 
-On bloc the page provides the bloc, so leaving the route closes it, and the
-view never touches the locator, so a widget test can pump it with a bloc of
-its own.
+On bloc, the page provides the bloc, so leaving the route closes it. The view
+never touches the locator, so a widget test can give it a bloc of its own.
 
 ## Dependencies
 
-`lib/config/di/` holds every dependency in both stacks, one file per layer:
-`external_module.dart`, `core_module.dart`, `data_module.dart`,
-`feature_module.dart` and, on bloc, `presentation_module.dart`.
-`moarch create feature` writes into them at the `// moarch:registrations`
-anchors. Without the anchor it still generates the feature, and says it could
-not register it.
+**Riverpod or bloc holds the state; get_it holds everything the state is built
+from.** `lib/config/di/` has one file per layer:
 
-What differs is the state holder. A bloc is registered as a factory, so each
-screen gets its own. A Riverpod notifier needs the `Ref` Riverpod hands it, so
-it stays behind its provider and reads the locator from there. **Riverpod holds
-the state; get_it holds everything the state is built from.**
+| File | Holds |
+| --- | --- |
+| `external_module.dart` | packages: Dio, the database |
+| `core_module.dart` | the app's own services |
+| `data_module.dart` | datasources and repositories |
+| `feature_module.dart` | a feature's long-lived services, such as a chat's socket. `openScope` / `closeScope` hold what one flow owns |
+| `presentation_module.dart` | blocs (bloc only), one new instance per screen. `AuthBloc` is the one singleton |
 
-`AuthBloc` is the one bloc registered as a singleton: the router's redirect and
-every screen read the same session.
-
-`feature_module.dart` is for a feature's long-lived services, such as a socket
-a chat keeps open. Its `openScope` / `closeScope` hold what one flow owns:
-shared by the flow's screens and disposed when it ends.
+`moarch create feature` writes at the `// moarch:registrations` anchors. Without
+the anchor it still writes the feature, and says it could not register it. A
+Riverpod notifier stays behind its provider and reads the locator from there.
 
 ## Scopes (bloc)
 
-A pushed route, a bottom sheet and a dialog are *siblings* of the screen that
-opened them, not children, so `context.read<OrdersListBloc>()` inside them
-finds nothing. A scope carries the screen's blocs across:
+A sheet, a dialog or a pushed route is a *sibling* of the screen that opened it,
+so `context.read<OrdersListBloc>()` finds nothing there. A scope carries the
+screen's blocs across:
 
 ```bash
 moarch create scope matter matter                         # every bloc the feature declares
@@ -139,26 +144,22 @@ context.showMatterSheet((_) => const NewTodoSheet());   // reads the matter's bl
 context.push(AppRoutes.newDocument, extra: MatterScope.of(context));
 ```
 
-`provide(child:)` provides the *same instances* with `BlocProvider.value`, and
-the screen that created them still closes them.
+`provide(child:)` shares the *same instances*; the screen that created them
+still closes them. For routes nested under a screen, prefer the `ShellRoute` the
+command prints: `extra` is not part of the URL, so a deep link arrives without a
+scope.
 
-For routes nested under a screen the command also prints a `ShellRoute`. Prefer
-it there: `extra` is not part of the URL, so a deep link opens the route with
-no scope.
-
-Riverpod needs none of this, so the command refuses there: providers live above
-the Navigator, and a pushed route already reads the same notifier.
+Riverpod providers live above the Navigator, so the command refuses there.
 
 ## bloc_lint
 
-A bloc project gets `bloc_lint` and its recommended rules in
-`analysis_options.yaml`. `dart analyze` does not run them:
+A bloc project gets `bloc_lint`'s recommended rules. `dart analyze` does not run
+them, CI does, and so can you:
 
 ```bash
 dart pub global activate bloc_tools   # once
 bloc lint .
 ```
 
-CI runs it beside `flutter analyze`. `prefer_bloc` and `prefer_cubit` are left
-out: features are event-driven blocs, while a holder of one value (the locale,
-the maintenance flag) is a cubit on purpose.
+`prefer_bloc` and `prefer_cubit` are left out: features are event-driven blocs,
+while a holder of one value (the locale, the maintenance flag) is a cubit.

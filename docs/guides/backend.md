@@ -1,221 +1,141 @@
 # Backend
 
-REST, Firebase, the API client, errors and input validation.
+## In short
+
+The backend is the computer on the internet that keeps your users and their
+data. The phone asks it questions: "who is this?", "which orders do they have?".
+
+`moarch init` asks which kind you use:
+
+- **Dio (REST)**: a server your team runs. Pick it when you have one, or plan to
+  build one.
+- **Firebase**: Google runs the server and you fill in the data. Pick it to get
+  going without building a backend.
+
+**An example: the orders screen opens.**
+
+1. The screen asks the *repository* for the orders.
+2. The repository asks the *datasource*, the only file that knows whether the
+   answer comes from your server or from Firebase.
+3. The answer becomes a list of `OrderModel`, and the screen draws it.
+4. No connection, or the server refuses? The same path brings back a clear
+   error, and the screen shows it with a "Try again" button.
+
+Only step 2 knows about the backend, so your screens look the same either way.
+
+The rest of this page is the technical part.
 
 ## Dio or Firebase
-
-The backend you pick in the first checklist decides what the data layer is made
-of. Nothing else about the architecture moves: the same layers, the same class
-names, the same `AppException` reaching the same `AppAsyncView`.
 
 | | Dio | Firebase |
 | --- | --- | --- |
 | datasource holds | `final Dio _dio;` | `final FirebaseFirestore _firestore;` |
 | calls go through | `safeApiCall` | `safeFirebaseCall` / `safeFirebaseStream` |
-| model `id` | `int` | `String` — a document id |
+| model `id` | `int` | `String`, a document id |
 | model shape | freezed + json_serializable | plus `fromDoc`, an id kept out of the body, and dates stored as `Timestamp` |
 | errors mapped by | `AppException.fromDioError` | `fromFirebaseError` + `fromFirebaseAuthError` |
-| auth feature | tokens in secure storage, refresh interceptor, the user from `GET /auth/me`; Sign in with Apple opt-in | Firebase Auth, email/password, Google and Apple |
+| first screen | a `Future`, and a `TODO` where the fetch goes | live: it redraws whenever the collection changes |
+| auth feature | tokens in secure storage, refresh interceptor, the user from `GET /auth/me` | Firebase Auth, which keeps the session itself |
 
-`moarch create feature <name>` follows the same choice. In a Firestore project
-the datasource comes out with `fetchAll` / `fetchOne` / `watchAll` /
-`create` / `save` / `delete` over one collection; in a project with **both**
-backends installed, the layer checklist asks which one this feature talks to.
+With both installed, `moarch create feature` asks which one the feature talks
+to. A Firestore screen uses one subscription for the first load and every change
+after it: calling `.first` and then listening would bill every read twice.
 
-**A Firestore feature is live end to end.** `watchAll` is not left on the
-datasource for you to wire up: the repository exposes it, the notifier
-subscribes to it in `build()` and the view draws the state — so the screen
-redraws whenever the collection changes, on this device or another, with no
-pull-to-refresh and no `invalidate` anywhere. One subscription serves both the
-first frame and every change after it (taking `.first` for the initial load and
-then listening would register the query twice — twice the billed reads), and
-Riverpod cancels it with the provider. Writes don't touch the list either:
-Firestore applies them to the local cache before the server confirms, and the
-subscription re-emits. The REST feature is unchanged — a `Future`, and a `TODO`
-where the fetch goes.
+## The auth feature
 
-Both auth features come with **password reset** and **email verification**: a
-forgot-password screen (Firebase emails a link to its page; REST emails a code
-to `POST /auth/password/forgot`, then sets the new password at
-`/auth/password/reset`), and a verify-email screen the router holds a signed-in
-user on until the address is verified (Firebase emails a link; REST emails a
-code of `ApiConstants.emailCodeLength` digits the screen sends to `POST /auth/email/verify`, and reads `email_verified`
-off `GET /auth/me`, true when the API sends none).
+Finished screens, each in its own folder:
 
-A signed-in user gets three more screens: **account** (`AppRoutes.account`:
-rename, sign out, sign out everywhere, delete the account), **change password**
-and **change email**. "Sign out everywhere" is REST only: Firebase needs its
-Admin SDK for it. An account that only signed in with Google or Apple has no
-password to confirm with, so it is not offered the two changes.
+| Screen or option | REST | Firebase |
+| --- | --- | --- |
+| Email and password | yes | yes |
+| Forgot password | emails a code: `POST /auth/password/forgot`, then `/auth/password/reset` | emails a link |
+| Verify email | emails a code of `ApiConstants.emailCodeLength` digits to send to `POST /auth/email/verify` | emails a link |
+| Account: rename, sign out, delete; change password or email | yes | yes |
+| Sign out everywhere | yes | no: it needs the Admin SDK |
+| Sign in with Apple | option: `POST /auth/apple` trades Apple's token for a session | always, since App Store review asks for it beside Google |
+| Sign in with Google | option: `POST /auth/google` `{id_token}` | always |
+| Zero-tap sign-in on a new Android phone | option, on by default | due in Firebase itself |
 
-All of these are finished screens, each in its own folder under
-`presentation/`. A backend generated by moarch-py 2.1 or later has every
-endpoint they call; `docs/AUTH.md` in the project lists them for any other.
+- **Your backend** must serve these endpoints and verify the Apple and Google
+  tokens. [moarch-py](https://pypi.org/project/moarch-py/) 2.1 or later has all
+  of them; `docs/AUTH.md` lists them for any other.
+- **Verification.** The router holds a signed-in user on the verify screen until
+  `GET /auth/me` says `email_verified` (true when the API sends none).
+- **Google on REST**: set `kGoogleServerClientId` (the web client id) and
+  `kGoogleIosClientId` in `auth_remote_datasource.dart`. `init` puts placeholders
+  in `Info.plist`, and `moarch doctor --fix` fills them. To add it later, put
+  `google_sign_in` in the pubspec and run `moarch update auth`.
+- **Google on Firebase** needs console steps and fingerprints:
+  `docs/FIREBASE_SETUP.md` has them all.
+- **Zero-tap sign-in**: from April 2027
+  [Google Play requires it](https://support.google.com/googleplay/android-developer/answer/17492799)
+  of apps with sign-in, except permanently private ones. A **restore key** moves
+  to the user's next phone and signs them in there. It needs four endpoints;
+  until they exist, sign-in works as before.
+- **Accounts that only use Google or Apple** have no password, so they are not
+  offered the password and email changes.
+- **Deleting a Firebase account** also revokes the Apple grant, which review
+  requires. With Firestore, a `users/{uid}` profile follows the account.
 
-**Sign in with Apple** is in the Firebase auth feature always — App Store review
-requires it in an app that offers Google sign-in — through FirebaseAuth's
-`AppleAuthProvider`, and deleting the account revokes the Apple grant, which
-review also requires. The REST feature gets it from the **Sign in with Apple**
-checklist option: `sign_in_with_apple` returns Apple's identity token and
-`POST /auth/apple` trades it for a session; your backend verifies the token.
-Either way `Runner.entitlements` declares the capability.
+## Errors from the API
 
-**Sign in with Google** for the REST feature is the **Sign in with Google**
-checklist option: `google_sign_in` returns Google's ID token and
-`POST /auth/google` `{id_token}` trades it for a session; your backend checks
-it was issued to one of your client ids. Set `kGoogleServerClientId` (the web
-client id) and `kGoogleIosClientId` in `auth_remote_datasource.dart`; `init`
-adds `GIDClientID` and the URL scheme to `Info.plist` as placeholders, which
-`moarch doctor --fix` finishes. A project gets it later by adding
-`google_sign_in` to the pubspec and running `moarch update auth`.
+An `AppException` carries the server's `message` and `code`
+(`account_locked`, `invalid_credentials`, `weak_password`…), read from
+`{"error": {"code", "message"}}` or a flat `{"message", "code"}`. Branch on
+`code`, never on the wording. 401, 403 and 423 arrive as an `AuthException`.
 
-**Zero-tap sign-in on a new Android phone** is a checklist option for the REST
-feature, on by default. From April 2027
-[Google Play requires it](https://support.google.com/googleplay/android-developer/answer/17492799)
-of every app with sign-in, except permanently private ones. The app keeps a
-**restore key** (Android's Restore Credentials, in a small Kotlin class under
-`android/`) that moves to the user's next phone and signs them in there on the
-first launch. Your backend needs four endpoints, which `docs/AUTH.md`
-describes; until it has them, sign-in works as before. Firebase Authentication is due to get
-the same built in, so that feature only needs an upgrade.
+With Dio, every call carries an `X-Request-ID`, shared by its retries. A
+moarch-py backend logs each line under that ID, and a failed call's
+`AppException` holds it as `requestId`, so you can find the error on the server.
 
-**Errors from the API** reach the app as an `AppException` with the server's
-`message` and its `code` (`account_locked`, `invalid_credentials`,
-`weak_password`…), read from `{"error": {"code", "message"}}` (the
-[moarch-py](https://pypi.org/project/moarch-py/) shape) or a flat
-`{"message", "code"}`. Branch on `code`, never on the wording; 401, 403 and 423
-arrive as an `AuthException`. The paths and bodies of the auth feature and of
-the integrity, report & block, purchases and realtime services match what a
-moarch-py backend serves.
-
-Selecting **Firebase Auth** together with the auth feature generates it against
-Firebase instead of REST: email/password, Google and Apple sign-in, password
-reset, email verification, account deletion, and a session restored from
-`authStateChanges()` rather than from a stored refresh token. With Firestore also selected it keeps a `users/{uid}`
-profile document in step with the account. Dio is not pulled in for it, and no
-tokens are stored — Firebase persists the session itself.
-
-Google sign-in needs work outside Dart that nothing in the build will remind you
-about, so `init` writes **`docs/FIREBASE_SETUP.md`** with all of it: enabling the
-providers, the Android SHA-1/SHA-256 fingerprints, and the two iOS `Info.plist`
-keys (`GIDClientID` and the `REVERSED_CLIENT_ID` URL scheme). Those two are
-written into `Info.plist` for you when `GoogleService-Info.plist` already exists;
-otherwise placeholders go in and `moarch doctor --fix` copies the real values
-across once `flutterfire configure` has run.
+**Error reporting (Sentry)** sends errors from release builds when you build with
+`--dart-define=SENTRY_DSN=https://…`. It needs no Firebase and can sit beside
+Crashlytics. Dio failures are tagged with their `request_id`, and the trace
+continues on the backend. To add it later, put `sentry_flutter` (and
+`sentry_dio`) in the pubspec and run
+`moarch update main exception logger dio-client`.
 
 ## An API client from the backend's spec
 
-A backend that publishes an OpenAPI spec — a [moarch-py](https://pypi.org/project/moarch-py/)
-or any FastAPI app serves one at `/openapi.json` — does not need its calls
-written by hand. In a Dio project, download the spec and pass the file:
+If the backend publishes an OpenAPI spec (FastAPI does, at `/openapi.json`), you
+need not write its calls by hand:
 
 ```bash
 curl -o openapi.json http://localhost:8000/openapi.json
 moarch api generate --from openapi.json
+moarch create feature orders      # written over the spec's `orders` tag; --tag picks another
 ```
 
-copies the spec to `api/openapi.json` and builds the **API client** in
-`lib/core/api/` with [swagger_parser](https://pub.dev/packages/swagger_parser):
-one client class per tag of the spec, one method per endpoint, and every
-payload as a freezed **API model** with the spec's own JSON keys. `Api` holds
-the clients and is registered over the app's one `Dio`, so the calls get its
-auth header, retries and request IDs. Run `moarch api generate` again whenever
-the backend changes; with no `--from` it rebuilds from the spec in `api/`.
+1. The spec is copied to `api/openapi.json`, and
+   [swagger_parser](https://pub.dev/packages/swagger_parser) writes the client in
+   `lib/core/api/`: a class per tag, a method per endpoint, a freezed model per
+   payload. It uses the app's one `Dio`, with its auth header and retries.
+2. The first run also sets up the project: `swagger_parser.yaml`, `build.yaml`,
+   the locator, the networking guide, `AGENTS.md`, CI and a `moarch-api` skill. A
+   file you edited is left alone.
+3. The feature gets a datasource with one method per endpoint. It has no
+   `data/models/`: the API models are its models.
+4. When the backend changes, save the new spec and run `moarch api generate`
+   again. It never touches a feature, but lists the endpoints it does not call.
 
-The first run sets the project up: `swagger_parser.yaml`, swagger_parser as a
-dev dependency, a `build.yaml` target that keeps the app's snake_case renaming
-away from the API models, `Api` in `data_module.dart`, and — where moarch wrote
-them and nobody edited them — the networking guide, `AGENTS.md`, the Claude
-Code settings, the CI workflow and a `moarch-api` skill. An edited file is
-left alone, with the `moarch update <name> --diff` that shows the change.
-
-`moarch create feature orders` then writes the feature over the spec's
-`orders` tag (`--tag` picks another): a remote datasource with one method per
-endpoint, each the client's own call inside `safeApiCall`, and a repository
-whose `fetchAll()` loads the tag's list. The feature has no `data/models/`: the
-API models are its models, with no copy and no mapping. Later runs of
-`api generate` never touch a feature; they list the endpoints its datasource
-does not call yet.
-
-`lib/core/api/` is rewritten on every run, so it is never edited: commit it
-with the spec, and CI's `dart run swagger_parser --check` fails when the two
-differ. Offline-first features, the REST auth feature and integration tests
-from `create tests` stay on hand-written Dio calls for now. Why the client is
-one shared folder rather than split into features is
-[ADR 0002](../adr/0002-api-client-in-one-shared-folder.md).
-
-## Input validation
-
-`core/security/validation_service.dart` checks a value against an `InputType`
-(email, url, phone, password, username, number, creditCard, cardExpiry, cvv,
-filePath, text) and hands back the cleaned form. It is what `AppInput` calls, and
-what `AppInputFormat` maps onto.
-
-It deliberately does **not** blocklist SQL keywords and does **not** HTML-escape
-what it returns: `O'Brien` is a name, `Create the report` is a note, and escaping
-on the way in is how `Tom & Jerry` ends up stored as `Tom &amp; Jerry`. Injection
-belongs to parameterised queries on the server; escaping belongs to
-`ValidationService.escapeHtml` at the point you build HTML. What it does enforce
-is scoped: shape per type, control characters stripped everywhere, markup in free
-text, path traversal in a file path, and an http/https allowlist on a URL.
-
-The password rule is one assignment at startup:
-
-```dart
-ValidationService.passwordPolicy = PasswordPolicy.lengthOnly;      // 12+ chars
-ValidationService.passwordPolicy = const PasswordPolicy(minLength: 8);
-```
-
-## Request IDs and error reporting
-
-With Dio, every call carries an `X-Request-ID`
-(`lib/core/network/request_id.dart`), set once so that a call's retries share
-it. A [moarch-py](https://pypi.org/project/moarch-py/) backend logs every line
-of the request under that ID and returns it; a failed call's `AppException`
-holds it as `requestId`, and its log line shows it.
-
-Tick **Error reporting (Sentry)** and errors go to Sentry from release builds,
-when the DSN is given at build time (`--dart-define=SENTRY_DSN=https://…`; an
-empty DSN turns it off). No Firebase needed. The two error handlers in
-`main.dart` and every `AppException` report to it, a Dio failure tagged with
-its `request_id`; `AppLogger` records become breadcrumbs; and with Dio,
-`sentry_dio` makes each call a span whose trace headers the backend continues.
-It can sit beside Crashlytics. A project that adds `sentry_flutter` (and
-`sentry_dio`) later gets it with `moarch update main exception logger dio-client`.
+`lib/core/api/` is rewritten on every run: never edit it, and commit it with the
+spec. CI fails when the two differ. Offline-first features, the REST auth feature
+and the integration tests still use hand-written calls. Why it is one shared
+folder is [ADR 0002](../adr/0002-api-client-in-one-shared-folder.md).
 
 ## Models
 
-A feature has one data type, and it is a **freezed** class: the model. There is
-no separate entity — `data/models/<x>_model.dart` is freezed + json_serializable,
-the repository hands it to the state layer as it is, and the screens draw it.
-Every field is declared once. Run `fvm dart run build_runner build` after
-editing one.
+Each type is declared once, as a **freezed** class in
+`data/models/<x>_model.dart`. The repository returns it and the screens draw it.
 
-There is no domain layer either. A feature is `data/` (datasources, models,
-repository) and `presentation/`, and the dependencies point one way:
-`presentation → data`. The repository is one concrete class,
-`data/repositories/<x>_repository.dart`, with no interface in front of it and
-no `_impl` behind it — a test mocks the class itself, which mocktail does as
-readily as an interface. The trade is that a change to a payload's shape
-reaches the screens that read it, where an entity layer would have absorbed it
-in a mapping.
+- **No entity, no domain layer, no interface.** The repository is one concrete
+  class, and mocktail mocks it as it is. The price: a change to a payload's shape
+  reaches the screens that read it.
+- **Run `fvm dart run build_runner build`** after editing a model.
+- **Shared by several features** (an address, an amount)? Put it in `lib/core/`.
+- `.empty()` is written by moarch, since freezed does not.
 
-A model shared by several features — an address, a money amount — belongs in
-`lib/core/`, not in whichever feature happened to need it first.
-
-Equality is freezed's, which covers every field. The hand-written `==` this
-replaced was keyed on `id` alone, and a multi-step create form builds drafts
-that all share an empty id — so every draft compared equal, `Bloc.emit`
-short-circuited, and the form quietly lost what had been typed into it.
-`copyWith` improves too: freezed's can set a nullable field back to `null`,
-which `?? this.x` cannot.
-
-`.empty()` is not something freezed writes, so moarch still does.
-
-## From a JSON sample
-
-Hand `create model` a sample of the payload the API actually returns and the
-fields are inferred instead of left as TODOs:
+### From a JSON sample
 
 ```bash
 moarch create model orders order --from-json sample.json
@@ -228,31 +148,32 @@ required int id,
 @JsonKey(name: 'customer_name') required String customerName,
 required double total,
 @JsonKey(name: 'created_at') required DateTime createdAt,
-required List<String> tags,     // homogeneous lists keep their element type
+required List<String> tags,
 ```
 
-A key that differs from the Dart name is stated once as a `@JsonKey`, and
-json_serializable owns both directions. A top-level JSON *list* is sampled at
-its first element — the common shape of a list endpoint's response. A `null` in
-the sample can only type as `dynamic` (a null says nothing about its type), and
-the command calls those fields out so you can tighten them.
+A top-level list is read from its first element. A `null` can only become
+`dynamic`, and the command names those fields so you can fix them.
 
-On a Firestore project, add `--doc` when the sample is a document:
+On Firestore, add `--doc` when the sample is a whole document: it adds `fromDoc`
+and a `String id`, kept out of the body. Leave it off for a map that lives inside
+another document. Either way, dates are stored as `Timestamp`, so the server can
+sort them.
 
-```bash
-moarch create model works fatura --from-json doc-sample.json --doc
+## Input validation
+
+`core/security/validation_service.dart` checks a value against an `InputType`
+(email, url, phone, password, username, number, creditCard, cardExpiry, cvv,
+filePath, text) and returns it cleaned. `AppInput` calls it for you.
+
+- **It does**: check the shape, strip control characters, and refuse markup in
+  free text, path traversal, and links that are not http/https.
+- **It does not** block SQL words or escape HTML: `O'Brien` is a name, and
+  `Tom & Jerry` must not be stored as `Tom &amp; Jerry`. Use parameterised
+  queries on the server, and `ValidationService.escapeHtml` where you build HTML.
+
+The password rule is one line at startup:
+
+```dart
+ValidationService.passwordPolicy = PasswordPolicy.lengthOnly;      // 12+ chars
+ValidationService.passwordPolicy = const PasswordPolicy(minLength: 8);
 ```
-
-That adds `fromDoc` and a `String id` — **including one the sample does not
-have**, since a document's id is its name rather than a field of its data. An
-`id` the sample typed as something other than `String` is retyped, because
-`doc.id` always is one. Without `--doc` you get the nested-value shape, for a
-map that lives inside someone else's document.
-
-`--doc` marks a Firestore document root on a `--from-json` model. It
-adds `fromDoc` and keeps the id out of the body, since `add()` assigns it after
-the write. Leave it off for a value object nested inside a document: one can
-carry an `id` of its own and still be a plain map. Either way, on a Firestore
-project every `DateTime` gets a `@TimestampConverter()`, because a nested map
-lives inside a document just the same — so dates stay sortable and queryable
-server-side instead of being stored as ISO text.

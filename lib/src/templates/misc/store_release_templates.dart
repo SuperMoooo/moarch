@@ -2,6 +2,25 @@ import 'project_docs_templates.dart';
 
 /// `docs/STORE_RELEASE.md` — from an app that builds to one on both stores.
 abstract final class StoreReleaseTemplates {
+  static const _inShort = '''
+Publishing is less about code and more about forms, accounts and waiting. Start
+early: some steps take weeks, and none of them can be rushed.
+
+**An example: a first release, from today.**
+
+1. **Today**: open the two developer accounts. A company needs a D-U-N-S number,
+   which can take weeks.
+2. **While you wait**: write the privacy policy page, and choose the app id. The
+   id can never change after the first upload.
+3. **Then**: upload a build and let a few people test it. A new personal Google
+   account must run a test with 12 people for 14 days first.
+4. **Last**: fill in the store page, and send it for review.
+
+If the review refuses it, they say why. You fix that and send it again.
+
+Follow the sections below in order, one store at a time.
+''';
+
   /// The guide.
   static String doc(DocsOptions o) {
     final sdks = [
@@ -43,7 +62,7 @@ app reads them from. $infoSource
 '''
         : '';
     return '''
-${ProjectDocsTemplates.header('Publishing to the stores', 'From an app that builds to one on both stores.')}
+${ProjectDocsTemplates.header('Publishing to the stores', 'From an app that builds to one on both stores.', _inShort)}
 The order that works, for a first release. Building the files is
 `docs/BUILD_AND_RELEASE.md`. Store rules change: where a line links to a page,
 the page wins.

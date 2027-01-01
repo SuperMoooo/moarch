@@ -60,12 +60,29 @@ off the app.
     return '''
 # Deep links
 
-`https://$host/orders` opens the app on `AppRoutes.orders` — Android App Links
-and iOS Universal Links, handled by GoRouter. Nothing in Dart needs changing:
-Flutter hands the link's path to the router, and every route in
-`lib/config/router/` is reachable.
+## In short
 
-What is left is proving to each platform that the domain is yours.
+A deep link is a web address that opens your app instead of the browser, on the
+right screen.
+
+**An example.** Ana gets an email: "Your order is on its way", with a link to
+`https://$host/orders/42`. She taps it on her phone, and the app opens on order
+42. Her friend, who does not have the app, sees the website.
+
+The app's side is done. But a phone does not just believe an app that says "that
+website is mine": anybody could claim your bank's. So you prove it, by putting a
+small file on your website:
+
+- one file for Android, with your app's signature;
+- one file for iPhone, with your app's id.
+
+You need to be able to add files to that website. If another team runs it, send
+them sections 2 and 3.
+
+---
+
+`https://$host/orders` opens `AppRoutes.orders`: Android App Links and iOS
+Universal Links, handled by GoRouter. Nothing in Dart needs changing.
 
 ## 1. Your domain
 
@@ -145,11 +162,11 @@ xcrun simctl openurl booted "https://$host/orders"
 ```
 
 ## Writing routes that links can open
-$authNote
+
 A link carries only its URL. A route opened from one has no `extra` and no
 state from the screen that would normally push it, so everything a screen
 needs to load has to be in the path or the query: `/orders/42`, not
 `extra: order`. Load the rest from the id.
-''';
+$authNote''';
   }
 }
