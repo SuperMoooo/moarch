@@ -169,6 +169,7 @@ abstract final class PackageVersions {
     // Builds against compileSdk 37 and AGP 9.1, which init already floors.
     'health': '^14.0.0',
     'in_app_purchase': '^3.3.2',
+    'in_app_purchase_android': '^0.5.5',
     'web_socket_channel': '^3.0.3',
     // The knowledge index's database path. Flutter pins its own, so a caret
     // on the line it ships keeps the two resolvable.

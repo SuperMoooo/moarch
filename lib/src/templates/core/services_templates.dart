@@ -603,6 +603,20 @@ Future<void> _showLocally(RemoteMessage message) async {
     return null;
   }
 
+  /// Stops pushes to this device, for a sign-out. Returns the Installation ID
+  /// to remove from your backend, or null when there was nothing to stop.
+  Future<String?> unregister() async {
+    if (_isApplePlatform && await _messaging.getAPNSToken() == null) {
+      return null;
+    }
+    final (installationId, _) = await (
+      _messaging.onUnregistered.first.timeout(_registrationTimeout),
+      _messaging.unregister(),
+    ).wait;
+    _log.i('Unregistered');
+    return installationId;
+  }
+
   /// The raw APNs token — iOS and macOS only, null everywhere else.
   Future<String?> getApnsToken({
     int retries = _tokenRetries,

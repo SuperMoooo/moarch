@@ -1285,7 +1285,10 @@ Dio buildDioClient(
               error.requestOptions.extra[_kRetriedAfterRefresh] == true;
           if (status != 401 ||
               alreadyRetried ||
-              _isPublicPath(error.requestOptions.path)) {
+              !_needsSession(
+                error.requestOptions,
+                baseUrl: dio.options.baseUrl,
+              )) {
             return handler.next(error);
           }
 
@@ -1341,6 +1344,18 @@ bool _isPublicPath(String path) {
   );
 }
 
+/// Whether the session token goes with [options]: never to another server,
+/// which a request made with a full URL can reach.
+bool _needsSession(RequestOptions options, {required String baseUrl}) {
+  final api = Uri.parse(baseUrl);
+  final target = options.uri;
+  final isApi =
+      target.scheme == api.scheme &&
+      target.host == api.host &&
+      target.port == api.port;
+  return isApi && !_isPublicPath(options.path);
+}
+
 const _kRetryDelays = [Duration(seconds: 1), Duration(seconds: 3)];
 
 const _kTransientStatuses = {408, 429, 500, 502, 503, 504};
@@ -1373,8 +1388,7 @@ $refreshParam
     ..interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final isPublicEndpoint = _isPublicPath(options.path);
-          if (!isPublicEndpoint) {
+          if (_needsSession(options, baseUrl: dio.options.baseUrl)) {
             final token = await storage.accessToken;
             if (token != null) {
               options.headers['Authorization'] = 'Bearer \$token';

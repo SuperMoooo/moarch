@@ -22,7 +22,7 @@ Two checklists follow *What to generate*. Each service is one file under
 | Location | `services/location_service.dart` | `current()`, `watch()`, permission on demand. |
 | Scanner | `services/scanner_service.dart` | `await scan(context)` returns the first barcode or QR code. |
 | Health data | `services/health_service.dart` | Apple Health and Health Connect, steps to start. Adds the HealthKit entitlement and Health Connect's manifest entries, and raises Android `minSdk` to 26. |
-| Purchases | `services/purchase_service.dart` | in_app_purchase. A purchase is delivered only after your backend verifies the receipt (a TODO without Dio). |
+| Purchases | `services/purchase_service.dart` | in_app_purchase. A purchase is delivered only after your backend verifies the receipt (a TODO without Dio), and stays unfinished until it answers. |
 | Realtime | `services/realtime_service.dart` | One WebSocket at `BASE_URL` + `/ws`, reconnecting with backoff. |
 | On-device voice | `services/voice_service.dart` | Whisper speech-to-text and a Matcha voice. Needs on-device AI. |
 | On-device search | `services/knowledge_index.dart` | EmbeddingGemma and a SQLite vector store, to ground the model in your own text. Needs on-device AI. |

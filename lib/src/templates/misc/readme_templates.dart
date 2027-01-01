@@ -1508,6 +1508,9 @@ These workflows live in `.github/workflows/`:
 | CSA | `csa.yml` | release tags (`v*`) and manual | SBOM and licence report — never on a schedule |
 | Build IOS IPA | `build_ipa.yml` | manual | signs and builds the IPA (development, ad hoc or App Store), keeps it and its debug symbols as artifacts, and with an App Store Connect key uploads it to TestFlight |${o.withAndroidWorkflow ? '\n| Build Android App Bundle | `build_aab.yml` | manual | signs and builds the AAB, keeps it and its debug symbols as artifacts, and with a Play service account uploads it to the internal track |' : ''}${o.withCodePush ? '\n| Shorebird (Android) | `shorebird.yml` | manual | a release that can be patched, or a patch for one (`docs/CODE_PUSH.md`) |' : ''}${o.withLandingSite ? '\n| Publish site | `site.yml` | manual | puts `site/` on GitHub Pages (`docs/STORE_RELEASE.md`) |' : ''}
 
+Each action is pinned to a commit; `.github/dependabot.yml` proposes the next
+versions once a month.
+
 "Manual" means **Actions → the workflow → Run workflow**. The build workflows
 check for their secrets first, on a cheap Linux runner, and **skip cleanly**
 when they are missing — so a fresh clone or a fork stays green until signing

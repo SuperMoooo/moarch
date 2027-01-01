@@ -1876,6 +1876,15 @@ abstract final class ScaffoldCatalog {
       description: 'SBOM and licence report, on release tags and by hand.',
     ),
     ScaffoldSpec(
+      name: 'dependabot',
+      title: 'Dependabot config',
+      path: '.github/dependabot.yml',
+      category: 'Workflows',
+      template: (_) => WorkflowTemplates.dependabot(),
+      description:
+          'Monthly pull requests that move the pinned GitHub Actions on.',
+    ),
+    ScaffoldSpec(
       name: 'workflow-ios',
       title: 'iOS build workflow',
       path: '.github/workflows/build_ipa.yml',
@@ -2080,13 +2089,30 @@ abstract final class ScaffoldCatalog {
       title: 'auth_repository_test.dart',
       path: ProjectTestTemplates.authRepositoryTestPath,
       category: 'Project',
-      template: (c) => ProjectTestTemplates.authRepositoryTest(
-        projectName: c.projectName,
-        withPushNotifications: c.hasFirebaseNotifications,
-        withLocalCache: c.hasLocalCache,
-        withZeroTapSignIn: c.hasZeroTapSignIn,
-      ),
-      description: 'When the REST auth keeps the session and when it ends it.',
+      template: (c) => c.hasFirebaseAuthFeature
+          ? ProjectTestTemplates.firebaseAuthRepositoryTest(
+              projectName: c.projectName,
+              withFirestore: c.hasFirestore,
+              withPushNotifications: c.hasFirebaseNotifications,
+              withLocalCache: c.hasLocalCache,
+            )
+          : ProjectTestTemplates.authRepositoryTest(
+              projectName: c.projectName,
+              withPushNotifications: c.hasFirebaseNotifications,
+              withLocalCache: c.hasLocalCache,
+              withZeroTapSignIn: c.hasZeroTapSignIn,
+            ),
+      description:
+          'When the auth keeps the session, and what ending it leaves behind.',
+    ),
+    ScaffoldSpec(
+      name: 'purchase-service-test',
+      title: 'purchase_service_test.dart',
+      path: ProjectTestTemplates.purchaseServiceTestPath,
+      category: 'Project',
+      template: (c) =>
+          ProjectTestTemplates.purchaseServiceTest(projectName: c.projectName),
+      description: 'Which purchases are finished, with a REST API.',
     ),
     ScaffoldSpec(
       name: 'vscode-settings',

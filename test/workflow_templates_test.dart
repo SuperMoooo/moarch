@@ -1,10 +1,59 @@
 import 'package:moarch/src/templates/misc/docs_templates.dart';
 import 'package:moarch/src/templates/misc/ios_templates.dart';
+import 'package:moarch/src/templates/misc/site_templates.dart';
 import 'package:moarch/src/templates/misc/workflow_templates.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 void main() {
+  group('every workflow', () {
+    final workflows = {
+      'ci': WorkflowTemplates.unifiedWorkflow(),
+      'csa': WorkflowTemplates.csaWorkflow(),
+      'ios': WorkflowTemplates.buildIOS(withFirebase: true, withSentry: true),
+      'android': WorkflowTemplates.buildAndroid(withSentry: true),
+      'shorebird': WorkflowTemplates.shorebird(withSentry: true),
+      'site': SiteTemplates.workflow(),
+    };
+
+    test('pins each action to one commit, with its version beside it', () {
+      final uses = RegExp(r'uses: (.*)');
+      final pinned = RegExp(r'^([\w./-]+)@([0-9a-f]{40}) # v\d+\.\d+\.\d+$');
+      final commits = <String, String>{};
+      for (final MapEntry(key: name, value: source) in workflows.entries) {
+        for (final match in uses.allMatches(source)) {
+          final pin = pinned.firstMatch(match[1]!);
+          expect(pin, isNotNull, reason: '$name: ${match[1]}');
+          final commit = commits.putIfAbsent(pin![1]!, () => pin[2]!);
+          expect(pin[2], commit, reason: '$name: ${pin[1]}');
+        }
+      }
+      expect(commits, isNotEmpty);
+    });
+
+    test('leaves no Git token on the runner', () {
+      for (final MapEntry(key: name, value: source) in workflows.entries) {
+        expect(
+          'persist-credentials: false'.allMatches(source).length,
+          'uses: actions/checkout@'.allMatches(source).length,
+          reason: name,
+        );
+      }
+    });
+
+    test('is valid YAML', () {
+      for (final MapEntry(key: name, value: source) in workflows.entries) {
+        expect(loadYaml(source), isA<YamlMap>(), reason: name);
+      }
+    });
+  });
+
+  test('Dependabot proposes the next commit of each action', () {
+    final config = loadYaml(WorkflowTemplates.dependabot()) as YamlMap;
+    final update = (config['updates'] as YamlList).single as YamlMap;
+    expect(update['package-ecosystem'], 'github-actions');
+  });
+
   test('buildIOS registers Firebase files in Xcode when requested', () {
     final output = WorkflowTemplates.buildIOS(withFirebase: true);
 

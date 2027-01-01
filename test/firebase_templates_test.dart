@@ -433,7 +433,7 @@ void main() {
       expect(output, contains('await _googleSignIn.signOut();'));
       // Deleting a Google-linked account must revoke the grant too.
       expect(output, contains('_googleSignIn.disconnect()'));
-      expect(output, contains('await user.delete();'));
+      expect(output, contains('_signedInUser.delete()'));
     });
 
     test('keeps a Firestore profile document only when Firestore is on', () {
@@ -583,6 +583,24 @@ void main() {
       expect(withoutDb, contains('// TODO: save userId + token.'));
     });
 
+    test('signing out takes the device off the user it belonged to', () {
+      final datasource = FirebaseAuthTemplates.remoteDatasource(
+        withFirestore: true,
+        withPushNotifications: true,
+      );
+      expect(
+        datasource,
+        contains("'fcmTokens': FieldValue.arrayRemove([token]),"),
+      );
+
+      final repository = FirebaseAuthTemplates.repository(
+        withPushNotifications: true,
+      );
+      expect(repository, contains('await _push.unregister();'));
+      // Firestore does not answer a write until it reaches the server.
+      expect(repository, contains('.timeout(_forgetDeviceTimeout)'));
+    });
+
     test('a Firebase auth project without FCM is left alone', () {
       for (final output in [
         FirebaseAuthTemplates.repository(withFirestore: true),
@@ -593,6 +611,24 @@ void main() {
         expect(output, isNot(contains('firebase_notifications_service')));
       }
     });
+  });
+
+  test('an account Firebase will not delete keeps its profile', () {
+    final repository = FirebaseAuthTemplates.repository(withFirestore: true);
+    final deletion = repository.substring(
+      repository.indexOf('Future<void> deleteAccount()'),
+    );
+    expect(
+      deletion.indexOf('_remote.prepareDeletion()'),
+      allOf(
+        greaterThan(0),
+        lessThan(deletion.indexOf('_remote.deleteProfile(id)')),
+      ),
+    );
+    expect(
+      FirebaseAuthTemplates.remoteDatasource(),
+      contains("FirebaseAuthException(code: 'requires-recent-login')"),
+    );
   });
 
   group('Firebase setup doc', () {

@@ -153,6 +153,17 @@ $firestoreMapping}
       }, SetOptions(merge: true)),
     );
   }
+
+  Future<void> removeDeviceToken({
+    required String userId,
+    required String token,
+  }) {
+    return safeFirebaseCall<void>(
+      call: () => _profileRef(userId).update({
+        'fcmTokens': FieldValue.arrayRemove([token]),
+      }),
+    );
+  }
 '''
         : '''
 
@@ -162,6 +173,14 @@ $firestoreMapping}
     required String token,
   }) async {
     // TODO: save userId + token.
+  }
+
+  Future<void> removeDeviceToken({
+    required String userId,
+    required String token,
+  }) async {
+    // TODO: remove userId + token, or the next user of this phone gets this
+    // user's pushes.
   }
 ''';
 
@@ -386,32 +405,49 @@ $firestoreField
     );
   }
 
-  Future<void> delete() {
+  /// Everything that can stop an account deletion: call it before deleting any
+  /// of the user's data.
+  Future<void> prepareDeletion() {
     return safeFirebaseCall<void>(
       call: () async {
-        final user = _auth.currentUser;
-        if (user == null) return;
-
-        final linkedToGoogle = user.providerData.any(
-          (provider) => provider.providerId == GoogleAuthProvider.PROVIDER_ID,
+        final user = _signedInUser;
+        bool isLinkedTo(String providerId) => user.providerData.any(
+          (provider) => provider.providerId == providerId,
         );
-        if (linkedToGoogle) await _googleSignIn.disconnect();
 
-        final linkedToApple = user.providerData.any(
-          (provider) => provider.providerId == 'apple.com',
-        );
-        if (linkedToApple) {
-          // App Store review requires revoking the Apple grant, and Apple gives the code only at sign-in.
-          final again = await user.reauthenticateWithProvider(
-            AppleAuthProvider(),
-          );
-          final code = again.additionalUserInfo?.authorizationCode;
-          if (code != null) await _auth.revokeTokenWithAuthorizationCode(code);
+        if (isLinkedTo('apple.com')) await _revokeAppleGrant(user);
+        await _requireRecentSignIn(user);
+        if (isLinkedTo(GoogleAuthProvider.PROVIDER_ID)) {
+          await _googleSignIn.disconnect();
         }
-
-        await user.delete();
       },
     );
+  }
+
+  /// App Store review requires it, and Apple gives the code only at sign-in.
+  Future<void> _revokeAppleGrant(User user) async {
+    final again = await user.reauthenticateWithProvider(AppleAuthProvider());
+    final code = again.additionalUserInfo?.authorizationCode;
+    if (code != null) await _auth.revokeTokenWithAuthorizationCode(code);
+  }
+
+  /// Firebase deletes an account only within five minutes of its last sign-in.
+  static const _recentSignIn = Duration(minutes: 4);
+
+  Future<void> _requireRecentSignIn(User user) async {
+    final token = await user.getIdTokenResult(true);
+    final signedInAt = token.authTime;
+    final now = token.issuedAtTime;
+    if (signedInAt == null ||
+        now == null ||
+        now.difference(signedInAt) > _recentSignIn) {
+      throw FirebaseAuthException(code: 'requires-recent-login');
+    }
+  }
+
+  /// Deletes the account; [prepareDeletion] comes first.
+  Future<void> delete() {
+    return safeFirebaseCall<void>(call: () => _signedInUser.delete());
   }
 
   Future<void> _ensureGoogleInitialized() async {
@@ -447,12 +483,15 @@ $firestoreMethods$deviceTokenMethod}
 
   final LocalCache _cache;'''
         : '';
-    final logout = withLocalCache
-        ? '''Future<void> logout() async {
-    await _remote.logout();
-    await _cache.clearAll();
-  }'''
-        : 'Future<void> logout() => _remote.logout();';
+    final logoutSteps = [
+      if (withPushNotifications) 'await _forgetDevice();',
+      'await _remote.logout();',
+      if (withLocalCache) 'await _cache.clearAll();',
+    ];
+    final logout = logoutSteps.length == 1
+        ? 'Future<void> logout() => _remote.logout();'
+        : '''Future<void> logout() async {
+${logoutSteps.map((step) => '    $step\n').join()}  }''';
     final clearCacheOnDelete = withLocalCache
         ? '''
 
@@ -488,6 +527,26 @@ $firestoreMethods$deviceTokenMethod}
       appLogger.w('Device token not registered', error: e);
     }
   }
+
+  static const _forgetDeviceTimeout = Duration(seconds: 5);
+
+  /// Stops this user's pushes to this device. Best effort: a bad connection
+  /// must not hold up the sign-out.
+  Future<void> _forgetDevice() async {
+    final id = await currentUserId();
+    if (id == null) return;
+    try {
+      await _unregisterDevice(id).timeout(_forgetDeviceTimeout);
+    } on Object catch (e) {
+      appLogger.w('Device still registered for pushes', error: e);
+    }
+  }
+
+  Future<void> _unregisterDevice(String userId) async {
+    final deviceToken = await _push.unregister();
+    if (deviceToken == null) return;
+    await _remote.removeDeviceToken(userId: userId, token: deviceToken);
+  }
 '''
         : '';
 
@@ -506,7 +565,7 @@ $firestoreMethods$deviceTokenMethod}
 
     final deleteProfile = withFirestore
         ? '''
-    // Deleted first: once the account is gone, the rules no longer grant its document.
+    // Before the account: once it is gone, the rules no longer grant its document.
     final id = await currentUserId();
     if (id != null) await _remote.deleteProfile(id);
 '''
@@ -607,6 +666,7 @@ class AuthRepository {
 
   /// Deletes the account.
   Future<void> deleteAccount() async {
+    await _remote.prepareDeletion();
 $deleteProfile    await _remote.delete();$clearCacheOnDelete
   }
 $syncDeviceToken

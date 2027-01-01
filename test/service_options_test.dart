@@ -137,10 +137,47 @@ void main() {
 
   test('purchases are never delivered without a server check', () {
     final local = ProductTemplates.purchaseService();
-    expect(local, contains('return false;'));
+    expect(local, contains('return null;'));
+    expect(local, isNot(contains('return true;')));
     expect(local, contains('TODO'));
     final rest = ProductTemplates.purchaseService(withDio: true);
     expect(rest, contains('ApiConstants.purchasesVerify'));
+  });
+
+  test('a purchase without an answer from the backend stays unfinished', () {
+    for (final withDio in [true, false]) {
+      final source = ProductTemplates.purchaseService(withDio: withDio);
+      expect(
+        source.indexOf('if (isValid == null) continue;'),
+        allOf(
+          greaterThan(source.indexOf('await _verify(purchase)')),
+          lessThan(source.indexOf('await _finish(purchase);')),
+        ),
+      );
+      // Google Play does not send them again by itself.
+      expect(source, contains('_googlePlay.queryPastPurchases()'));
+    }
+  });
+
+  test('Google Play uses a consumable up only after the check', () {
+    final source = ProductTemplates.purchaseService(withDio: true);
+    expect(source, contains('autoConsume: !_isAndroid'));
+    expect(source, contains('_googlePlay.consumePurchase(purchase)'));
+    expect(
+      ServiceOptions.purchases.packages,
+      contains('in_app_purchase_android'),
+    );
+  });
+
+  test('the Dio client sends the session token to the API only', () {
+    for (final withAuth in [true, false]) {
+      final source = CoreTemplates.dioClient(withAuthFeature: withAuth);
+      expect(
+        source,
+        contains('if (_needsSession(options, baseUrl: dio.options.baseUrl))'),
+      );
+      expect(source, contains('target.host == api.host'));
+    }
   });
 
   test('the Dio client checks pins only when asked', () {

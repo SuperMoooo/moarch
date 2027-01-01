@@ -331,6 +331,8 @@ class InitPlan {
     if (has(InitOptions.mediaService)) 'media-service',
     if (has(InitOptions.localAi)) ...['llm-service', 'edge-ai'],
     for (final option in services) option.name,
+    if (has(InitOptions.purchases) && has(InitOptions.dio))
+      'purchase-service-test',
     if (has(InitOptions.launchUrlService)) 'url-service',
     if (has(InitOptions.notificationsService)) 'notifications-service',
     if (has(InitOptions.firebaseNotifications)) 'firebase-notifications',
@@ -374,10 +376,10 @@ class InitPlan {
     else ...[
       'auth-model',
       'auth-me-model',
-      'auth-repository-test',
     ],
     'auth-datasource',
     'auth-repository',
+    'auth-repository-test',
     if (hasZeroTapSignIn) ...[
       'restore-key-store',
       'restore-key-datasource',
@@ -433,6 +435,7 @@ class InitPlan {
     if (has(InitOptions.workflows)) ...[
       'workflow-ci',
       'workflow-scan',
+      'dependabot',
       'workflow-ios',
       'workflow-android',
     ],

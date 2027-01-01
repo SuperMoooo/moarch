@@ -75,9 +75,11 @@ jobs:
         timeout-minutes: 20
 
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
 
-            - uses: subosito/flutter-action@v2
+            - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
               with:
                   flutter-version-file: .fvmrc
                   cache: true
@@ -114,9 +116,11 @@ jobs:
         needs: unit
 
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
 
-            - uses: subosito/flutter-action@v2
+            - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
               with:
                   flutter-version-file: .fvmrc
                   cache: true
@@ -145,8 +149,9 @@ jobs:
         timeout-minutes: 10
 
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
+                  persist-credentials: false
                   fetch-depth: 0
 
             # Reads the whole history. A finding that is not a secret goes in .gitleaksignore.
@@ -168,7 +173,9 @@ jobs:
         timeout-minutes: 10
 
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
 
             # Ignore a CVE that has no fix yet in osv-scanner.toml, with a reason and an ignoreUntil date.
             - name: Known vulnerabilities (OSV-Scanner)
@@ -219,7 +226,7 @@ jobs:
     ].map((flag) => '                    $flag \\\n').join();
     final firebaseStep = withFirebase
         ? '''${hasFlavors ? _flavorFirebaseStep : ''}            - name: Install xcodeproj gem
-              run: gem install xcodeproj
+              run: gem install xcodeproj -v 1.29.1
 
             - name: Register files in Xcode
               run: ruby add_files_to_xcode.rb
@@ -285,12 +292,14 @@ jobs:
         needs: [check-ios-secrets]
         if: needs.check-ios-secrets.outputs.has_secrets == 'true'
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
             # App Store Connect requires Xcode 26 (since April 28, 2026), which the runner's default may not be.
-            - uses: maxim-lobanov/setup-xcode@v1
+            - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
               with:
                   xcode-version: latest-stable
-            - uses: subosito/flutter-action@v2
+            - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
               with:
                   flutter-version-file: .fvmrc
                   cache: true
@@ -396,7 +405,7 @@ jobs:
                     -exportOptionsPlist ExportOptions.plist
 
             - name: Upload IPA artifact
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: release-ipa-{{artifact_flavor}}${{ inputs.export_method }}-${{ github.run_number }}
                   path: ios/build/ipa/*.ipa
@@ -404,7 +413,7 @@ jobs:
 
             # Without this build's symbols its crash traces stay unreadable, and they cannot be made later.
             - name: Upload debug symbols
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: debug-info-ios-${{ github.run_number }}
                   path: build/debug-info/ios/
@@ -585,7 +594,7 @@ jobs:
 {{build_flags}}                    --obfuscate --split-debug-info=build/debug-info/android
 
             - name: Upload the app bundle artifact
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: release-aab-{{artifact_flavor}}${{ github.run_number }}
                   path: build/app/outputs/bundle/**/*.aab
@@ -594,7 +603,7 @@ jobs:
 
             # Without this build's symbols its crash traces stay unreadable, and they cannot be made later.
             - name: Upload debug symbols
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: debug-info-android-{{artifact_flavor}}${{ github.run_number }}
                   path: build/debug-info/android/
@@ -602,7 +611,7 @@ jobs:
 {{package_step}}
             - name: Upload to Google Play (internal track)
               if: needs.check-android-secrets.outputs.has_play_account == 'true'
-              uses: r0adkll/upload-google-play@v1
+              uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
               with:
                   serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
                   packageName: {{package}}
@@ -617,15 +626,17 @@ jobs:
 
   /// From the checkout to the signing files: what every Android build needs.
   static const String _androidPrepare = r'''
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
 
-            - uses: actions/setup-java@v6
+            - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
               with:
                   distribution: temurin
                   java-version: '17'
                   cache: gradle
 
-            - uses: subosito/flutter-action@v2
+            - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
               with:
                   flutter-version-file: .fvmrc
                   cache: true
@@ -748,7 +759,7 @@ jobs:
                     exit 1
                   fi
 
-            - uses: shorebirdtech/setup-shorebird@v1
+            - uses: shorebirdtech/setup-shorebird@2735756df02d15fa193960618e941c3d2f22d867 # v1.5.0
               with:
                   cache: true
 
@@ -758,14 +769,14 @@ jobs:
 
             - name: Release
               if: inputs.action == 'release'
-              uses: shorebirdtech/shorebird-release@v1
+              uses: shorebirdtech/shorebird-release@a1cf9110be72c8488ed82e4e16bbb07fc5940158 # v1.0.2
               with:
                   platform: android
                   flutter-version: ${{ steps.flutter.outputs.version }}
 {{args}}
             - name: Upload the app bundle artifact
               if: inputs.action == 'release'
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: shorebird-aab-{{artifact_flavor}}${{ github.run_number }}
                   path: build/app/outputs/bundle/**/*.aab
@@ -774,7 +785,7 @@ jobs:
 
             - name: Patch
               if: inputs.action == 'patch'
-              uses: shorebirdtech/shorebird-patch@v1
+              uses: shorebirdtech/shorebird-patch@5926a7550cbe6e024e6d6be074d2ab712aa62ba9 # v1.1.1
               with:
                   platform: android
                   release-version: ${{ inputs.release_version }}
@@ -809,7 +820,7 @@ jobs:
               env:
                   FLAVOR: ${{ inputs.flavor }}
               run: |
-                  dart pub global activate flutterfire_cli
+                  dart pub global activate flutterfire_cli 1.5.0
                   echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
                   if [ -f "ios/config/$FLAVOR/GoogleService-Info.plist" ]; then
                     cp "ios/config/$FLAVOR/GoogleService-Info.plist" ios/Runner/GoogleService-Info.plist
@@ -826,7 +837,7 @@ jobs:
                   SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
                   SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
               run: |
-                  npx --yes @sentry/cli@4 debug-files upload build/debug-info/android
+                  npx --yes @sentry/cli@4.9.0 debug-files upload build/debug-info/android
 
 ''';
 
@@ -858,9 +869,25 @@ jobs:
                   SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
                   SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
               run: |
-                  npx --yes @sentry/cli@4 debug-files upload \
+                  npx --yes @sentry/cli@4.9.0 debug-files upload \
                     ios/build/Runner.xcarchive/dSYMs build/debug-info/ios
 
+''';
+
+  /// `.github/dependabot.yml`: the workflows name each action by commit, which
+  /// only changes when something proposes the next one.
+  static String dependabot() => '''
+version: 2
+updates:
+    - package-ecosystem: github-actions
+      directory: /
+      schedule:
+          interval: monthly
+      cooldown:
+          default-days: 7
+      groups:
+          actions:
+              patterns: ['*']
 ''';
 
   /// Returns the supply chain analysis (reporting) workflow.
@@ -883,9 +910,11 @@ jobs:
         runs-on: ubuntu-latest
 
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
 
-            - uses: subosito/flutter-action@v2
+            - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
               with:
                   flutter-version-file: .fvmrc
                   cache: true
@@ -894,16 +923,16 @@ jobs:
               run: flutter pub get
 
             - name: Setup Node (for cdxgen)
-              uses: actions/setup-node@v7
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: '24'
 
             - name: Generate SBOM (CycloneDX JSON via cdxgen)
               run: |
-                  npx --yes @cyclonedx/cdxgen@13 -t dart -o sbom.json .
+                  npx --yes @cyclonedx/cdxgen@12.9.5 -t dart -o sbom.json .
 
             - name: Upload SBOM
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: sbom-cyclonedx
                   path: sbom.json
@@ -913,9 +942,11 @@ jobs:
         runs-on: ubuntu-latest
 
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
 
-            - uses: subosito/flutter-action@v2
+            - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
               with:
                   flutter-version-file: .fvmrc
                   cache: true
@@ -938,7 +969,7 @@ jobs:
                   pana --json . > pana-report.json || true
 
             - name: Upload license report
-              uses: actions/upload-artifact@v7
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: license-report
                   path: pana-report.json
@@ -951,7 +982,7 @@ jobs:
 
         steps:
             - name: Download all reports
-              uses: actions/download-artifact@v8
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
               with:
                   path: reports
 

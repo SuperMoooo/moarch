@@ -2,6 +2,42 @@
 
 All notable changes to this package are documented in this file, newest first.
 
+## 13.2.0
+
+Security fixes in the generated code. Update existing projects.
+
+**Breaking**
+
+- `PurchaseService.buy` no longer takes `consumable`. List those products in
+  `PurchaseService.consumableIds`, which it also needs to finish a purchase an
+  earlier run left open.
+
+### Fixed
+
+- **The session token goes only to the API.** The Dio client sent it with every
+  request made with a full URL, to any server.
+- **A purchase is finished only once the backend has answered.** One that could
+  not be checked was finished anyway: paid for and never delivered. It now stays
+  open and is taken up on the next start. Google Play consumables are used up
+  after the check and not before it. `PurchaseService.delivered` can repeat a
+  purchase, so grant it once per `purchaseID`.
+- **Firebase: signing out stops the user's notifications on that phone.** The
+  device stayed on their profile, so whoever signed in next received them.
+- **Firebase: an account that cannot be deleted keeps its data.** The profile
+  was deleted before Firebase could ask for a recent sign-in.
+- **Workflows pin every action to a commit**, and no longer leave the checkout's
+  token on the runner. `.github/dependabot.yml` proposes the next versions.
+- The CSA workflow asked for a cdxgen version that does not exist.
+
+### Added
+
+- Tests for the purchase service (REST) and for the Firebase auth repository.
+
+An existing project: `moarch doctor --fix` for Dependabot and the new
+`in_app_purchase_android` package, then `moarch update dio-client
+purchase-service firebase-notifications auth-datasource auth-repository
+workflows`. A file you edited is left alone: `--diff` shows what to copy.
+
 ## 13.1.0
 
 The screens a signed-in user needs, and a verification code instead of a link.

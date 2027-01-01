@@ -725,6 +725,41 @@ dependencies:
     });
   });
 
+  group('Dependabot', () {
+    final config = p.join('.github', 'dependabot.yml');
+
+    Future<List<Diagnostic>> offers() async => matching(
+      await ProjectInspector.inspect(root),
+      'No .github/dependabot.yml',
+    );
+
+    Future<void> addWorkflow() async => File(
+      p.join(root, '.github', 'workflows', 'build_ipa.yml'),
+    ).create(recursive: true);
+
+    setUp(scaffoldHealthyProject);
+
+    test('is offered to a project with workflows, once', () async {
+      expect(await offers(), isEmpty);
+      await addWorkflow();
+
+      await (await offers()).single.fix!();
+
+      expect(File(p.join(root, config)).existsSync(), isTrue);
+      expect(await offers(), isEmpty);
+
+      await File(p.join(root, config)).delete();
+      expect(await offers(), isEmpty, reason: 'deleted on purpose');
+    });
+
+    test('is not offered over a .yaml of their own', () async {
+      await addWorkflow();
+      await File(p.join(root, '.github', 'dependabot.yaml')).create();
+
+      expect(await offers(), isEmpty);
+    });
+  });
+
   group('endpoints', () {
     setUp(scaffoldHealthyProject);
 
