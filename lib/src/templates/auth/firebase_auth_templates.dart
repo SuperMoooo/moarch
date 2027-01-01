@@ -23,6 +23,10 @@ abstract final class FirebaseAuthTemplates {
         ? '    @JsonKey(includeToJson: false) required String id,'
         : '    required String id,';
 
+    final hasPasswordParam = withFirestore
+        ? '@JsonKey(includeToJson: false) @Default(true) bool hasPassword,'
+        : '@Default(true) bool hasPassword,';
+
     final firestoreMapping = withFirestore
         ? r'''
 
@@ -47,6 +51,9 @@ $idParam
     String? displayName,
     String? photoUrl,
     @Default(false) bool emailVerified,
+
+    /// False for an account that only ever signed in with Google or Apple.
+    $hasPasswordParam
   }) = _AuthUserModel;
 
   /// A user with nothing filled in, for tests and placeholders.
@@ -59,6 +66,9 @@ $idParam
     displayName: user.displayName,
     photoUrl: user.photoURL,
     emailVerified: user.emailVerified,
+    hasPassword: user.providerData.any(
+      (provider) => provider.providerId == EmailAuthProvider.PROVIDER_ID,
+    ),
   );
 $firestoreMapping}
 ''';
@@ -320,6 +330,52 @@ $firestoreField
     );
   }
 
+  Future<AuthUserModel> changeName({required String name}) {
+    return safeFirebaseCall<AuthUserModel>(
+      call: () async {
+        await _signedInUser.updateDisplayName(name);
+        return reloadUser();
+      },
+    );
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) {
+    return safeFirebaseCall<void>(
+      call: () async {
+        final user = await _confirmPassword(currentPassword);
+        await user.updatePassword(newPassword);
+      },
+    );
+  }
+
+  /// Emails [newEmail] a link that changes the address once it is opened.
+  Future<void> requestEmailChange({
+    required String newEmail,
+    required String password,
+  }) {
+    return safeFirebaseCall<void>(
+      call: () async {
+        final user = await _confirmPassword(password);
+        await user.verifyBeforeUpdateEmail(newEmail);
+      },
+    );
+  }
+
+  User get _signedInUser =>
+      _auth.currentUser ?? (throw AppException.sessionExpired());
+
+  /// Firebase refuses a new password or address long after the last sign-in.
+  Future<User> _confirmPassword(String password) async {
+    final user = _signedInUser;
+    await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: user.email!, password: password),
+    );
+    return user;
+  }
+
   Future<void> logout() {
     return safeFirebaseCall<void>(
       call: () async {
@@ -439,6 +495,11 @@ $firestoreMethods$deviceTokenMethod}
         ? '\n    await _remote.saveProfile(user);'
         : '';
 
+    final changeName = withFirestore
+        ? 'final user = await _remote.changeName(name: name);\n'
+              '    await _remote.saveProfile(user);'
+        : 'await _remote.changeName(name: name);';
+
     final saveProfileOnGoogle = withFirestore
         ? '\n    await _remote.saveProfile(user);'
         : '';
@@ -520,6 +581,26 @@ class AuthRepository {
   /// The signed-in user, read again — after a verification, or a profile change
   /// made elsewhere.
   Future<AuthUserModel> reloadUser() => _remote.reloadUser();
+
+  /// Renames the signed-in user.
+  Future<void> changeName({required String name}) async {
+    $changeName
+  }
+
+  /// Sets [newPassword]; Firebase signs the user's other devices out.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) => _remote.changePassword(
+    currentPassword: currentPassword,
+    newPassword: newPassword,
+  );
+
+  /// Emails [newEmail] the link that changes the address.
+  Future<void> requestEmailChange({
+    required String newEmail,
+    required String password,
+  }) => _remote.requestEmailChange(newEmail: newEmail, password: password);
 
   /// Ends the session — Google's too, when that is how the user signed in.
   $logout

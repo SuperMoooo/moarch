@@ -65,7 +65,7 @@ void main() {
       expect(
         '_sessionChanges.add(null);'.allMatches(source),
         hasLength(4),
-        reason: 'no token, refused, logged out, deleted',
+        reason: 'no token, refused, logged out, deleted or out everywhere',
       );
     });
 
@@ -204,6 +204,8 @@ void main() {
         AuthScreen.login,
         AuthScreen.register,
         AuthScreen.forgotPassword,
+        AuthScreen.changePassword,
+        AuthScreen.changeEmail,
       ]) {
         expect(
           AuthScreenTemplates.event(screen, blocStack),
@@ -231,12 +233,112 @@ void main() {
 
     test('verify email says so when the address is still not verified', () {
       for (final source in [
-        AuthScreenTemplates.notifier(AuthScreen.verifyEmail, riverpod),
-        AuthScreenTemplates.bloc(AuthScreen.verifyEmail, blocStack),
+        AuthScreenTemplates.notifier(AuthScreen.verifyEmail, riverpodFirebase),
+        AuthScreenTemplates.bloc(AuthScreen.verifyEmail, blocFirebase),
       ]) {
         expect(source, contains('_repo.reloadUser()'));
         expect(source, contains('user.emailVerified'));
         expect(source, contains('Not verified yet.'));
+      }
+    });
+
+    test('verify email asks for the code on REST, a link on Firebase', () {
+      for (final options in [riverpod, blocStack]) {
+        final view = AuthViewTemplates.view(AuthScreen.verifyEmail, options);
+        expect(view, contains('code: _code.code'));
+        expect(view, isNot(contains('link')));
+        // The router holds the user here: there is nowhere to go back to.
+        expect(view, isNot(contains('AppBar')));
+      }
+      for (final options in [riverpodFirebase, blocFirebase]) {
+        final view = AuthViewTemplates.view(AuthScreen.verifyEmail, options);
+        expect(view, contains('Open the link we sent to'));
+        expect(view, isNot(contains('_code')));
+      }
+    });
+
+    test('change email asks for a code on REST, a link on Firebase', () {
+      for (final options in [riverpod, blocStack]) {
+        final view = AuthViewTemplates.view(AuthScreen.changeEmail, options);
+        expect(view, contains("label: 'Use another email'"));
+        expect(view, contains('code: _code.code'));
+      }
+      for (final options in [riverpodFirebase, blocFirebase]) {
+        final view = AuthViewTemplates.view(AuthScreen.changeEmail, options);
+        expect(view, contains("label: 'Send the link'"));
+        expect(view, isNot(contains('_code')));
+      }
+    });
+
+    test('a code is typed in the OTP field, as long as the API sends', () {
+      for (final screen in [
+        AuthScreen.forgotPassword,
+        AuthScreen.verifyEmail,
+        AuthScreen.changeEmail,
+      ]) {
+        for (final options in [riverpod, blocStack]) {
+          final view = AuthViewTemplates.view(screen, options);
+          expect(view, contains('length: ApiConstants.emailCodeLength'));
+          expect(view, contains('final _code = AppOtpController();'));
+        }
+        for (final options in [riverpodFirebase, blocFirebase]) {
+          expect(
+            AuthViewTemplates.view(screen, options),
+            isNot(contains('AppOtpInput')),
+          );
+        }
+      }
+    });
+
+    test('the account signs out everywhere on REST only', () {
+      for (final options in [riverpod, blocStack]) {
+        expect(
+          AuthViewTemplates.view(AuthScreen.account, options),
+          contains("title: 'Sign out everywhere'"),
+        );
+      }
+      for (final options in [riverpodFirebase, blocFirebase]) {
+        expect(
+          AuthViewTemplates.view(AuthScreen.account, options),
+          isNot(contains('verywhere')),
+        );
+      }
+      expect(
+        AuthScreenTemplates.event(AuthScreen.account, blocFirebase),
+        isNot(contains('Everywhere')),
+      );
+    });
+
+    test('the account asks before it deletes, and offers a password change '
+        'only to who has one', () {
+      for (final options in [
+        riverpod,
+        blocStack,
+        riverpodFirebase,
+        blocFirebase,
+      ]) {
+        final view = AuthViewTemplates.view(AuthScreen.account, options);
+        expect(view, contains('if (!isConfirmed || !mounted) return;'));
+        expect(view, contains('if (user.hasPassword)'));
+      }
+    });
+
+    test('the account closes itself at sign-out only without a router', () {
+      for (final stack in StateManagement.values) {
+        final routed = AuthOptions(stateManagement: stack);
+        final bare = AuthOptions(stateManagement: stack, withRouter: false);
+        expect(
+          AuthScreenTemplates.state(AuthScreen.account, routed),
+          isNot(contains('isFinished')),
+        );
+        expect(
+          AuthScreenTemplates.state(AuthScreen.account, bare),
+          contains('isFinished'),
+        );
+        final view = AuthViewTemplates.view(AuthScreen.account, bare);
+        expect(view, contains('popUntil((route) => route.isFirst)'));
+        expect(view, isNot(contains('go_router')));
+        expect(view, isNot(contains('app_confirm_dialog')));
       }
     });
 

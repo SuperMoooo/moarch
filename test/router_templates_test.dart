@@ -49,6 +49,9 @@ void main() {
           ('register', 'Register'),
           ('forgotPassword', 'ForgotPassword'),
           ('verifyEmail', 'VerifyEmail'),
+          ('account', 'Account'),
+          ('changePassword', 'ChangePassword'),
+          ('changeEmail', 'ChangeEmail'),
         ]) {
           expect(routes, contains('path: AppRoutes.$route,'));
           expect(routes, contains('const $name$screen()'));

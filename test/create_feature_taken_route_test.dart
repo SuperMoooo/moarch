@@ -28,8 +28,8 @@ Map<String, String> _snapshot(String root) => {
 
 void main() {
   // `init --all` declares AppRoutes for its own screens: home (a placeholder),
-  // splash, and the auth feature's login, register, forgot-password and
-  // verify-email. A feature by one of those names would get no route of its
+  // splash, and the auth feature's login, register, forgot-password,
+  // verify-email and account. A feature by one of those names would get no route of its
   // own while the router kept building init's screen, so it must be refused
   // before anything is written.
   for (final stack in ['riverpod', 'bloc']) {
@@ -71,6 +71,7 @@ void main() {
         'register',
         'forgot_password',
         'verify_email',
+        'account',
       ]) {
         test('refuses "$name", whose route init already owns, and changes '
             'no file', () async {

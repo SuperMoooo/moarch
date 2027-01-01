@@ -39,6 +39,10 @@ abstract class UserModel with _$UserModel {
 
     /// The API's `email_verified`.
     @Default(true) bool emailVerified,
+
+    /// The API's `has_password`: false for an account that only ever signed in
+    /// with Google or Apple.
+    @Default(true) bool hasPassword,
   }) = _UserModel;
 
   factory UserModel.fromJson(Map<String, dynamic> json) =>
@@ -179,6 +183,27 @@ class AuthRemoteDataSource {
     );
   }
 
+  /// Ends the user's session on every device, this one too.
+  Future<void> logoutEverywhere() {
+    return safeApiCall<void>(
+      apiCall: () async {
+        await _dio.post<dynamic>(ApiConstants.authLogoutAll);
+      },
+    );
+  }
+
+  Future<UserModel> changeName({required String name}) {
+    return safeApiCall<UserModel>(
+      apiCall: () async {
+        final response = await _dio.patch<dynamic>(
+          ApiConstants.authAccount,
+          data: {'name': name},
+        );
+        return UserModel.fromJson(response.data as Map<String, dynamic>);
+      },
+    );
+  }
+
   Future<void> delete() {
     return safeApiCall<void>(
       apiCall: () async {
@@ -199,8 +224,9 @@ class AuthRemoteDataSource {
     );
   }
 
-  /// Sets [newPassword] with the [code] the reset email carried.
+  /// Sets [newPassword] with the [code] emailed to [email].
   Future<void> resetPassword({
+    required String email,
     required String code,
     required String newPassword,
   }) {
@@ -208,7 +234,64 @@ class AuthRemoteDataSource {
       apiCall: () async {
         await _dio.post<dynamic>(
           ApiConstants.authPasswordReset,
-          data: {'code': code, 'password': newPassword},
+          data: {'email': email, 'code': code, 'password': newPassword},
+        );
+      },
+    );
+  }
+
+  /// Sets [newPassword]; the API signs the user's other devices out.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) {
+    return safeApiCall<void>(
+      apiCall: () async {
+        await _dio.post<dynamic>(
+          ApiConstants.authPasswordChange,
+          data: {
+            'current_password': currentPassword,
+            'new_password': newPassword,
+          },
+        );
+      },
+    );
+  }
+
+  /// Confirms the signed-in user's address with the emailed [code].
+  Future<void> verifyEmail({required String code}) {
+    return safeApiCall<void>(
+      apiCall: () async {
+        await _dio.post<dynamic>(
+          ApiConstants.authEmailVerify,
+          data: {'code': code},
+        );
+      },
+    );
+  }
+
+  /// Asks the API to email [newEmail] a code; [password] proves who asks.
+  Future<void> requestEmailChange({
+    required String newEmail,
+    required String password,
+  }) {
+    return safeApiCall<void>(
+      apiCall: () async {
+        await _dio.post<dynamic>(
+          ApiConstants.authEmailChange,
+          data: {'new_email': newEmail, 'password': password},
+        );
+      },
+    );
+  }
+
+  /// Changes the address to the one the [code] was sent to.
+  Future<void> confirmEmailChange({required String code}) {
+    return safeApiCall<void>(
+      apiCall: () async {
+        await _dio.post<dynamic>(
+          ApiConstants.authEmailChangeConfirm,
+          data: {'code': code},
         );
       },
     );
@@ -627,9 +710,20 @@ $loadUser
     }
   }
 
+  /// Ends the user's session on every device. A failure keeps this one: the
+  /// others are still signed in.
+  Future<void> logoutEverywhere() async {
+    await _remote.logoutEverywhere();
+    await _forgetSession();
+  }
+
   /// Deletes the account on the backend and clears the local session.
   Future<void> deleteAccount() async {
     await _remote.delete();
+    await _forgetSession();
+  }
+
+  Future<void> _forgetSession() async {
     _signOuts++;$clearRestoreKeyOnDelete
     await _tokens.clearSession();$clearCacheOnDelete
     _sessionChanges.add(null);
@@ -639,14 +733,48 @@ $google$apple
   Future<void> requestPasswordReset({required String email}) =>
       _remote.requestPasswordReset(email: email);
 
-  /// Sets [newPassword] with the emailed [code].
+  /// Sets [newPassword] with the [code] emailed to [email].
   Future<void> resetPassword({
+    required String email,
     required String code,
     required String newPassword,
-  }) => _remote.resetPassword(code: code, newPassword: newPassword);
+  }) =>
+      _remote.resetPassword(email: email, code: code, newPassword: newPassword);
+
+  /// Sets [newPassword] and keeps this session.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) => _remote.changePassword(
+    currentPassword: currentPassword,
+    newPassword: newPassword,
+  );
+
+  /// Renames the signed-in user.
+  Future<void> changeName({required String name}) async {
+    _sessionChanges.add(await _remote.changeName(name: name));
+  }
+
+  /// Confirms the address with the emailed [code], then reads the user again.
+  Future<void> verifyEmail({required String code}) async {
+    await _remote.verifyEmail(code: code);
+    await reloadUser();
+  }
 
   /// Sends the verification email again.
   Future<void> resendVerificationEmail() => _remote.resendVerificationEmail();
+
+  /// Emails [newEmail] a code.
+  Future<void> requestEmailChange({
+    required String newEmail,
+    required String password,
+  }) => _remote.requestEmailChange(newEmail: newEmail, password: password);
+
+  /// Changes the address with the emailed [code], then reads the user again.
+  Future<void> confirmEmailChange({required String code}) async {
+    await _remote.confirmEmailChange(code: code);
+    await reloadUser();
+  }
 $syncDeviceToken}
 ''';
   }

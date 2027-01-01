@@ -68,7 +68,7 @@ ${withAuth ? '''
 ''' : ''}    GoRoute(
       path: AppRoutes.home,
       builder: (context, state) =>
-          const Scaffold(body: Center(child: Text('Home — replace me!'))),
+          ${withAuth ? _homeWithAccount : "const Scaffold(body: Center(child: Text('Home — replace me!')))"},
     ),
 ${withAuth ? '    ...authRoutes,\n' : ''}
     // `moarch create feature` adds each feature's routes above the next line — keep it.
@@ -165,12 +165,31 @@ ${[for (final screen in screens) RouterUtils.goRoute(screen.varName, '${screen.c
 ''');
   }
 
+  static const String _homeWithAccount = '''
+Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Home — replace me!'),
+              TextButton(
+                onPressed: () => context.push(AppRoutes.account),
+                child: const Text('Account'),
+              ),
+            ],
+          ),
+        ),
+      )''';
+
   static const String _authPaths = '''
   static const splash = '/splash';
   static const login = '/login';
   static const register = '/register';
   static const forgotPassword = '/forgot-password';
   static const verifyEmail = '/verify-email';
+  static const account = '/account';
+  static const changePassword = '/change-password';
+  static const changeEmail = '/change-email';
 
   /// Reachable without a session.
   static const publicRoutes = {login, register, forgotPassword};

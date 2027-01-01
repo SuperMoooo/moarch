@@ -691,15 +691,31 @@ ${[for (final MapEntry(:key, :value) in serviceEndpoints.entries) "  static cons
   static const authRefresh = '/auth/refresh';
   static const authLogout = '/auth/logout';
 
-  /// The signed-in account: GET reads the user, DELETE deletes the account.
+  /// Ends the user's session on every device.
+  static const authLogoutAll = '/auth/logout/all';
+
+  /// The signed-in account: GET reads the user, PATCH renames it, DELETE
+  /// deletes it.
   static const authAccount = '/auth/me';
 
   /// Emails a reset code; then the code and a new password set it.
   static const authPasswordForgot = '/auth/password/forgot';
   static const authPasswordReset = '/auth/password/reset';
 
-  /// Sends the signed-in user's verification email again.
-  static const authEmailResend = '/auth/email/resend';${withAppleSignIn ? '''
+  /// Sets a new password with the current one.
+  static const authPasswordChange = '/auth/password/change';
+
+  /// Confirms the signed-in user's address with the emailed code; resend
+  /// emails another.
+  static const authEmailVerify = '/auth/email/verify';
+  static const authEmailResend = '/auth/email/resend';
+
+  /// Emails a code to the new address; the code then changes it.
+  static const authEmailChange = '/auth/email/change';
+  static const authEmailChangeConfirm = '/auth/email/change/confirm';
+
+  /// Digits in an emailed code, the same number as the API sends.
+  static const emailCodeLength = 6;${withAppleSignIn ? '''
 
 
   /// Trades Apple's identity token for a session.
@@ -760,7 +776,12 @@ abstract final class ApiConstants {
     'authDeviceToken': '/auth/device-token',
     'authPasswordForgot': '/auth/password/forgot',
     'authPasswordReset': '/auth/password/reset',
+    'authPasswordChange': '/auth/password/change',
+    'authLogoutAll': '/auth/logout/all',
+    'authEmailVerify': '/auth/email/verify',
     'authEmailResend': '/auth/email/resend',
+    'authEmailChange': '/auth/email/change',
+    'authEmailChangeConfirm': '/auth/email/change/confirm',
     'authApple': '/auth/apple',
     'configMaintenance': '/config/maintenance',
     'configAppVersion': '/config/app-version',

@@ -366,21 +366,23 @@ class _OtpFieldState extends FormFieldState<String> {
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
-          spacing: AppDesign.space12,
+          spacing: _field.length > 6 ? AppDesign.space4 : AppDesign.space8,
           children: [
             for (var index = 0; index < _field.length; index++)
-              _OtpCell(
-                controller: _cells[index],
-                focusNode: _nodes[index],
-                decoration: decoration,
-                size: _field.size ?? AppInputStyle.config.size,
-                charset: _field.charset,
-                enabled: _field.enabled,
-                readOnly: _field.readOnly,
-                obscureText: _field.obscureText,
-                autoFocus: _field.autoFocus && index == 0,
-                autofill: index == 0,
-                onText: (value) => _onCellChanged(value, index),
+              Flexible(
+                child: _OtpCell(
+                  controller: _cells[index],
+                  focusNode: _nodes[index],
+                  decoration: decoration,
+                  size: _field.size ?? AppInputStyle.config.size,
+                  charset: _field.charset,
+                  enabled: _field.enabled,
+                  readOnly: _field.readOnly,
+                  obscureText: _field.obscureText,
+                  autoFocus: _field.autoFocus && index == 0,
+                  autofill: index == 0,
+                  onText: (value) => _onCellChanged(value, index),
+                ),
               ),
           ],
         ),

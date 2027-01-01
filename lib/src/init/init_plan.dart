@@ -260,6 +260,8 @@ class InitPlan {
       if (has(InitOptions.moAdapt)) 'mo-adapt',
       if (has(InitOptions.onboarding)) 'onboarding-gate',
       if (has(InitOptions.signaturePad)) 'signature-pad',
+      // The account screen's rows, and the emailed codes.
+      if (has(InitOptions.authFeature)) ...['list-tile', 'otp'],
       // SyncStatusBanner is an AppBanner.
       if (has(InitOptions.sync)) 'banner',
     ], stateManagement: stateManagement),

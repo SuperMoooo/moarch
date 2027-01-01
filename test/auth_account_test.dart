@@ -92,6 +92,46 @@ void main() {
       );
     });
 
+    test('changes the account through the API, signed in', () {
+      final datasource = RestAuthTemplates.remoteDatasource();
+      final constants = CoreTemplates.apiConstants(withAuthFeature: true);
+      final dio = CoreTemplates.dioClient(withAuthFeature: true);
+      for (final (constant, path) in [
+        ('authLogoutAll', '/auth/logout/all'),
+        ('authPasswordChange', '/auth/password/change'),
+        ('authEmailVerify', '/auth/email/verify'),
+        ('authEmailChange', '/auth/email/change'),
+        ('authEmailChangeConfirm', '/auth/email/change/confirm'),
+      ]) {
+        expect(datasource, contains('ApiConstants.$constant'));
+        expect(constants, contains("$constant = '$path'"));
+        expect(CoreTemplates.endpointLiterals[constant], path);
+        expect(dio, isNot(contains('ApiConstants.$constant')));
+      }
+      expect(datasource, contains('_dio.patch<dynamic>('));
+    });
+
+    test('an emailed code goes with its address and has a set length', () {
+      expect(
+        RestAuthTemplates.remoteDatasource(),
+        contains("{'email': email, 'code': code, 'password': newPassword}"),
+      );
+      expect(
+        CoreTemplates.apiConstants(withAuthFeature: true),
+        contains('static const emailCodeLength = 6;'),
+      );
+    });
+
+    test('a failed sign-out everywhere keeps the session', () {
+      final repository = RestAuthTemplates.repository();
+      expect(
+        repository,
+        contains(
+          'await _remote.logoutEverywhere();\n    await _forgetSession();',
+        ),
+      );
+    });
+
     test('ApiConstants declares the new paths, Apple only with Apple', () {
       final constants = CoreTemplates.apiConstants(withAuthFeature: true);
       expect(
@@ -133,6 +173,25 @@ void main() {
   });
 
   group('Firebase auth', () {
+    test('asks for the password before it changes one or the email', () {
+      final datasource = FirebaseAuthTemplates.remoteDatasource();
+      expect(datasource, contains('user.reauthenticateWithCredential('));
+      expect(datasource, contains('user.updatePassword(newPassword)'));
+      expect(datasource, contains('user.verifyBeforeUpdateEmail(newEmail)'));
+      expect(
+        FirebaseAuthTemplates.repository(),
+        isNot(contains('logoutEverywhere')),
+      );
+    });
+
+    test('keeps hasPassword out of the profile document', () {
+      expect(
+        FirebaseAuthTemplates.model(withFirestore: true),
+        contains('@JsonKey(includeToJson: false) @Default(true) bool hasPass'),
+      );
+      expect(FirebaseAuthTemplates.model(), isNot(contains('JsonKey')));
+    });
+
     test('Sign in with Apple, always, through FirebaseAuth', () {
       final datasource = FirebaseAuthTemplates.remoteDatasource();
       expect(datasource, contains('_auth.signInWithProvider(provider)'));

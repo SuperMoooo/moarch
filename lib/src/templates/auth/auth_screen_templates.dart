@@ -13,7 +13,16 @@ enum AuthScreen {
   forgotPassword('forgot_password', 'ForgotPassword'),
 
   /// Holds a signed-in user until their address is verified.
-  verifyEmail('verify_email', 'VerifyEmail');
+  verifyEmail('verify_email', 'VerifyEmail'),
+
+  /// Shows who is signed in, and ends the session or the account.
+  account('account', 'Account'),
+
+  /// Sets a new password with the current one.
+  changePassword('change_password', 'ChangePassword'),
+
+  /// Moves the account to another address.
+  changeEmail('change_email', 'ChangeEmail');
 
   const AuthScreen(this.file, this.className);
 
@@ -66,7 +75,7 @@ class ${cls}Notifier extends AsyncNotifier<${cls}State>
 ${[for (final action in actions) action.asMethod()].join('\n')}${_hasCode(screen, options) ? '''
 
   /// Back to asking for the address.
-  void changeEmail() =>
+  void ${_returnToAddress(screen).method}() =>
       state = AsyncData(state.requireValue.copyWith(isCodeSent: false));
 ''' : ''}}
 ''');
@@ -88,8 +97,8 @@ sealed class $base extends Equatable {
 ${[for (final action in _actions(screen, options)) action.asEvent(base)].join('\n')}${_hasCode(screen, options) ? '''
 
 /// Back to asking for the address.
-final class ForgotPasswordEmailChangeRequested extends $base {
-  const ForgotPasswordEmailChangeRequested();
+final class ${_returnToAddress(screen).event} extends $base {
+  const ${_returnToAddress(screen).event}();
 }
 ''' : ''}''');
   }
@@ -114,7 +123,7 @@ class ${cls}Bloc extends Bloc<${cls}Event, ${cls}State>
   ${cls}Bloc(this._repo) : super(const ${cls}State()) {
 ${[for (final action in actions) '    on<${action.event}>(${action.handler}$droppable);'].join('\n')}${_hasCode(screen, options) ? '''
 
-    on<ForgotPasswordEmailChangeRequested>(
+    on<${_returnToAddress(screen).event}>(
       (event, emit) => emit(state.copyWith(isCodeSent: false)),
     );''' : ''}
   }
@@ -153,7 +162,23 @@ class ${cls}Page extends StatelessWidget {
 
   /// The REST API emails a code this screen asks for; Firebase emails a link.
   static bool _hasCode(AuthScreen screen, AuthOptions options) =>
-      screen == AuthScreen.forgotPassword && !options.withFirebaseAuth;
+      !options.withFirebaseAuth &&
+      (screen == AuthScreen.forgotPassword || screen == AuthScreen.changeEmail);
+
+  static ({String method, String event}) _returnToAddress(AuthScreen screen) =>
+      screen == AuthScreen.changeEmail
+      ? (method: 'useAnotherEmail', event: 'ChangeEmailAddressReopened')
+      : (method: 'changeEmail', event: 'ForgotPasswordEmailChangeRequested');
+
+  /// Without a router nothing else closes the account screen at sign-out.
+  static bool _canFinish(AuthScreen screen, AuthOptions options) =>
+      switch (screen) {
+        AuthScreen.forgotPassword ||
+        AuthScreen.changePassword ||
+        AuthScreen.changeEmail => true,
+        AuthScreen.account => !options.withRouter,
+        _ => false,
+      };
 
   /// The screen's own fields, all booleans that start false.
   static List<({String name, String doc})> _flags(
@@ -162,7 +187,7 @@ class ${cls}Page extends StatelessWidget {
   ) => [
     if (_hasCode(screen, options))
       (name: 'isCodeSent', doc: 'The code was emailed: ask for it.'),
-    if (screen == AuthScreen.forgotPassword)
+    if (_canFinish(screen, options))
       (name: 'isFinished', doc: 'Nothing is left to do here.'),
   ];
 
@@ -225,7 +250,7 @@ class ${cls}Page extends StatelessWidget {
               method: 'resetPassword',
               event: 'ForgotPasswordSubmitted',
               handler: '_onSubmitted',
-              fields: ['code', 'newPassword'],
+              fields: ['email', 'code', 'newPassword'],
               call: 'resetPassword',
               message: 'Password changed. Sign in with it.',
               changes: 'isFinished: true',
@@ -233,16 +258,28 @@ class ${cls}Page extends StatelessWidget {
           ],
         ],
         AuthScreen.verifyEmail => [
-          _AuthAction(
-            method: 'checkVerification',
-            event: 'VerifyEmailChecked',
-            handler: '_onChecked',
-            call: 'reloadUser',
-            message: options.withEmailVerification
-                ? 'Not verified yet. Open the link in the email.'
-                : null,
-            unless: options.withEmailVerification ? 'user.emailVerified' : null,
-          ),
+          if (options.withFirebaseAuth)
+            _AuthAction(
+              method: 'checkVerification',
+              event: 'VerifyEmailChecked',
+              handler: '_onChecked',
+              call: 'reloadUser',
+              message: options.withEmailVerification
+                  ? 'Not verified yet. Open the link in the email.'
+                  : null,
+              unless: options.withEmailVerification
+                  ? 'user.emailVerified'
+                  : null,
+            )
+          else
+            const _AuthAction(
+              method: 'verifyEmail',
+              event: 'VerifyEmailSubmitted',
+              handler: '_onSubmitted',
+              fields: ['code'],
+              call: 'verifyEmail',
+              message: 'Email verified',
+            ),
           const _AuthAction(
             method: 'resendEmail',
             event: 'VerifyEmailResendRequested',
@@ -250,6 +287,82 @@ class ${cls}Page extends StatelessWidget {
             call: 'resendVerificationEmail',
             message: 'Verification email sent',
           ),
+        ],
+        AuthScreen.account => [
+          const _AuthAction(
+            method: 'changeName',
+            event: 'AccountNameSubmitted',
+            handler: '_onNameSubmitted',
+            fields: ['name'],
+            call: 'changeName',
+            message: 'Name saved',
+          ),
+          const _AuthAction(
+            method: 'reloadUser',
+            event: 'AccountReloadRequested',
+            handler: '_onReloadRequested',
+            call: 'reloadUser',
+          ),
+          for (final (method, event, handler) in [
+            ('logout', 'AccountLogoutRequested', '_onLogoutRequested'),
+            if (!options.withFirebaseAuth)
+              (
+                'logoutEverywhere',
+                'AccountLogoutEverywhereRequested',
+                '_onLogoutEverywhereRequested',
+              ),
+            ('deleteAccount', 'AccountDeleted', '_onDeleted'),
+          ])
+            _AuthAction(
+              method: method,
+              event: event,
+              handler: handler,
+              call: method,
+              changes: _canFinish(screen, options) ? 'isFinished: true' : null,
+            ),
+        ],
+        AuthScreen.changePassword => const [
+          _AuthAction(
+            method: 'changePassword',
+            event: 'ChangePasswordSubmitted',
+            handler: '_onSubmitted',
+            fields: ['currentPassword', 'newPassword'],
+            call: 'changePassword',
+            message: 'Password changed',
+            changes: 'isFinished: true',
+          ),
+        ],
+        AuthScreen.changeEmail => [
+          if (options.withFirebaseAuth)
+            const _AuthAction(
+              method: 'requestLink',
+              event: 'ChangeEmailSubmitted',
+              handler: '_onSubmitted',
+              fields: ['newEmail', 'password'],
+              call: 'requestEmailChange',
+              message: 'Open the link we sent to your new address',
+              changes: 'isFinished: true',
+            )
+          else ...const [
+            _AuthAction(
+              method: 'requestCode',
+              event: 'ChangeEmailCodeRequested',
+              handler: '_onCodeRequested',
+              fields: ['newEmail', 'password'],
+              call: 'requestEmailChange',
+              message: 'Check your new address for the code',
+              changes: 'isCodeSent: true',
+            ),
+            _AuthAction(
+              method: 'confirmChange',
+              event: 'ChangeEmailSubmitted',
+              handler: '_onSubmitted',
+              fields: ['code'],
+              call: 'confirmEmailChange',
+              message: 'Email changed',
+              changes: 'isFinished: true',
+            ),
+          ],
         ],
       };
 
@@ -395,13 +508,13 @@ class _AuthAction {
       unless == null ? '(current, _)' : '(current, user)';
 
   String _onDone(String messageField, {bool isBloc = false}) {
-    if (message == null) return '';
+    if (message == null && changes == null) return '';
     // A form is ready for the next submit, which only a status that is not
     // success shows as loading.
     final done = [
       if (isBloc) 'status: AppStatus.initial',
       ?changes,
-      "$messageField: '$message'",
+      if (message != null) "$messageField: '$message'",
     ].join(', ');
     final next = unless == null
         ? 'current.copyWith($done)'

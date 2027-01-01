@@ -722,11 +722,11 @@ lands on the login screen. Add a route that needs no account to
 
 | File | What it does |
 |---|---|
-| `data/datasources/auth_remote_datasource.dart` | FirebaseAuth: email/password, Google and Apple sign-in, password reset, verification, sign-out, delete |
+| `data/datasources/auth_remote_datasource.dart` | FirebaseAuth: email/password, Google and Apple sign-in, password reset and change, verification, email change, sign-out, delete |
 | `data/models/auth_user_model.dart` | The signed-in user, plus the Firestore profile document |
 | `data/repositories/auth_repository.dart` | What the state holder calls |
 | `$holderPath` | The session: who is signed in, logout, delete account |
-| `presentation/{login,register,forgot_password,verify_email}/` | One folder per screen, with its own state and $screenHolder |
+| `presentation/{login,register,forgot_password,verify_email,account,change_password,change_email}/` | One folder per screen, with its own state and $screenHolder |
 
 Firebase owns the session: it persists the user across launches and refreshes
 its token on its own, so there is no token storage to manage. The session
@@ -752,23 +752,32 @@ router holds it on the verify-email screen until the link is followed. The
 verification happens in the browser and raises no auth event, so the screen's
 "I've verified it" reloads the user to see it. Google and Apple accounts are
 verified already.
+
+**The account screen** — renames the user, opens the change-password and
+change-email screens, signs out and deletes the account. Both changes ask for
+the current password, so an account that only signed in with Google or Apple
+(`hasPassword` is false) is not offered them. Firebase emails the new address a
+link; opening it moves the account and ends the session, so the user signs in
+again. Firebase has no "sign out everywhere" for an app to call: it takes the
+Admin SDK (`revokeRefreshTokens`), so the screen does not show it.
 '''
         : '''
 ## How it works — REST
 
 | File | What it does |
 |---|---|
-| `data/datasources/auth_remote_datasource.dart` | `POST /auth/login`, `/auth/register`, `/auth/refresh`, `/auth/logout`, `/auth/password/forgot`, `/auth/password/reset`, `/auth/email/resend`${o.withAppleSignIn ? ', `/auth/apple`' : ''}, `GET` and `DELETE /auth/me` |
+| `data/datasources/auth_remote_datasource.dart` | `POST /auth/login`, `/auth/register`, `/auth/refresh`, `/auth/logout`, `/auth/logout/all`, `/auth/password/forgot`, `/auth/password/reset`, `/auth/password/change`, `/auth/email/verify`, `/auth/email/resend`, `/auth/email/change`, `/auth/email/change/confirm`${o.withAppleSignIn ? ', `/auth/apple`' : ''}, `GET`, `PATCH` and `DELETE /auth/me` |
 | `data/models/auth_tokens_model.dart` | The access/refresh token pair, as the API sends it |
 | `data/models/user_model.dart` | The signed-in user, as `GET /auth/me` returns it |
 | `data/repositories/auth_repository.dart` | The session: tokens saved, refreshed and cleared |
 | `$holderPath` | The session: who is signed in, logout, delete account |
-| `presentation/{login,register,forgot_password,verify_email}/` | One folder per screen, with its own state and $screenHolder |
+| `presentation/{login,register,forgot_password,verify_email,account,change_password,change_email}/` | One folder per screen, with its own state and $screenHolder |
 | `core/security/secure_storage.dart` | `TokenStorage`: the tokens, in the Keychain / Keystore |
 
 The paths are in `ApiConstants` (`authLogin`, `authRegister`, `authRefresh`,
-`authLogout`, `authAccount`, `authPasswordForgot`, `authPasswordReset`,
-`authEmailResend`${o.withAppleSignIn ? ', `authApple`' : ''}). Change them, and the payload keys in the
+`authLogout`, `authLogoutAll`, `authAccount`, `authPasswordForgot`,
+`authPasswordReset`, `authPasswordChange`, `authEmailVerify`,
+`authEmailResend`, `authEmailChange`, `authEmailChangeConfirm`${o.withAppleSignIn ? ', `authApple`' : ''}). Change them, and the payload keys in the
 datasource and the fields of `UserModel`, to match your API.
 
 ### The session
@@ -782,16 +791,34 @@ datasource and the fields of `UserModel`, to match your API.
   refreshes once and replays the request (`docs/NETWORKING.md`).
 - **Sign out** — revokes the session on the backend (best effort) and always
   clears it locally, online or not.
+- **Sign out everywhere** — `POST /auth/logout/all`, then clears the session.
+  If the call fails the user stays signed in and is told, since their other
+  devices still are.
 - **Delete account** — `DELETE /auth/me`, then clears the session.
+- **Rename** — `PATCH /auth/me` `{name}` returns the user.
+- **Change password** — `POST /auth/password/change`
+  `{current_password, new_password}`. The API ends the user's other sessions
+  and keeps this one.
+- **Change email** — `POST /auth/email/change` `{new_email, password}` emails a
+  code to the new address, and `POST /auth/email/change/confirm` `{code}` moves
+  the account to it.
+- **No password** — `UserModel.hasPassword` is the API's `has_password`, true
+  when it sends none. When it is false (Google or Apple only) the account
+  screen offers neither change.
+- **A wrong password or code** is a 400, never a 401: the Dio client answers a
+  401 by refreshing the session.
 - **Password reset** — `POST /auth/password/forgot` emails a code; the
-  forgot-password screen then sends it with the new password to
+  forgot-password screen then sends `{email, code, password}` to
   `/auth/password/reset`. The API should answer the first the same whether
   or not the address has an account.
+- **Emailed codes** have `ApiConstants.emailCodeLength` digits (6), the same
+  number as your API sends (`EMAIL_CODE_LENGTH` in moarch-py). So few digits
+  can be guessed: the API has to limit the tries and expire each code.
 - **Email verification** — `UserModel.emailVerified` is the API's
   `email_verified`, true when it sends none. A user whose address is not
-  verified is held on the verify-email screen; `POST /auth/email/resend`
-  sends the email again, and reloading the user (`GET /auth/me`) lets them in
-  once it is done.${o.withAppleSignIn ? '''
+  verified is held on the verify-email screen, which sends the emailed code to
+  `POST /auth/email/verify` `{code}` and reads the user again.
+  `POST /auth/email/resend` sends another code.${o.withAppleSignIn ? '''
 - **Sign in with Apple** — the Apple sheet returns an identity token, which
   `POST /auth/apple` trades for a session like a login. **Your API verifies
   the token** against Apple's public keys
@@ -844,8 +871,10 @@ $backend$cache$redirect$zeroTap
 
 `AppRoutes.forgotPassword` is public, so it opens signed out.
 `AppRoutes.verifyEmail` is where the redirect holds a signed-in user whose
-address is not verified, and it leaves by itself once it is. Neither needs a
-check in the screen.
+address is not verified, and it leaves by itself once it is.
+`AppRoutes.account` is the signed-in user's own screen, and opens
+`AppRoutes.changePassword` and `AppRoutes.changeEmail`: push it from your
+profile or settings. None needs a check in the screen.
 '''
         : '';
     final target = o.bloc
