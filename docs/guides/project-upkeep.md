@@ -100,7 +100,7 @@ its own:
 | `config` | `theme`, `env`, `router`, `routes`, `firebase-providers`, `injector` |
 | `auth` | the generated auth feature, REST or Firebase, notifier or bloc |
 | `docs` | `store-doc`, `ui-kit`, `deploy-checklist`, `security-checklist`, `jks-doc`, `workflow-doc`, `firebase-doc` |
-| `workflows` | the GitHub Actions workflows |
+| `workflows` | the GitHub Actions workflows and `dependabot` |
 | `store` | the site pages, the screenshots flow, `fastfile`, `gemfile` |
 | `project` | `analysis-options`, `splash`, `launcher-icons`, `fvmrc`, `widget-test`, `vscode-settings`, `vscode-launch` |
 | `ios` | `ios-entitlements`, `ios-profile-entitlements`, `xcode-script` |

@@ -468,14 +468,20 @@ class HealthService {
         : '';
     final constructor = withDio
         ? '''
-  PurchaseService(this._dio);
+  PurchaseService(this._dio, {InAppPurchase? store})
+    : _store = store ?? InAppPurchase.instance;
 
   final Dio _dio;
+  final InAppPurchase _store;
 '''
-        : '';
+        : '''
+  final InAppPurchase _store = InAppPurchase.instance;
+''';
     final verify = withDio
         ? r'''
-  Future<bool> _verify(PurchaseDetails purchase) async {
+  /// Whether the store vouches for [purchase]; null when the backend gave no
+  /// answer.
+  Future<bool?> _verify(PurchaseDetails purchase) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
         ApiConstants.purchasesVerify,
@@ -485,24 +491,29 @@ class HealthService {
           'receipt': purchase.verificationData.serverVerificationData,
         },
       );
-      return response.data?['valid'] == true;
+      return switch (response.data?['valid']) {
+        final bool isValid => isValid,
+        _ => null,
+      };
     } on DioException catch (e) {
       _log.e('Verifying ${purchase.productID} failed', error: e);
-      return false;
+      return null;
     }
   }'''
         : r'''
   // TODO: send `purchase.verificationData.serverVerificationData` to your
   // backend, which asks the store whether it is genuine. Until then nothing
   // is delivered: a receipt checked on the device can be forged.
-  Future<bool> _verify(PurchaseDetails purchase) async {
+  Future<bool?> _verify(PurchaseDetails purchase) async {
     _log.w('No receipt check yet — ${purchase.productID} not delivered');
-    return false;
+    return null;
   }''';
     return '''
 import 'dart:async';
 
-${imports}import 'package:in_app_purchase/in_app_purchase.dart';
+${imports}import 'package:flutter/foundation.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 $localImports
 import '../utils/app_logger.dart';
 
@@ -510,16 +521,42 @@ final _log = appLogger.scoped('Purchases');
 
 /// App Store and Google Play purchases.
 class PurchaseService {
-$constructor  final InAppPurchase _store = InAppPurchase.instance;
+$constructor
+  /// The products that can be bought again once used, such as coins.
+  // TODO: your consumable product ids.
+  static const Set<String> consumableIds = {};
+
   final _delivered = StreamController<PurchaseDetails>.broadcast();
   StreamSubscription<List<PurchaseDetails>>? _subscription;
 
-  /// Purchases that passed verification: grant them here.
+  /// Purchases that passed verification: grant them here, once per
+  /// `purchaseID`, since one that could not be finished arrives again.
   Stream<PurchaseDetails> get delivered => _delivered.stream;
 
-  /// Starts listening to the store.
+  bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
+
+  InAppPurchaseAndroidPlatformAddition get _googlePlay =>
+      _store.getPlatformAddition<InAppPurchaseAndroidPlatformAddition>();
+
+  /// Starts listening to the store, and takes up the purchases an earlier run
+  /// left unfinished.
   void start() {
-    _subscription ??= _store.purchaseStream.listen(_onPurchases);
+    if (_subscription != null) return;
+    _subscription = _store.purchaseStream.listen(_onPurchases);
+    // The App Store sends them again by itself.
+    if (_isAndroid) unawaited(_resumeUnfinished());
+  }
+
+  Future<void> _resumeUnfinished() async {
+    try {
+      final past = await _googlePlay.queryPastPurchases();
+      await _onPurchases([
+        for (final purchase in past.pastPurchases)
+          if (purchase.pendingCompletePurchase) purchase,
+      ]);
+    } on Exception catch (e) {
+      _log.w('Unfinished purchases not read', error: e);
+    }
   }
 
   /// The store's listing of [ids] (the ids in App Store Connect and Play
@@ -531,11 +568,13 @@ $constructor  final InAppPurchase _store = InAppPurchase.instance;
   }
 
   /// Opens the store's purchase sheet.
-  Future<bool> buy(ProductDetails product, {bool consumable = false}) {
+  Future<bool> buy(ProductDetails product) {
     final param = PurchaseParam(productDetails: product);
-    return consumable
-        ? _store.buyConsumable(purchaseParam: param)
-        : _store.buyNonConsumable(purchaseParam: param);
+    if (!consumableIds.contains(product.id)) {
+      return _store.buyNonConsumable(purchaseParam: param);
+    }
+    // Google Play would use it up before the backend has checked it.
+    return _store.buyConsumable(purchaseParam: param, autoConsume: !_isAndroid);
   }
 
   /// Replays past non-consumable purchases and subscriptions on [delivered].
@@ -546,17 +585,29 @@ $constructor  final InAppPurchase _store = InAppPurchase.instance;
       switch (purchase.status) {
         case PurchaseStatus.purchased:
         case PurchaseStatus.restored:
-          if (await _verify(purchase)) _delivered.add(purchase);
+          final isValid = await _verify(purchase);
+          // Left unfinished: the next start tries again, and Google refunds it
+          // after three days.
+          if (isValid == null) continue;
+          if (isValid) _delivered.add(purchase);
+          await _finish(purchase);
         case PurchaseStatus.error:
           _log.w('Purchase failed: \${purchase.error?.message}');
+          await _finish(purchase);
         case PurchaseStatus.canceled:
+          await _finish(purchase);
         case PurchaseStatus.pending:
           break;
       }
-      // Google refunds unfinished purchases after three days.
-      if (purchase.pendingCompletePurchase) {
-        await _store.completePurchase(purchase);
-      }
+    }
+  }
+
+  Future<void> _finish(PurchaseDetails purchase) async {
+    if (!purchase.pendingCompletePurchase) return;
+    if (_isAndroid && consumableIds.contains(purchase.productID)) {
+      await _googlePlay.consumePurchase(purchase);
+    } else {
+      await _store.completePurchase(purchase);
     }
   }
 

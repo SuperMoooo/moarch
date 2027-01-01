@@ -218,6 +218,9 @@ Third-party packages can introduce vulnerabilities into your app.
       push and pull request (`unified_workflow.yml`)
 - [x] An SBOM (CycloneDX) and a `pana` license/health report are produced
       on every `v*` tag and by hand (`csa.yml`)
+- [x] GitHub Actions are pinned to a commit, since a tag can be moved to other
+      code by whoever controls the action; Dependabot proposes the next ones
+      every month (`.github/dependabot.yml`)
 - [ ] `pubspec.lock` committed, so every machine and every CI run resolves the
       same versions
 - [ ] New dependencies reviewed before adding — pub.dev score, publisher, last
@@ -246,6 +249,8 @@ Authentication logic must be robust and not bypassable on the client side.
 - [x] Tokens are refreshed rather than re-prompted — the Dio interceptor
       refreshes on a 401, replays the original request once, and signs the user
       out if the refresh itself fails (REST auth feature)
+- [x] The session token goes only to `BASE_URL` — a request made with a full
+      URL to another server leaves without it (`core/network/dio_client.dart`)
 - [x] Logout clears the stored session — `TokenStorage.clearSession()` drops the
       access and refresh tokens; the user comes from `GET /auth/me`, never
       decoded out of the token
@@ -1067,6 +1072,19 @@ keytool -keystore my-release-key.jks -list -v
         ..writeln('  }')
         ..writeln('}')
         ..writeln('```')
+        ..writeln()
+        ..writeln(
+          'Deleting an account deletes its `users/{userId}` document and '
+          'nothing below it or',
+        )
+        ..writeln(
+          'elsewhere: remove the rest (subcollections such as `blocked`, '
+          '`reports`, uploads)',
+        )
+        ..writeln(
+          'in a Cloud Function, for example the *Delete User Data* '
+          'extension.',
+        )
         ..writeln()
         ..writeln(
           'A rejected read arrives as an `AuthException` '

@@ -451,6 +451,19 @@ void main() {
         FirebaseAuthTemplates.repository(),
         contains('Future<void> logout() => _remote.logout();'),
       );
+      expect(
+        FirebaseAuthTemplates.repository(
+          withLocalCache: true,
+          withPushNotifications: true,
+        ),
+        contains(
+          '  Future<void> logout() async {\n'
+          '    await _forgetDevice();\n'
+          '    await _remote.logout();\n'
+          '    await _cache.clearAll();\n'
+          '  }',
+        ),
+      );
     });
 
     test('the data module hands the auth repository LocalCache', () {

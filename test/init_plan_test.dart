@@ -33,6 +33,22 @@ void main() {
     expect(firebase.usesFirebase, isTrue);
   });
 
+  test('purchases over REST come with their test', () {
+    expect(
+      specNames(plan({InitOptions.purchases, InitOptions.dio})),
+      containsAll(['purchase-service', 'purchase-service-test']),
+    );
+    expect(
+      specNames(plan({InitOptions.purchases})),
+      isNot(contains('purchase-service-test')),
+    );
+  });
+
+  test('the workflows come with Dependabot', () {
+    expect(specNames(plan({InitOptions.workflows})), contains('dependabot'));
+    expect(specNames(plan({})), isNot(contains('dependabot')));
+  });
+
   test('zero-tap sign-in needs the REST auth feature', () {
     expect(plan({InitOptions.zeroTapSignIn}).hasZeroTapSignIn, isFalse);
   });

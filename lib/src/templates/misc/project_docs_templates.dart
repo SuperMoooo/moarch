@@ -1290,6 +1290,12 @@ first launch, where it is most often refused.
 - **The opt-in** for this is `firebase_messaging_installation_id_enabled` in
   `AndroidManifest.xml` and `FirebaseMessagingInstallationIdEnabled` in
   `Info.plist`; without them `register()` fails.
+- **Signing out** must take the FID off the user, or the next person on that
+  phone gets their notifications. With Firebase Auth the repository calls
+  `unregister()` and removes it from the profile (`fcmTokens`); with a REST
+  API the backend does it when it ends the session. On a bad
+  connection the app gives up after five seconds, so also drop an FID from
+  every other profile in your backend when a user registers it.
 ${o.withNotifications ? _foregroundShown : _foregroundLogged}
 - **Background and terminated messages** go to a top-level handler
   (`FirebaseMessaging.onBackgroundMessage`). It runs in its own isolate, with

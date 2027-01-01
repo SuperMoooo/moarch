@@ -343,13 +343,16 @@ abstract final class ServiceOptions {
     registration: _purchaseFactory,
     packageImports: _dioImportWhenDio,
     disposes: true,
-    packages: ['in_app_purchase'],
+    packages: ['in_app_purchase', 'in_app_purchase_android'],
     endpoints: _purchaseEndpoints,
     list: ServiceList.features,
     docs:
         'Resolve it in `main` so unfinished purchases are replayed; '
         '`products(ids)`, `buy(product)`, `restore()` (Apple requires the '
-        'button), and grant what arrives on `delivered`.',
+        'button), and grant what arrives on `delivered`, once per '
+        '`purchaseID`. List what can be bought again in `consumableIds`. A '
+        'purchase your backend could not check stays unfinished and is tried '
+        'again on the next start.',
   );
 
   /// A WebSocket.

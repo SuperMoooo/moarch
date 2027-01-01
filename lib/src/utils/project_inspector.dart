@@ -162,6 +162,10 @@ abstract final class ProjectInspector {
           (read) => _newGuides(root, ScaffoldContext.detect(root, read: read)),
         ),
         ...check(
+          (read) =>
+              _newDependabot(root, ScaffoldContext.detect(root, read: read)),
+        ),
+        ...check(
           (read) => _zeroTapSignIn(
             root,
             ScaffoldContext.detect(root, read: read),
@@ -550,6 +554,29 @@ abstract final class ProjectInspector {
           ], 'the files already exist');
           return '$result — run `moarch update readme` to link them';
         },
+      ),
+    ];
+  }
+
+  /// The Dependabot config, for a project whose workflows were written before
+  /// it. Gated like [_newSkills].
+  static List<Diagnostic> _newDependabot(String root, ScaffoldContext context) {
+    const path = '.github/dependabot.yml';
+    final hasOne =
+        context.hasFile(path) || context.hasFile('.github/dependabot.yaml');
+    if (!context.hasWorkflows ||
+        hasOne ||
+        ProjectManifest.load(root)?.files[path] != null) {
+      return const [];
+    }
+    return [
+      Diagnostic.info(
+        'No .github/dependabot.yml, which keeps the pinned GitHub Actions up '
+        'to date',
+        hint:
+            'Generate it with `moarch doctor --fix`, then pin them with '
+            '`moarch update workflows`.',
+        fix: () => _generate(root, ['dependabot'], 'the file already exists'),
       ),
     ];
   }
